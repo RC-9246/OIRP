@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.5 · Preview
+
+- Fixed the macOS installer stalling while preparing local Listening audio. It renders one utterance at a time and retries a timed-out or temporarily busy voice once. Earlier exam data stays in place.
+- Restore the positions of both Reading panes at a saved checkpoint, even when the candidate has stayed in the same part. Recent movements after the last save can be lost. Changing size or zoom may move text.
+- Made the Windows check distinguish a background document from a lost active control. Verify actual playback after seeking and detect temporary browser shutdown or profile cleanup failures.
+
 ## 0.1.0-alpha.4 · Preview
 
 - Store multiple papers locally, edit one section at a time and link results to the attempted revision. Earlier single-paper imports can migrate. Back up the entire profile before upgrading.

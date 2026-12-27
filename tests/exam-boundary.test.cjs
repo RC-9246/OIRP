@@ -60,7 +60,7 @@ function start(t, skill, {elapsed = 0, play, reduced = false, saved} = {}) {
   function at(ms) { elapsed = ms; }
   function refresh(ms) { at(ms); w.dispatchEvent(new w.Event('focus')); }
   function send(node, type, props = {}) {
-    const event = new w.Event(type, {bubbles:true, cancelable:true});
+    const event = new w.Event(type, {bubbles:type!=='scroll', cancelable:type!=='scroll'});
     node.dispatchEvent(Object.assign(event, props));
     return event;
   }

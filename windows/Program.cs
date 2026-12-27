@@ -91,7 +91,7 @@ internal sealed class Client : Form
     private async Task Start()
     {
         int reason=3;
-        Task? browserExit=null;
+        Task<bool>? browserExit=null;
         try
         {
             var browserOptions=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
@@ -101,8 +101,8 @@ internal sealed class Client : Form
             await view.EnsureCoreWebView2Async(environment,controller);
             if (smoke)
             {
-                var exited=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                environment.BrowserProcessExited+=(_,_)=>exited.TrySetResult();
+                var exited=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                environment.BrowserProcessExited+=(_,e)=>exited.TrySetResult(e.BrowserProcessExitKind==CoreWebView2BrowserProcessExitKind.Normal);
                 browserExit=exited.Task;
             }
             view.AllowExternalDrop=false;
@@ -180,6 +180,11 @@ internal sealed class Client : Form
         if (browserExit!=null && await Task.WhenAny(browserExit,Task.Delay(TimeSpan.FromSeconds(10)))!=browserExit)
         {
             Console.WriteLine("OIRP stage browser exit timeout");
+            if (Result==0) Result=7;
+        }
+        else if (browserExit!=null && !await browserExit)
+        {
+            Console.WriteLine("OIRP stage browser exit failed");
             if (Result==0) Result=7;
         }
         if (!IsDisposed) Close();

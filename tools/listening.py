@@ -11,7 +11,6 @@ voice, the spoken text, then a gap in seconds. The 120 s final review is in the 
 from __future__ import annotations
 import argparse
 from array import array
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -19,8 +18,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 
+SAY_TIMEOUT = 25
 HZ = 22050
 SECONDS = 450
 VOICES = {'Karen', 'Moira', 'Samantha', 'Daniel'}
@@ -32,14 +33,34 @@ def render(job):
     voice = line['speaker']
     if voice not in VOICES or '[[' in line['text']:
         raise ValueError('Unknown voice or synthesis tag')
-    subprocess.run(['/usr/bin/say','-v',voice,'-r',str(rate),'-o',str(file),
-                    '--file-format=WAVE','--data-format=LEI16@22050','--',line['text']],check=True)
-    with wave.open(str(file),'rb') as handle:
-        if (handle.getnchannels(),handle.getframerate(),handle.getsampwidth()) != (1,HZ,2):
-            raise RuntimeError('System voice must produce mono 16-bit audio at 22050 Hz')
-        data = handle.readframes(handle.getnframes())
-    if len(data)<HZ//4:
-        raise RuntimeError('Voice unavailable or unexpectedly short audio')
+    for attempt in range(2):
+        try:
+            subprocess.run(['/usr/bin/say','-v',voice,'-r',str(rate),'-o',str(file),
+                            '--file-format=WAVE','--data-format=LEI16@22050','--',line['text']],
+                           check=True,timeout=SAY_TIMEOUT)
+            break
+        except subprocess.TimeoutExpired:
+            issue = f'{voice} timed out after {SAY_TIMEOUT} s'
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 75:  # macOS EX_TEMPFAIL
+                raise RuntimeError(f'{voice} failed (say exit {exc.returncode})') from None
+            issue = f'{voice} is temporarily unavailable'
+        if attempt:
+            raise RuntimeError(f'{issue} on retry')
+        print(f'{issue}. Retrying once in 1 s.', file=sys.stderr, flush=True)
+        time.sleep(1)
+        # The terminated process may have left an incomplete WAV behind.
+        file = file.with_suffix('.retry.wav')
+    try:
+        with wave.open(str(file),'rb') as handle:
+            if (handle.getnchannels(),handle.getframerate(),handle.getsampwidth()) != (1,HZ,2):
+                raise RuntimeError(f'{voice} must produce mono 16-bit audio at 22050 Hz')
+            frames = handle.getnframes()
+            data = handle.readframes(frames)
+    except (wave.Error, EOFError, FileNotFoundError):
+        raise RuntimeError(f'{voice} produced no readable WAV file') from None
+    if len(data) != frames*2 or len(data)<HZ//4:
+        raise RuntimeError(f'{voice} produced incomplete or unexpectedly short audio')
     return data
 
 def mix(lines, samples, output, track, rate):
@@ -99,8 +120,9 @@ def build(part,lines,dest,ffmpeg):
                 break
             tried.add(rate)
             jobs=[(line, rate, tmp/f'{attempt}-{i}.wav') for i,line in enumerate(lines)]
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                samples=list(pool.map(render,jobs))
+            # Concurrent say processes can stall the macOS speech service.
+            print(f'Part {part} • preparing {len(jobs)} lines at rate {rate}', flush=True)
+            samples=[render(job) for job in jobs]
             actual=sum(len(s) for s in samples)/(HZ*2)
             print(f'Part {part} • rate {rate}, spoken {actual:.1f} s, target {desired:.1f} s',flush=True)
             error=abs(actual/desired-1)
@@ -131,7 +153,11 @@ def main():
     args.output.mkdir(exist_ok=True,parents=True)
     for i,lines in enumerate(scripts,1):
         if not args.part or i==args.part:
-            build(i,lines,args.output,ffmpeg)
+            try:
+                build(i,lines,args.output,ffmpeg)
+            except RuntimeError as exc:
+                sys.exit(f'Listening Part {i} failed: {exc}. '
+                         'Check the English voices in macOS System Settings, then run the installer again.')
 
 if __name__=='__main__':
     main()

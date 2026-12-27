@@ -50,7 +50,7 @@ if ($process.ExitCode -ne 0) {
     $stages = @{
         1 = "initialization"; 2 = "unexpected application exit"; 3 = "WebView2 environment";
         4 = "English SAPI synthesis"; 5 = "local navigation"; 6 = "DPAPI, desktop bridge or WebView2 exam flow"
-        7 = "temporary profile cleanup"
+        7 = "browser exit or temporary profile cleanup"
     }
     throw "OIRP smoke check failed with code $($process.ExitCode) at $($stages[$process.ExitCode])."
 }

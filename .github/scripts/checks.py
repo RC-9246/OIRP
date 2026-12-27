@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
+from threading import current_thread
+from unittest.mock import patch
 import zipfile
 
 import readiness
@@ -18,6 +21,87 @@ WIN_NOTICES = ("third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.
                "third-party/NET/10.0.16/LICENSE.TXT", "third-party/NET/10.0.16/THIRD-PARTY-NOTICES.TXT",
                "third-party/WindowsDesktop/10.0.16/LICENSE", "third-party/System.Speech/THIRD-PARTY-NOTICES.TXT",
                "third-party/ProtectedData/THIRD-PARTY-NOTICES.TXT")
+
+
+class LocalVoiceTests(unittest.TestCase):
+    """Stub the process only. Every sample still goes through the WAV reader."""
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("oirp_listening", SCRIPTS.parents[1]/"tools/listening.py")
+        self.audio = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.audio)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.job = ({"speaker": "Samantha", "text": "Original test line."}, 130, self.root/"line.wav")
+        delay = patch.object(self.audio.time, "sleep")
+        self.sleep = delay.start()
+        self.addCleanup(delay.stop)
+
+    def synth(self, command, *, check, timeout):
+        self.assertTrue(check)
+        self.assertTrue(20 <= timeout <= 30)
+        self.assertEqual(command[:6], ["/usr/bin/say", "-v", "Samantha", "-r", "130", "-o"])
+        path = Path(command[6])
+        self.assertFalse(path.exists())
+        with wave.open(str(path), "wb") as f:
+            f.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+            f.writeframes(b'\x01\x05'*3000)
+
+    def test_timeout_retries_once_on_fresh_file(self):
+        paths = []
+        def say(cmd, **options):
+            paths.append(Path(cmd[6]))
+            if len(paths) == 1:
+                paths[0].write_bytes(b"partial")
+                raise subprocess.TimeoutExpired(cmd, options["timeout"])
+            self.synth(cmd, **options)
+        with patch.object(self.audio.subprocess, "run", say):
+            data = self.audio.render(self.job)
+        self.assertEqual(len(data), 6000)
+        self.assertEqual(len(set(paths)), 2)
+        self.sleep.assert_called_once_with(1)
+
+    def test_persistent_timeout_stops(self):
+        with patch.object(self.audio.subprocess, "run", side_effect=subprocess.TimeoutExpired("say", 25)) as run:
+            with self.assertRaisesRegex(RuntimeError, "Samantha timed out .* on retry"):
+                self.audio.render(self.job)
+            self.assertEqual(run.call_count, 2)
+        self.sleep.assert_called_once_with(1)
+
+    def test_only_transient_failure_gets_one_retry(self):
+        for code, count in ((75, 2), (1, 1)):
+            with self.subTest(code=code), patch.object(self.audio.subprocess, "run",
+                    side_effect=subprocess.CalledProcessError(code, "say")) as run:
+                with self.assertRaisesRegex(RuntimeError, "Samantha"):
+                    self.audio.render(self.job)
+                self.assertEqual(run.call_count, count)
+
+    def test_no_retry_on_half_written_audio(self):
+        def incomplete(cmd, **options):
+            self.synth(cmd, **options)
+            with open(cmd[6], "r+b") as f:
+                f.truncate(5900)
+        with patch.object(self.audio.subprocess, "run", side_effect=incomplete) as run:
+            with self.assertRaisesRegex(RuntimeError, "Samantha"):
+                self.audio.render(self.job)
+            self.assertEqual(run.call_count, 1)
+
+    def test_serial_build_preserves_line_order_and_track_duration(self):
+        owner = current_thread()
+        seen = []
+        def render(job):
+            self.assertIs(current_thread(), owner)
+            line, rate, _ = job
+            seen.append((line["text"], rate))
+            return bytes([0, 4]) * 12000
+        lines = [{"speaker": "Samantha", "text": text, "gap": 30} for text in ("A", "B", "C")]
+        # Exercise the full mix with a tiny sample rate to keep this test fast.
+        with patch.object(self.audio, "HZ", 100), patch.object(self.audio, "render", render):
+            self.audio.build(2, lines, self.root, None)
+        self.assertEqual(seen, [("A", 130), ("B", 130), ("C", 130)])
+        with wave.open(str(self.root/"part2.wav")) as track:
+            self.assertEqual(track.getnframes(), 450 * track.getframerate())
 
 
 class ReleaseEvidenceTests(unittest.TestCase):
