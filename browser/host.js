@@ -4,6 +4,29 @@
   const MiB = 1024 ** 2;
   let strict = false;
 
+  // IndexedDB serialises individual transactions, but each tab holds its own
+  // complete snapshot. Take the same origin-wide lock before the first read
+  // as well as writes so a second tab cannot start from a stale snapshot.
+  let ownership, releaseStore, leaving = false;
+  function ownStore() {
+    if (leaving) throw Error('This page has closed. Reopen OIRP.');
+    if (ownership) return ownership;
+    if (!navigator.locks?.request) return; // Older browsers require one tab.
+    ownership = new Promise((resolve,reject) => {
+      navigator.locks.request('OIRP-Web:local', {ifAvailable:true}, lock => {
+        if (!lock || leaving) {
+          reject(Error('OIRP is already open in another tab. Return there, or close that tab and choose Retry. 请回到已打开的 OIRP 标签页，或先关闭它再重试。'));
+          return;
+        }
+        return new Promise(release => {
+          releaseStore = release;
+          resolve();
+        });
+      }).catch(() => reject(Error('Browser storage is unavailable. Allow site data and retry.')));
+    });
+    return ownership;
+  }
+
   // Complete saves only on transaction commit. Keep a failed write from
   // poisoning subsequent saves and never silently fall back to volatile data.
   let connection, queue = Promise.resolve();
@@ -33,9 +56,14 @@
     const id = op.endsWith('Paper') ? 'paper' : 'session';
     const write = op.startsWith('save');
     const run = queue.then(async () => {
+      let paperBlob;
       if (write) {
-        if (typeof data !== 'string' || data.length > 160*MiB ||
-            new Blob([data]).size > 160*MiB) throw Error('Invalid document or over 160 MiB.');
+        if (typeof data !== 'string' || data.length > 160*MiB)
+          throw Error('Invalid document or over 160 MiB.');
+        const bytes = new Blob([data], {type:'application/json'});
+        if (bytes.size > 160*MiB) throw Error('Invalid document or over 160 MiB.');
+        // Large UTF-16 strings can exceed IndexedDB's per-value transfer limit.
+        if (id === 'paper' && bytes.size >= 8*MiB) paperBlob = bytes;
         if (data) {
           if (id === 'paper') JSON.parse(data);
           else {
@@ -48,12 +76,18 @@
           }
         }
       }
+      await ownStore();
       const db = await openStore();
+      if (leaving) throw Error('This page has closed. Reopen OIRP.');
       return new Promise((resolve,reject) => {
         const tx = db.transaction('local', write ? 'readwrite' : 'readonly');
         const local = tx.objectStore('local');
-        const action = !write ? local.get(id) : data ? local.put(data,id) : local.delete(id);
-        tx.oncomplete = () => resolve(write ? true : action.result ?? '');
+        const action = !write ? local.get(id) : data ? local.put(paperBlob ?? data,id) : local.delete(id);
+        tx.oncomplete = () => {
+          const result = write ? true : action.result ?? '';
+          // Reads also accept a paper saved by a previous release as a string.
+          resolve(result instanceof Blob ? result.text() : result);
+        };
         tx.onabort = () => reject(Error('Local storage failed. Check available space and site permissions.'));
       });
     });
@@ -312,6 +346,8 @@
     event.returnValue = true;
   }
   window.addEventListener('pagehide',() => {
+    leaving = true;
+    releaseStore?.();
     keys.clear();
     for (const request of requests) request.abort();
     stopVoice?.();

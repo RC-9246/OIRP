@@ -22,7 +22,7 @@
 
 **OIRP 是独立开发的非官方雅思机考模拟器，与雅思考试主办方无隶属关系，未经其背书。** 项目名中的 Replica 指对机考操作体验的模拟。内置的 *Harbour* 试卷和对话均为原创。
 
-**Alpha 预览版。** 完整模拟前请先查看[实测范围与待验收项](docs/validation.md)。进度见[路线图](https://github.com/users/RC-9246/projects/2)，使用问题可到[讨论区](https://github.com/RC-9246/OIRP/discussions)交流。
+**Alpha 预览版。** 完整模拟前请先查看[分端发布门槛](docs/release-gate.md)和[实测范围与待验收项](docs/validation.md)。进度见[路线图](https://github.com/users/RC-9246/projects/2)，使用问题可到[讨论区](https://github.com/RC-9246/OIRP/discussions)交流。
 
 ## 开始使用
 
@@ -81,7 +81,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 2. 仅当模型能接收音频时勾选 WAV。可选配第二个模型独立复校。保存设置不会发送答卷。
 3. 在**成绩记录**里选择**申请评分**，逐一核对接收地址、提示词和待发送内容摘要，再点**发送并评分**。请先了解服务商的费用与数据留存规则。
 
-写作按每题四项标准要求模型提供证据、理由和修改建议，第二题权重为第一题的两倍。完整口语估分需要三部分的录音和支持音频的模型。**仅提供转写稿时只评词汇和语法。** 证据不足、置信度低或复校分歧过大时，相关分数可能留空。
+写作按每题四项标准要求模型提供证据、理由和修改建议，第二题权重为第一题的两倍。完整口语估分需要三部分的录音和支持音频的模型。**仅提供转写稿时只评词汇和语法。** 引用静音片段、证据不足、置信度低或复校分歧过大时，相关分数可能留空。
 
 ## 题库与隐私
 
@@ -102,6 +102,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | [ists](https://github.com/aimerfeng/ists) | 学习计划、资料导入和错题复习 | 写作两题统一计时，另有录音口试。 |
 
 ## 验证与贡献
+
+[安装、升级与卸载](docs/distribution.md) · [第三方组件许可](docs/dependencies.md) · [动效实测](docs/motion.md) · [Windows 实机验收](docs/windows-acceptance.md)
 
 [验收记录](docs/validation.md)、[界面参考资料](docs/reference.md)和[官方公开教程对照表](docs/official-matrix.md)列出了测试范围和已知差异。自动化测试无法证明界面与真实考场完全相同，也无法确认实际麦克风的录音质量。
 

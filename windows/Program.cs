@@ -68,9 +68,15 @@ internal sealed class Client : Form
         Text="OIRP";
         StartPosition=FormStartPosition.CenterScreen;
         BackColor=Color.White;
-        var bounds=Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1400,900);
-        Size=new Size(Math.Min(1440,bounds.Width-36),Math.Min(940,bounds.Height-48));
-        MinimumSize=new Size(Math.Min(920,bounds.Width),Math.Min(610,bounds.Height));
+        // Load runs after the handle has acquired its monitor DPI and before
+        // the first paint. Never reapply the initial bounds on user resizes.
+        Load+=(_,_)=>{
+            var work=Screen.FromHandle(Handle).WorkingArea;
+            if (work.Width<=0 || work.Height<=0 || WindowState!=FormWindowState.Normal) return;
+            var initial=WindowLayout.Initial(work,DeviceDpi);
+            MinimumSize=initial.MinimumSize;
+            Bounds=initial.Bounds;
+        };
         Controls.Add(view);
         Controls.Add(stage);
         stage.BringToFront();

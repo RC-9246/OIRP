@@ -64,7 +64,8 @@ async function test() {
     args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   try {
-    const context = await browser.newContext({viewport:{width:1360,height:860}});
+    await require('./web-recovery.cjs')(browser,scope,corsOrigin,preflight);
+    const context = await browser.newContext({viewport:{width:1280,height:800}});
     const page = await context.newPage();
     const errors = [];
     context.on('request', req=>{
@@ -78,11 +79,12 @@ async function test() {
     });
     page.setDefaultTimeout(18000);
     await page.goto(origin+'/OIRP/');
-    for (const width of [320,390,1360]) {
+    for (const width of [320,390,1360,1280]) {
       await page.setViewportSize({width,height:860});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),
         'Guide content exceeds the '+width+'px viewport');
     }
+    await page.setViewportSize({width:1280,height:800});
     await page.locator('.start a[href="./app/"]').press('Enter');
     await page.locator('[data-start="full"]').waitFor();
     assert.equal(page.url(),scope);
@@ -90,6 +92,29 @@ async function test() {
     assert(await page.evaluate(()=>window.oirpWeb && OIRPScript.length===4 && typeof browserTracks==='function'));
     await checkCache(page,scope);
     console.log('PASS Browser app startup and complete, scoped static cache');
+
+    // A physical high-DPI Windows launch of alpha.1 had only 810 × 501 CSS px.
+    for (const [width,height] of [[810,501],[800,500],[972,633],[1280,800]]) {
+      await page.setViewportSize({width,height});
+      for (const lang of ['en','zh']) {
+        if (lang==='zh') await page.locator('#lang').click();
+        for (const mode of ['practice','strict']) {
+          await page.locator('[data-mode="'+mode+'"]').click();
+          const fit=await page.evaluate(()=>{
+            const starts=[...document.querySelectorAll('[data-start]')];
+            return starts.length===5 && document.documentElement.scrollWidth<=innerWidth &&
+              starts.every(s=>{
+                const b=s.getBoundingClientRect();
+                return b.width>=44 && b.height>=36 && b.top>=0 && b.bottom<=innerHeight &&
+                  b.left>=0 && b.right<=innerWidth && s.scrollWidth<=s.clientWidth+1;
+              });
+          });
+          assert(fit, 'Check all five launch buttons at '+[width,height,lang,mode].join('/'));
+        }
+        if (lang==='zh') await page.locator('#lang').click();
+      }
+    }
+    console.log('PASS All five launch actions visible in both languages and modes at four desktop sizes');
 
     // Exercise the real AudioWorklet with Chrome's virtual capture device.
     const clip = await page.evaluate(async()=>{
@@ -115,6 +140,23 @@ async function test() {
 
     // A queued close event from Options must never answer the next dialog.
     const press=selector=>page.locator(selector).press('Enter');
+    await press('[data-start="reading"]');
+    await press('#begin');
+    await page.locator('.passage').waitFor();
+    const motion=fs.readFileSync('tests/motion-flow.js','utf8');
+    for(const reducedMotion of ['no-preference','reduce']){
+      await page.emulateMedia({reducedMotion});
+      const result=await page.evaluate('('+motion+'\n)()');
+      assert.equal(result.reduced,reducedMotion==='reduce');
+      console.log('PASS Browser motion '+JSON.stringify(result));
+    }
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    if(process.env.GITHUB_ACTIONS==='true' && process.env.OIRP_WEB_PREVIEWS==='1'){
+      fs.mkdirSync('dist/verification',{recursive:true});
+      await page.screenshot({path:'dist/verification/web-reading.png'});
+    }
+    await press('#options');await press('#leave');await press('#affirm');
+    await page.locator('[data-start="writing"]').waitFor();
     await press('[data-start="writing"]');
     await press('#begin');
     await page.locator('#essay').fill('Keep this until confirmed.');

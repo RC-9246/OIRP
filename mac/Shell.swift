@@ -22,6 +22,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     private var window: NSWindow!
     private var view: ExamView!
     private var store: Store!
+    private var lease: ProfileLease?
     private var media: SpeechAndMic!
     private var entry: URL!
     private let files = DispatchQueue(label: "org.oirp.local.documents", qos: .userInitiated)
@@ -52,6 +53,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 .appendingPathComponent("OIRP", isDirectory: true)
             #endif
             store = try Store(directory: profile)
+            lease = try ProfileLease(directory: profile)
             media = SpeechAndMic(directory: profile)
             guard let directory = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) else {
                 throw BridgeError("Missing resources.")
@@ -84,7 +86,11 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                               styleMask: [.titled, .resizable, .miniaturizable, .closable],
                               backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            #if UITEST
+            window.title = "OIRP · Isolated test"
+            #else
             window.title = "OIRP"
+            #endif
             window.minSize = NSSize(width: 900, height: 570)
             window.collectionBehavior = [.fullScreenPrimary]
             window.contentView = view

@@ -41,7 +41,7 @@
       listening:tr('4 parts · 40 questions','4 部分 · 40 题'),
       reading:tr('3 passages · 40 questions','3 篇阅读 · 40 题'),
       writing:tr('2 tasks · 150 & 250 words','2 篇作文 · 150 / 250 词'),
-      speaking:tr('3 parts · Recorded interview','3 部分 · 录音面试')
+      speaking:tr('3 parts · Recorded','3 部分 · 录音面试')
     };
     page(`<div class="deskbar"><div class="paperpicker">
         <button id="papers">${icon('reading',18)} ${h(paper.track)} <span> / </span> ${h(paper.title)} ${icon('down',15)}</button>

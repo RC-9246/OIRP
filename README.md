@@ -22,7 +22,7 @@
 
 **OIRP is an independent, unofficial IELTS practice simulator.** It is not affiliated with or endorsed by the IELTS owners. “Replica” refers to the practice experience. The project includes an original *Harbour* paper and dialogue.
 
-**Alpha preview.** Review the [tested features and limits](docs/validation.md) before a full sitting. Follow the [roadmap](https://github.com/users/RC-9246/projects/2) or ask in [Discussions](https://github.com/RC-9246/OIRP/discussions).
+**Alpha preview.** Read the [platform checks](docs/release-gate.md) and [tested features and limits](docs/validation.md) before a full sitting. Follow the [roadmap](https://github.com/users/RC-9246/projects/2) or ask in [Discussions](https://github.com/RC-9246/OIRP/discussions).
 
 ## Start here
 
@@ -80,7 +80,7 @@ For a shorter session, choose one section or switch to **Practice** to pause, re
 2. Enable WAV only if the model accepts audio. Optionally choose a second model for an independent review. Saving settings sends no answers.
 3. In **Results**, choose **Request review**. Check each destination, prompt and description of the material to be sent before selecting **Send for review**. Provider charges and retention rules may apply.
 
-Writing feedback requests evidence, reasons and corrections for four criteria per task. Task 2 counts twice. A full Speaking estimate requires recordings from all three parts and an audio model. **Transcripts alone cover vocabulary and grammar only.** Missing evidence, low confidence or large disagreements can leave a score blank.
+Writing feedback requests evidence, reasons and corrections for four criteria per task. Task 2 counts twice. A full Speaking estimate requires recordings from all three parts and an audio model. **Transcripts alone cover vocabulary and grammar only.** Silent citations, missing evidence, low confidence or large disagreements can leave a score blank.
 
 ## Your material and privacy
 
@@ -101,6 +101,8 @@ These examples come from [pinned source revisions and licences](docs/upstream.md
 | [ists](https://github.com/aimerfeng/ists) | Study plans, material import and error review | Times both Writing tasks together and supports a recorded interview. |
 
 ## Evidence and contributions
+
+[Install, upgrade and remove](docs/distribution.md) · [Component licences](docs/dependencies.md) · [Motion measurements](docs/motion.md) · [Windows field test](docs/windows-acceptance.md)
 
 See the [validation record](docs/validation.md), [interface references](docs/reference.md) and [tutorial comparison](docs/official-matrix.md) for tested behaviour and known differences. Automated runs cannot establish exact test-centre fidelity or real microphone quality.
 

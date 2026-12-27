@@ -16,7 +16,9 @@ The Mac workflow uses four 450-second silent WAV fixtures to exercise the timed 
 
 The [standard hosted machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) used here are free for public repositories. Workflow permissions are read-only during tests. There is no self-hosted runner, package registry publication, external model, custom runner image, workflow cache or paid runner label. Actions are pinned to full commit hashes. Check the action's publisher and release before changing a pin.
 
-[Storage is accounted separately](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Routine CI prints SHA-256 digests in job summaries and retains no ZIP artifacts. A manual run from `main` retains three kit artifacts for one day. Pages uses a separate one-day archive. Check available storage before running these jobs. Keep paid overages disabled. Project workflows never change an account's billing settings.
+[Storage is accounted separately](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Routine CI prints SHA-256 digests in job summaries and retains no ZIP artifacts. A manual run from `main` retains the kits and three separate verification artifacts for one day. The latter contain only views from isolated synthetic sessions. Do not upload a whole desktop, an actual candidate session or a browser profile. Pages uses a separate one-day archive. Check available storage before running these jobs. Keep paid overages disabled. Project workflows never change an account's billing settings.
+
+Each platform job validates the [release matrix](release-gate.md), reports unresolved cells and repacks the same inputs twice for byte comparison. A green workflow permits alpha review. Stable review additionally requires `python3 .github/scripts/readiness.py --require-stable`, an independent look at the evidence and real hardware records. The publisher only accepts new alpha tags.
 
 ## Repository features
 

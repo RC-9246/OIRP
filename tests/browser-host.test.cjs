@@ -78,6 +78,24 @@ test('Web saves in order, survives reload and a failed commit, separates importe
   assert.equal(calls.length,0);
 });
 
+test('Large Unicode papers use one UTF-8 Blob and reload after a failed replacement',async()=>{
+  const {rows,indexedDB,db}=storage(), {call}=browser({indexedDB});
+  const previous=JSON.stringify({title:'Legacy paper'});
+  rows.set('paper',previous);
+  assert.equal(await call('loadPaper'),previous);
+  const data=JSON.stringify({title:'原创卷',audio:'A'.repeat(8*1024*1024)});
+  await call('savePaper',{data});
+  assert.ok(rows.get('paper') instanceof Blob);
+  assert.equal(rows.get('paper').size,Buffer.byteLength(data));
+  db.fail=true;
+  await assert.rejects(call('savePaper',{data:previous}));
+  const reload=browser({indexedDB}).call;
+  assert.equal(await reload('loadPaper'),data);
+  await reload('savePaper',{data:''});
+  assert.equal(await reload('loadPaper'),'');
+  assert.equal(rows.size,0);
+});
+
 test('Strict guard and tab-only credentials, with one exact recipient per slot',async()=>{
   const {call,calls,events}=browser();
   const key='dummy-test-value';

@@ -75,13 +75,14 @@ async function reviewer(t,slot,received) {
   return {slot,endpoint:'http://127.0.0.1:'+server.address().port+'/v1/chat/completions',model:'essay-'+slot};
 }
 
-test('Grader to Swift ReviewCall and two isolated HTTP responders',{skip:process.platform!=='darwin',timeout:120000},async t=>{
+// Building Swift modules from an empty cache can take more than two minutes.
+test('Grader to Swift ReviewCall and two isolated HTTP responders',{skip:process.platform!=='darwin',timeout:360000},async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'oirp-loopback-'));
   t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
   const program=path.join(temp,'review-fixture');
   execFileSync('xcrun',['swiftc','-parse-as-library','-swift-version','5','-D','UITEST',
     'mac/Policy.swift','mac/Provider.swift','tests/bridge-loopback.swift','-o',program],
-    {cwd:path.resolve(__dirname,'..'),env:{...process.env,CLANG_MODULE_CACHE_PATH:process.env.CLANG_MODULE_CACHE_PATH || path.join(temp,'modules')}});
+    {cwd:path.resolve(__dirname,'..'),timeout:240000,env:{...process.env,CLANG_MODULE_CACHE_PATH:process.env.CLANG_MODULE_CACHE_PATH || path.join(temp,'modules')}});
   const received=[];
   const a=await reviewer(t,'primary',received), b=await reviewer(t,'secondary',received);
   const call=(op,payload)=>new Promise((resolve,reject)=>{

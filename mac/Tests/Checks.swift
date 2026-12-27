@@ -84,6 +84,17 @@ struct Checks {
         print("PASS reviewer response gate, literal and decoded credential echoes, isolated requests, UTF-8")
         let profile = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let store = try Store(directory: profile)
+        do {
+            let first = try ProfileLease(directory: profile)
+            withExtendedLifetime(first) {
+                precondition((try? ProfileLease(directory: profile)) == nil)
+            }
+        }
+        let next = try ProfileLease(directory: profile)
+        withExtendedLifetime(next) {
+            precondition((try? ProfileLease(directory: profile)) == nil)
+        }
+        print("PASS second profile writer excluded, reopen after lease release")
         let empty = try store.read(.session)
         precondition(empty == "")
         let document = #"{"answers":{"1":"C"},"words":"测试"}"#

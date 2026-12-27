@@ -1,0 +1,326 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+let JSDOM;
+try { ({JSDOM} = require('jsdom')); }
+catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND' || !error.message.startsWith("Cannot find module 'jsdom'")) throw error;
+}
+const check = (name, fn) => test(name, {skip:!JSDOM && 'install jsdom@26.1.0 to run DOM tests'}, fn);
+const web = file => fs.readFileSync(path.join(__dirname, '../web', file), 'utf8');
+const turn = () => new Promise(resolve => setImmediate(resolve));
+const TRACK = 450000, LISTENING = TRACK * 4 + 120000, HOUR = 3600000;
+
+// Run the shared UI against the original demo paper, synthetic media and a
+// virtual clock. A window focus event is a public way to request catch-up.
+function start(t, skill, {elapsed = 0, play, reduced = false} = {}) {
+  const {window:w} = new JSDOM('<main></main><dialog id="dialog"></dialog><div id="toast" hidden></div>',
+    {runScripts:'outside-only'});
+  t.after(() => w.close());
+  const doc = w.document, find = selector => doc.querySelector(selector);
+  const dialog = find('dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => {
+    if (!dialog.open) return;
+    dialog.open = false;
+    w.setTimeout(() => dialog.dispatchEvent(new w.Event('close')), 0);
+  };
+  const epoch = 10000000;
+  w.Date.now = () => epoch + elapsed;
+  w.performance.now = () => elapsed;
+  w.setInterval = () => 1;
+  w.matchMedia = () => ({matches:reduced});
+  w.oirpHost = async () => true;
+  const style = doc.createElement('style');
+  style.textContent = web('exam.css');
+  doc.head.append(style);
+  for (const name of ['ui','core','session','words','listening','reading','questions','annotations','exam']) {
+    w.eval(web(name + '.js'));
+  }
+  const tracks = Array.from({length:4}, (_, i) => ({
+    duration:450, currentTime:0, paused:true,
+    pause() { this.paused = true; },
+    play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
+  }));
+  const state = {discarded:false, results:[], onSave:null};
+  const session = w.Session.create(skill, 'strict', tracks.map(a => a.duration), epoch);
+  w.Exam.start({
+    root:find('main'), session, tracks, tr:en => en,
+    paper:{listening:w.LISTENING, reading:w.READING, writing:w.WRITING},
+    prefs:{contrast:'normal',font:0},
+    save(snapshot) {
+      state.saved = structuredClone(snapshot);
+      state.onSave?.(state.saved);
+    },
+    abandon() { state.discarded = true; },
+    finish(snapshot) { state.results.push(structuredClone(snapshot)); }
+  });
+  function at(ms) { elapsed = ms; }
+  function refresh(ms) { at(ms); w.dispatchEvent(new w.Event('focus')); }
+  function send(node, type, props = {}) {
+    const event = new w.Event(type, {bubbles:true, cancelable:true});
+    node.dispatchEvent(Object.assign(event, props));
+    return event;
+  }
+  return {doc, find, at, refresh, send, state, tracks};
+}
+
+function askToDiscard({find}) {
+  find('#options').click();
+  find('#leave').click();
+  assert.equal(find('dialog').open, true);
+  return find('#affirm');
+}
+
+check('a confirmed discard before the deadline still exits normally', async t => {
+  const ui = start(t, 'writing');
+  askToDiscard(ui).click();
+  await turn();
+  assert.equal(ui.state.discarded, true);
+  assert.equal(ui.state.results.length, 0);
+});
+
+check('a late discard confirmation cannot erase an expired writing answer', async t => {
+  const ui = start(t, 'writing');
+  const essay = ui.find('#essay');
+  essay.value = 'An original example.';
+  ui.send(essay, 'input');
+  ui.refresh(HOUR - 50);
+  const affirm = askToDiscard(ui);
+  ui.at(HOUR + 10);
+  affirm.click();
+  await turn();
+  ui.refresh(HOUR + 250);
+  assert.equal(ui.state.discarded, false);
+  assert.equal(ui.state.results.length, 1);
+  const result = ui.state.results[0].results[0];
+  assert.equal(result.expired, true);
+  assert.equal(result.answers[1], essay.value);
+});
+
+check('a reading discard dialog cannot abandon the next section at expiry', async t => {
+  const ui = start(t, 'full');
+  ui.refresh(LISTENING + HOUR - 50);
+  const affirm = askToDiscard(ui);
+  ui.at(LISTENING + HOUR + 10);
+  affirm.click();
+  await turn();
+  ui.refresh(LISTENING + HOUR + 250);
+  assert.equal(ui.state.discarded, false);
+  assert.equal(ui.state.saved.section, 'writing');
+  assert.deepEqual(ui.state.saved.results.map(r => r.skill), ['listening','reading']);
+  assert.equal(ui.find('dialog').open, false);
+});
+
+// Start moving the first label to an occupied map slot during the review period.
+function beginSwap(ui) {
+  const {find, send, refresh} = ui;
+  refresh(LISTENING - 50);
+  find('[data-part="1"]').click();
+  for (const [n, code] of [[16,'A'],[17,'B']]) {
+    const input = find('[data-q="' + n + '"] select');
+    input.value = code;
+    send(input, 'change');
+  }
+  const from = find('[data-q="16"] .q-grip'), to = find('[data-q="17"] .q-drop');
+  const dataTransfer = {types:[], setData(type) { this.types.push(type); }};
+  send(from, 'dragstart', {dataTransfer});
+  assert.ok(send(to, 'dragover', {dataTransfer}).defaultPrevented);
+  return () => {
+    send(to, 'drop', {dataTransfer});
+    send(from, 'dragend', {dataTransfer});
+  };
+}
+
+function checkReadingStart(ui, expectedListening) {
+  ui.refresh(LISTENING + 250);
+  const {saved} = ui.state;
+  assert.equal(saved.section, 'reading');
+  assert.deepEqual(saved.results[0].answers, expectedListening);
+  assert.deepEqual(saved.answers, {});
+  assert.equal(saved.focus, 1);
+  assert.equal(ui.find('[data-nav][aria-current="true"]')?.dataset.nav, '1');
+}
+
+check('a late drop cannot write answers or select a question in the next section', t => {
+  const ui = start(t, 'full');
+  const release = beginSwap(ui);
+  ui.at(LISTENING + 10);
+  release();
+  checkReadingStart(ui, {16:'A',17:'B'});
+});
+
+check('one accepted swap stays atomic if saving crosses the deadline', t => {
+  const ui = start(t, 'full');
+  const release = beginSwap(ui);
+  ui.at(LISTENING - 1);
+  ui.state.onSave = saved => {
+    if (saved.section === 'listening' && saved.answers[16] !== 'A') ui.at(LISTENING + 1);
+  };
+  release();
+  checkReadingStart(ui, {16:'B',17:'A'});
+});
+
+check('a track transition preserves a manually selected question and its flag target', t => {
+  const {find, doc, tracks, refresh, state} = start(t, 'listening');
+  find('[data-part="1"]').click();
+  find('[data-nav="16"]').click();
+  const control = find('[data-q="16"] select');
+  assert.equal(doc.activeElement, control);
+  refresh(TRACK + 100);
+  assert.equal(tracks[0].paused, true);
+  assert.equal(tracks[1].paused, false);
+  assert.equal(doc.activeElement, control);
+  assert.equal(find('[data-nav][aria-current="true"]')?.dataset.nav, '16');
+  find('#flag').click();
+  assert.deepEqual(state.saved.flags, [16]);
+});
+
+check('activating a focused part tab leaves keyboard focus in the selected part', t => {
+  const {find, doc} = start(t, 'reading');
+  const part = find('[data-part="1"]');
+  part.focus();
+  part.click();
+  const selected = find('[data-part="1"][aria-current="true"]');
+  assert.ok(selected);
+  assert.ok(doc.activeElement === selected ||
+    doc.activeElement.matches('[data-nav="14"]') ||
+    find('[data-q="14"]').contains(doc.activeElement), 'focus must stay on an actionable target');
+});
+
+check('restoring at 06:51 does not replay the ten-minute flash', t => {
+  const {find, doc} = start(t, 'writing', {elapsed:HOUR - 411000});
+  const time = find('#time');
+  assert.equal(time.textContent, '06:51');
+  const style = doc.defaultView.getComputedStyle(time.parentElement);
+  assert.match(style.animation || style.animationName, /^(none|)$/);
+});
+
+check('a pending recovery from the previous track cannot stop the new track', async t => {
+  const {tracks, refresh, find} = start(t, 'listening');
+  let rejectOld;
+  tracks[0].pause();
+  tracks[0].currentTime = 446;
+  tracks[0].play = () => new Promise((resolve, reject) => { rejectOld = reject; });
+  refresh(TRACK - 50);
+  assert.equal(typeof rejectOld, 'function');
+  refresh(TRACK + 150);
+  assert.equal(tracks[1].paused, false);
+  rejectOld(Error('Previous track was stopped.'));
+  await turn();
+  refresh(TRACK + 350);
+  assert.equal(tracks[1].paused, false);
+  assert.match(find('#soundstatus').textContent, /Part 2/);
+});
+
+check('a delayed failure after a track deadline cannot mark the new track interrupted', async t => {
+  let rejectFirst;
+  const {tracks, at, refresh} = start(t, 'listening', {
+    play:i => i === 0 ? new Promise((resolve, reject) => { rejectFirst = reject; }) : Promise.resolve()
+  });
+  at(TRACK + 10);
+  rejectFirst(Error('Delayed first play error.'));
+  await turn();
+  refresh(TRACK + 150);
+  assert.equal(tracks[0].paused, true);
+  assert.equal(tracks[1].paused, false);
+});
+
+check('a current playback error remains visible and stops the failed track', async t => {
+  const {tracks, refresh, find} = start(t, 'listening', {
+    play:() => Promise.reject(Error('Synthetic audio device error.'))
+  });
+  await turn();
+  refresh(200);
+  assert.equal(tracks[0].paused, true);
+  assert.match(find('#soundstatus').textContent, /interrupted/i);
+});
+
+check('ten and five minute warnings occur on the boundary, with a readable status', t => {
+  const {find,refresh} = start(t, 'reading');
+  for (const n of [10,5]) {
+    const edge = HOUR - n * 60000;
+    refresh(edge-200);
+    assert.equal(find('#time-alert').textContent, '');
+    refresh(edge);
+    assert.ok(find('.timer.blink'));
+    assert.equal(find('#time-alert').textContent,n+' minutes remaining');
+    refresh(edge+3100);
+    assert.equal(find('.timer.blink'), null);
+    assert.equal(find('#time-alert').textContent, '');
+  }
+});
+
+function scrollFixture(t,reduced = false) {
+  const ui = start(t,'reading',{reduced});
+  const {doc,find} = ui, w = doc.defaultView, callbacks = new Map();
+  Object.defineProperty(doc,'hidden',{value:false});
+  let serial=0;
+  w.requestAnimationFrame=fn=>{callbacks.set(++serial,fn);return serial};
+  w.cancelAnimationFrame=id=>callbacks.delete(id);
+  const pane=find('#right');
+  Object.defineProperties(pane,{clientHeight:{value:570},scrollHeight:{value:2200}});
+  pane.getBoundingClientRect=()=>({top:161,bottom:731});
+  const row=find('[data-q="8"]');
+  row.getBoundingClientRect=()=>({top:563-pane.scrollTop,bottom:600-pane.scrollTop});
+  row.querySelector('input').getBoundingClientRect=()=>({top:563-pane.scrollTop,bottom:585-pane.scrollTop,height:22});
+  function frame(ms) {
+    const pending=Array.from(callbacks.values());
+    callbacks.clear();
+    ui.at(ms);
+    for(const fn of pending)fn(ms);
+  }
+  return {...ui,pane,frame,callbacks};
+}
+
+check('a direct jump focuses now and scrolls the answer pane on a 500 ms cubic curve', t => {
+  const {doc,pane,find,frame,callbacks,state} = scrollFixture(t);
+  const deadline=state.saved.deadline;
+  find('[data-nav="8"]').click();
+  assert.equal(doc.activeElement,find('[data-q="8"] input'));
+  for(const [ms,y] of [[0,0],[125,25],[250,200],[375,375],[500,400]]){
+    frame(ms);
+    assert.equal(pane.scrollTop,y);
+    assert.equal(find('#left').scrollTop,0);
+    assert.equal(state.saved.deadline,deadline);
+  }
+  assert.equal(callbacks.size,0);
+});
+
+check('a wheel, new key or visible field edit can interrupt a jump without a late snap', t => {
+  const {find,pane,frame,send,callbacks}=scrollFixture(t);
+  let time=0;
+  for(const name of ['wheel','keydown','input','pointerdown']){
+    pane.scrollTop=0;
+    find('[data-nav="8"]').click();
+    frame(time+=125);
+    assert.equal(pane.scrollTop,25);
+    send(pane,name);
+    pane.scrollTop=94;
+    frame(time+=680);
+    assert.equal(pane.scrollTop,94);
+    assert.equal(callbacks.size,0);
+  }
+});
+
+check('reduced motion jumps to the same answer immediately', t => {
+  const {pane,find,callbacks} = scrollFixture(t,true);
+  find('[data-nav="8"]').click();
+  assert.equal(pane.scrollTop,400);
+  assert.equal(callbacks.size,0);
+});
+
+check('a deadline in mid-scroll locks the paper and cancels further movement', t => {
+  const {find,pane,frame,refresh,callbacks,state} = scrollFixture(t);
+  refresh(HOUR-200);
+  find('[data-nav="8"]').click();
+  frame(HOUR-75);
+  assert.equal(pane.scrollTop,25);
+  refresh(HOUR);
+  assert.equal(callbacks.size,0);
+  assert.equal(state.results[0].results[0].expired,true);
+  frame(HOUR+900);
+  assert.equal(pane.scrollTop,25);
+});

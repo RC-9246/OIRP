@@ -1,5 +1,25 @@
 # OIRP validation record
 
+Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
+
+## Next alpha candidate
+
+On the Mac development machine, 150 shared checks passed with real local WAV fixtures, including a Swift transport fixture that sends only synthetic material to two test responders. The new [deadline suite](../tests/exam-boundary.test.cjs) covers stale drops and dialogs, atomic swaps, track changes, keyboard focus, warnings and reduced motion. Isolated WebKit and Chrome confirmed a stationary passage while scrolling the answer pane. [Motion measurements](motion.md) describe the reference and remaining differences.
+
+A two-tab test exposed silent loss of an earlier answer. With Web Locks, only one browser tab can write. In desktop Chromium, a second tab recovered both answers offline after closing the owner. A separate disposable-renderer crash test recovered the last committed answer. A fresh browser profile saw no previous session. Enabling AI, then cancelling by button or Escape, did not send any request. Unsupported older browsers still need a single tab.
+
+The earlier [alpha.1 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.1) used [beda35f](https://github.com/RC-9246/OIRP/commit/beda35ffebaafb157149a4f89c17c4962286f1cb). [All three checks](https://github.com/RC-9246/OIRP/actions/runs/52055322208) and the [release rebuild](https://github.com/RC-9246/OIRP/actions/runs/52055545642) succeeded. The three kits and three checksum files were downloaded and compared against GitHub's recorded digests. The Windows job ran the published x64 entry point on a hosted Windows runner. On Apple silicon the installed Mac app launched via Finder and retained both synthetic essays, the review flag and the running deadline through a quit and relaunch.
+
+A separate Chromium import exposed a storage error for a 105,883,484-byte Unicode paper with four locally prepared WAV tracks. After switching large paper records to UTF-8 blobs, the same import, offline reload, byte-for-byte check and playback passed. Older string records remain readable. See [Web recovery](web.md).
+
+### Physical Windows baseline
+
+A separate operator tested the public alpha.1 x64 download on a physical Windows PC. Its SHA-256 was `33a5169ebb48286d0b57217c42b1c7a2849c992c64668ebb80b25e7c7a5d6694`. The isolated smoke command returned 0. In an ordinary new profile the operator reviewed and submitted one marked Reading answer (1/40), switched between two sample essays (10 and 12 words), completed a headphone check and paused, resumed and submitted a practice Listening section. The Speaking test stopped at the microphone prompt. No environmental sound was recorded.
+
+At 810 × 501 CSS pixels, the section buttons extended below the window. A local Chromium reproduction placed the English buttons' bottom edge at y = 598. The next build scales the initial outer window to monitor DPI and adapts the launcher at short desktop heights. The [browser check](../.github/scripts/browser.cjs) exercises 16 combinations of size, language and mode. [Window tests](../windows/Checks/Program.cs) include 100%, 125%, 150%, 175% and 200% scaling. This change still needs a repeat launch on the same PC. The first run supplies no evidence of a full timed sitting, microphone quality, AI scoring or the next version's installation.
+
+## Initial baseline
+
 This record covers the initial local development build. See the [requirement matrix](official-matrix.md), [visual sources](reference.md), [upstream evaluation](upstream.md) and [calibration data](../calibration/README.md). GitHub Actions reports are separate from these local results.
 
 | Area | Evidence collected | Limits |
@@ -49,4 +69,4 @@ python3 tools/layout.py "$OIRP_TEST_DIR/results.txt"
 
 ## 中文验收摘要
 
-本地 124 项共享回归、65 项 .NET 检查和 5 项打包检查通过。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 已交叉编译，仍需实机验收。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。
+本次候选在本地通过 150 项共享回归、65 项 .NET 原有检查、58 项窗口布局检查及 14 项打包与证据检查。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 实机 Alpha.1 已验证新配置启动、单题阅读标记与提交、双题写作计数及听力练习暂停恢复。口语仅进入授权页。新窗口尺寸还要在相同设备复测。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。
