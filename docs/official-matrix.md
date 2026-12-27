@@ -2,6 +2,8 @@
 
 ## 考点机考验收基准
 
+[分端验收结果与发布门槛](release-gate.md) · [动态交互实测](motion.md) · [安装及卸载](distribution.md)
+
 核对日期为 2026 年 12 月 27 日。本文给出依据和复测方法，客户端实测结果另列。目标是考点内键盘作答的 Academic 机考，兼顾 General Training（GT）扩展。口语按真人考官流程设计练习。OIRP 是独立、非官方的模拟器。
 
 **证据有三层。** 考试规则以 IELTS 分科说明和考点指南为准。页面与操作以实开的 IELTS 官方 Inspera 演示为参考。公开材料未确定的细节列为模拟选择。British Council 将[熟悉测试](https://takeielts.britishcouncil.org/en-gb/prepare/ielts-free-practice-mock-tests/ielts-familiarisation-test)用于熟悉界面、练习操作和查看听读成绩。[IELTS 官方样卷入口](https://ielts.org/take-a-test/preparation-resources/sample-test-questions/academic-test)明确提示练习版不计时，计时器、高亮和笔记与正式版有差异。不能仅凭演示推断所有考点的行为。

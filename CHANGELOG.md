@@ -1,12 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.2 · Candidate
+
+- Added the original Bellhaven General Training pilot and an editable template. Both papers use the same listening and speaking materials.
+- Kept the last question and dropdown arrows clear on dense reading pages. Added a native clock check during timed Mac sessions and recovered warnings after short rendering delays.
+- Matched selected answer colours, text-field focus and header feedback to the public demo. Added cancellable answer-pane scrolling, reduced motion and accessible timer warnings.
+- Sized the initial Windows window for display scaling and kept all five launch actions visible at 810 × 501 in both languages.
+- Protected deadline submission when discarding, changing sections and swapping answers. Late playback errors no longer interrupt the next track.
+- Prevented conflicting profile writers on Mac and in browsers with Web Locks. Added multi-tab offline recovery checks and corrected storage of large Unicode papers. Keep the original JSON before a downgrade.
+- Withheld estimates based on silent or out-of-bounds citations, invalid confidence and responses without any Latin letters.
+- Added a platform release matrix, repeat packaging checks, component notices and installation guidance. Physical devices and independent scoring calibration remain open.
+
+## 0.1.0-alpha.1 · Source preview
 
 - Fixed a delayed close event that could ignore an explicit answer after opening a second dialog. Added real Chrome and WebKit regression checks for cancellation and confirmation.
 - Extended the Windows entry test to run the three timed sections, with muted WAV playback and an accelerated clock.
 - Added automatic Pages updates after web changes land on main.
-
-## 0.1.0-alpha.1 · Source preview
 
 ### Added
 

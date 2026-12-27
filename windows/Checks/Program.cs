@@ -1,4 +1,5 @@
 using OIRP;
+using System.Drawing;
 using System.Text;
 using System.Text.Json;
 
@@ -79,3 +80,29 @@ try
 }
 finally { folder.Delete(true); }
 Console.WriteLine($"{passed} OIRP desktop policy, storage and audio checks passed.");
+
+int prior=passed;
+foreach (var (dpi,width,height) in new[] {
+    (96,1440,940), (120,1800,1175), (144,2160,1410), (168,2520,1645), (192,2880,1880) })
+{
+    var desktop = new Rectangle(-3840,48,3840,2112);
+    var large = WindowLayout.Initial(desktop,dpi);
+    Check(large.Bounds.Size==new Size(width,height), $"Scaled window at {dpi} DPI");
+    Check(large.MinimumSize==new Size(920,610), $"Unchanged manual limits at {dpi} DPI");
+    foreach (var work in new[] { desktop, new Rectangle(75,-720,1024,720), new Rectangle(0,0,800,600) })
+    {
+        var (bounds,minimum) = WindowLayout.Initial(work,dpi);
+        Check(work.Contains(bounds) && bounds.Width<work.Width && bounds.Height<work.Height,
+            "Stay within taskbar-adjusted monitor bounds");
+        Check(Math.Abs((bounds.Left-work.Left)-(work.Right-bounds.Right))<=1 &&
+            Math.Abs((bounds.Top-work.Top)-(work.Bottom-bounds.Bottom))<=1, "Centre on initial monitor");
+        Check(minimum.Width<=bounds.Width && minimum.Height<=bounds.Height, "Minimum cannot enlarge the window");
+    }
+}
+Check(WindowLayout.Initial(new Rectangle(0,0,1024,720),96).Bounds==new Rectangle(18,24,988,672),
+    "100 percent desktop remains unchanged");
+Check(WindowLayout.Initial(new Rectangle(0,0,2560,1516),168).Bounds==new Rectangle(20,24,2520,1468),
+    "175 percent laptop uses available height beyond 940 physical pixels");
+Check(WindowLayout.Initial(new Rectangle(0,0,1920,1032),0).Bounds.Size==new Size(1440,940),
+    "Fallback for an unavailable monitor DPI");
+Console.WriteLine($"{passed-prior} OIRP initial window layout checks passed.");

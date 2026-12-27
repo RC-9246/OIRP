@@ -39,7 +39,8 @@
   }
 
   function start({root,awaitPlay=false,session,paper,tracks=[],prefs,save,finish,abandon,tr}){
-    let s=session,notes,oldTime=Infinity,clip='',index=-1,closed=false,broken=false,lastSave=0;
+    let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
+    let playback=0,motion=null,warning=0;
     const strict=s.mode==='strict', events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
@@ -58,6 +59,49 @@
     }
     const store=()=>{s.lastSeen=now();save(s)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
+    // Only a direct jump moves the answer pane. Typing, Tab and wheel input
+    // take priority over every pending frame. The exam clock never awaits it.
+    const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    function settleJump(complete=false){
+      if(!motion)return;
+      cancelAnimationFrame(motion.frame);
+      if(complete===true&&motion.pane.isConnected)motion.pane.scrollTop=motion.to;
+      motion=null;
+    }
+    function scrollAnswer(pane,to){
+      settleJump();
+      const field=document.activeElement;
+      if(reduceMotion?.matches||document.hidden||!window.requestAnimationFrame){
+        pane.scrollTop=to;return;
+      }
+      // For a remote text field the demo first reveals the focused input, then
+      // aligns the question. Never fly through several screens of dense text.
+      if(pane.contains(field)&&field.matches('input[type=text],select')&&Math.abs(to-pane.scrollTop)>pane.clientHeight){
+        const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        pane.scrollTop+=box.top-view.top-(pane.clientHeight-box.height)/2;
+      }
+      const from=pane.scrollTop;
+      if(Math.abs(from-to)<2||Math.abs(from-to)>pane.clientHeight*1.5){
+        pane.scrollTop=to;return;
+      }
+      const start=performance.now(),move={pane,to,frame:0};
+      motion=move;
+      function step(stamp){
+        if(move!==motion)return;
+        if(!pane.isConnected||!active()||dialog.open){settleJump();return}
+        const t=Math.min(1,Math.max(0,(stamp-start)/500));
+        const eased=t<.5?4*t*t*t:1-4*(1-t)**3;
+        pane.scrollTop=from+(to-from)*eased;
+        if(t<1)move.frame=requestAnimationFrame(step);
+        else motion=null;
+      }
+      move.frame=requestAnimationFrame(step);
+    }
+    for(const event of ['pointerdown','touchstart','wheel','keydown','focusin','input','dragstart']){
+      listen(document,event,()=>settleJump(),true);
+    }
+    listen(window,'resize',()=>settleJump(true));
+    if(reduceMotion?.addEventListener)listen(reduceMotion,'change',()=>settleJump(true));
     function updateFlag(){
       const el=$('#flag');el.classList.toggle('on',s.flags.includes(s.focus));
       el.setAttribute('aria-pressed',String(s.flags.includes(s.focus)));
@@ -75,20 +119,33 @@
         return `<div class="parttab ${selected?'expanded':''}">${label}${selected&&!writing()?`<div class="navcells">${ns.map(n=>`<button data-nav="${n}" class="number ${s.focus===n?'here':''} ${s.flags.includes(n)?'flagged':''} ${done.has(n)?'answered':''}" aria-current="${s.focus===n}" aria-label="${writing()?'Task':'Question'} ${n}${done.has(n)?', answered':''}${s.flags.includes(n)?', flagged':''}">${n}</button>`).join('')}</div>`:''}</div>`;
       }).join('');
       const container=$('#sections');
-      if(container.innerHTML!==html)container.innerHTML=html;
+      if(container.innerHTML!==html){
+        const focused=container.contains(document.activeElement)?document.activeElement.dataset:null;
+        container.innerHTML=html;
+        // Preserve the keyboard's place even if the active part was rebuilt.
+        if(focused){
+          const selector=focused.nav!=null?'[data-nav="'+focused.nav+'"]':'[data-part="'+focused.part+'"]';
+          ($(selector,container)||$('.expanded .tablabel',container))?.focus({preventScroll:true});
+        }
+      }
       $('#prev').disabled=s.focus===1;
       $('#next').disabled=s.focus===(writing()?2:40);
       updateFlag();
       const cells=$('.navcells'),here=cells&&$('.here',cells);
       if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft-cells.clientWidth/2;
     }
-    function selected(n){if(n!==s.focus){s.focus=n;nav();store()}}
-    function change(n,value){
-      if(!active()){tick();return}
-      s.answers[n]=value;nav();store();
+    function selected(n){if(active()&&n!==s.focus){s.focus=n;nav();store()}}
+    function changeBatch(pane,entries){
+      // A drop swap is one action. Never publish a half-applied swap or let
+      // events from an expired pane write to the next section.
+      if(closed||pane!==$('#right'))return false;
+      if(!active()){tick();return false}
+      for(const [n,value] of entries)s.answers[n]=value;
+      nav();store();return true;
     }
     function go(n,focus=true){
-      if(!active())return;
+      if(!active()){tick();return}
+      settleJump();
       const target=position(n);
       if(target<0||target>=sequence().length)return;
       if(s.part!==target){
@@ -97,7 +154,7 @@
       }else{ s.focus=n;nav() }
       if(writing()){
         if(focus)$('#essay').focus();
-      }else if(focus)Questions.focus($('#right'),n);
+      }else if(focus)Questions.focus($('#right'),n,scrollAnswer);
       else Questions.mark($('#right'),n);
       store();
     }
@@ -108,16 +165,19 @@
         container.style.setProperty('--split',s.split+'%');bar.setAttribute('aria-valuenow',Math.round(s.split));
       };
       resize(s.split||50);
-      bar.onpointerdown=e=>{e.preventDefault();bar.setPointerCapture(e.pointerId)};
+      bar.onpointerdown=e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        e.preventDefault();bar.focus({preventScroll:true});bar.setPointerCapture(e.pointerId);
+      };
       bar.onpointermove=e=>{if(bar.hasPointerCapture(e.pointerId)){
         const box=container.getBoundingClientRect(); resize((e.clientX-box.left)*100/box.width);
       }};
-      bar.onlostpointercapture=store;
+      bar.onlostpointercapture=()=>{if(!closed&&bar.isConnected)store()};
       bar.ondblclick=()=>{resize(50);store()};
       bar.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(s.split+(e.key==='ArrowLeft'?-3:3));store()}};
     }
     function part(){
-      notes?.destroy();
+      settleJump();notes?.destroy();
       const area=$('#area'),p=sequence()[s.part],ns=numbers(s.part);
       $('#section-name').textContent='Part '+(s.part+1);
       $('#instruction').textContent=writing()?`You should spend about ${s.part?40:20} minutes on this task. Write at least ${p.min} words.`:
@@ -138,11 +198,15 @@
           input.style.height=Math.max(193,input.scrollHeight+2)+'px';
           input.scrollTop=top;
         };
-        count();input.oninput=()=>{change(t,input.value);count()};
+        const pane=$('#right');
+        count();input.oninput=()=>{if(changeBatch(pane,[[t,input.value]]))count()};
       }else{
         area.innerHTML=`${listening()?'':`<article id="left" class="pane passage">${title}${passage}</article>${div}`}<div id="right" class="pane answers"></div>`;
-        Questions.render($('#right'),p,s.answers,change,selected);
-        Questions.mark($('#right'),s.focus);
+        const pane=$('#right');
+        const batch=entries=>changeBatch(pane,entries);
+        Questions.render(pane,p,s.answers,(n,value)=>batch([[n,value]]),
+          n=>{if(pane===$('#right'))selected(n)},batch);
+        Questions.mark(pane,s.focus);
       }
       if(!listening())split();
       const side=$('#side');side.hidden=true;
@@ -173,12 +237,13 @@
       const current=contrast?prefs.contrast:prefs.font;
       const row=(id,label,symbol)=>`<button id="${id}">${symbol}${label}${icon('chevron',21)}</button>`;
       modal(`<div class="optbar">${sub?`<button id="optBack">${icon('left',23)} Options</button>`:''}
-        <h1>${sub?(contrast?'Contrast':'Text size'):'Options'}</h1>
+        <h1 tabindex="-1">${sub?(contrast?'Contrast':'Text size'):'Options'}</h1>
         <button data-close title="Back to test" aria-label="Close">${icon('close',30)}</button></div>
         <div class="optlist ${sub?'submenu':''}">${sub?choices.map(([key,label])=>`<button data-choice="${key}" aria-pressed="${current===key}">${icon('tick',26)}${label}</button>`).join(''):
           row('submission','Go to submission page',icon('send',26))+row('contrast','Contrast',icon('contrast',26))+row('fontsize','Text size','<b aria-hidden="true">Aa</b>')+
           '<button id="leave">Abandon attempt</button>'}</div>`,'exam-options');
       dialog.dataset.contrast=prefs.contrast;
+      $('.optbar h1',dialog).focus({preventScroll:true});
       if(sub){
         $('#optBack').onclick=()=>options();
         $$('[data-choice]',dialog).forEach(b=>b.onclick=()=>{
@@ -192,10 +257,12 @@
       }
     }
     async function discard(){
+      const before=s.index;
       dialog.close();
-      if(await ask('Abandon this attempt?','Your answers for this attempt will be discarded. You cannot return to it.','Abandon','Keep working')&&!closed){
-        stop();abandon();
-      }
+      const yes=await ask('Abandon this attempt?','Your answers for this attempt will be discarded. You cannot return to it.','Abandon','Keep working');
+      if(closed||before!==s.index)return;
+      if(s.pausedAt===null&&!active()){tick();return}
+      if(yes){stop();abandon()}
     }
     function help(){
       modal(`<h2>Test help</h2><p>${writing()?'Use either task tab to switch between essays. The two tasks share one hour. Task 2 has twice the weight of Task 1.':'Choose a number at the bottom to move to a question. Tab moves between fields. Use Shift + Tab to move back. Drag a label or choose it from its drop-down list.'}</p>
@@ -215,11 +282,12 @@
       $('#exitPaused').onclick=async()=>{await discard();if(!closed)pause()};
     }
     function stopAudio(){
+      playback++;
       tracks.forEach(a=>{a.onerror=null;a.pause()});index=-1;
     }
-    function failure(){
-      if(broken||!listening()||closed)return;
-      broken=true;s.brokenPart=Session.locate(s,now()).index;stopAudio();
+    function failure(i,token){
+      if(token!==playback||broken||closed||!listening()||!active()||Session.locate(s,now()).index!==i)return;
+      broken=true;s.brokenPart=i;stopAudio();
       s.interruptions.push('Audio interrupted. Recording timeline continued.');
       toast('Audio interrupted. The clock continues. This attempt will be marked as interrupted.',8500);
       store();
@@ -234,22 +302,27 @@
         return;
       }
       if(s.brokenPart===i){broken=true;status.textContent='Audio interrupted';return}
-      if(!audio){failure();status.textContent='Audio unavailable';return}
+      if(!audio){failure(i,playback);status.textContent='Audio unavailable';return}
       if(index!==i){
         const before=index;
         stopAudio();index=i;broken=false;
-        if(before>=0&&before<4&&i!==before)go(numbers(i)[0],false);
+        if(before>=0&&before<4&&s.part===before&&i!==before)go(numbers(i)[0],false);
         status.textContent='Audio · Part '+(i+1);
-        audio.onerror=failure;
+        // Pausing can reject a pending play() after a new track has started.
+        const token=playback,failed=()=>failure(i,token);
+        audio.onerror=failed;
         audio.volume=prefs.volume??0.8;
         try{
           audio.currentTime=Math.max(0,cursor.offset);
-          audio.play().catch(()=>{if(index===i&&s.pausedAt===null&&!closed)failure()});
-        }catch{failure()}
+          audio.play().catch(failed);
+        }catch{failed()}
       }else if(!broken&&!audio.seeking&&!audio.ended&&cursor.offset-audio.currentTime>1.75){
         // Recovery seeks forward only, preserving the single-play restriction.
-        audio.currentTime=cursor.offset;
-        if(audio.paused)audio.play().catch(failure);
+        const token=playback;
+        try{
+          audio.currentTime=cursor.offset;
+          if(audio.paused)audio.play().catch(()=>failure(i,token));
+        }catch{failure(i,token);return}
         if(!s.interruptions.includes('Audio resynchronised after interruption.')){
           s.interruptions.push('Audio resynchronised after interruption.');
           toast('Audio resumed at the current test time.');
@@ -263,11 +336,11 @@
       delete s.brokenPart;broken=false;stopAudio();store();tick();
     }
     function build(){
-      oldTime=Infinity;clip='';
+      oldTime=undefined;warning=0;clip='';
       root.innerHTML=`<section id="exam" data-skill="${s.section}" lang="en" aria-label="${names[s.section]} test">
         <header class="examhead">
           <div class="taker"><b>OIRP</b><div><strong>Test taker ID: 0001</strong>
-          <div class="timer"><time id="time"></time> remaining</div></div></div>
+          <div class="timer"><time id="time"></time> remaining<span id="time-alert" role="status"></span></div></div></div>
           <div class="topcontrols">${listening()?`<label class="volume">${icon('volume',19)}<input id="volume" aria-label="Volume" type="range" min="0" max="100" value="${Math.round(100*(prefs.volume??0.8))}"></label>`:''}${opts()}</div>
         </header>
         ${strict?'':`<div class="practicebar"><strong>Practice</strong><button id="pause">${icon('pause',16)} Pause</button>${listening()?`<button id="replay">${icon('replay',16)} Replay part</button>`:''}<button id="submit">Finish section ${icon('tick',17)}</button></div>`}
@@ -303,14 +376,14 @@
       }
     }
     function stop(){
-      closed=true;events.abort();clearInterval(timer);notes?.destroy();stopAudio();
+      closed=true;settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
       if(dialog.open)dialog.close();
       nativeCall('setStrict',{value:false}).catch(()=>{});
     }
     function transition(next){
       if(closed||next===s)return;
       if(dialog.open)dialog.close();
-      stopAudio();notes?.destroy();notes=null;s=next;
+      settleJump();stopAudio();notes?.destroy();notes=null;s=next;
       if(s.status==='complete'){stop();finish(s);return}
       build();store();toast('Your previous answers have been submitted. '+names[s.section]+' has started.',1800);tick();
     }
@@ -323,9 +396,17 @@
       if(left!==oldTime){
         time.textContent=clock(left);
         time.parentElement.classList.toggle('urgent',left<=300);
-        if(!listening()&&((oldTime>600&&left<=600)||(oldTime>300&&left<=300))){
-          time.parentElement.classList.remove('blink');void time.offsetWidth;
+        // A busy or hidden renderer may skip the exact second. Keep only
+        // the unexpired part of a warning, without replaying it later.
+        const crossed=!listening()&&[600,300].find(n=>oldTime>n&&left<=n&&left>n-3);
+        if(crossed){
+          warning=crossed;
+          $('#time-alert').textContent=crossed/60+' minutes remaining';
           time.parentElement.classList.add('blink');
+        }else if(warning&&left<=warning-3){
+          warning=0;
+          time.parentElement.classList.remove('blink');
+          $('#time-alert').textContent='';
         }
         oldTime=left;
       }
@@ -337,7 +418,9 @@
       if(at-lastSave>5000){lastSave=at;store()}
     }
     function guard(e){
-      if(!active()&&!dialog.open){e.preventDefault();return}
+      if(!active()&&!dialog.contains(e.target)){
+        e.preventDefault();e.stopImmediatePropagation();tick();return;
+      }
       if(!strict)return;
       if(e.type==='keydown'&&(e.metaKey||e.ctrlKey)&&['f','g','p','s','r','l','+','-'].includes(e.key.toLowerCase()))e.preventDefault();
       if(e.type==='copy'||e.type==='cut'){
@@ -347,13 +430,16 @@
       if(e.type==='paste'&&(!clip||e.clipboardData?.getData('text/plain')!==clip)){
         e.preventDefault();toast('Only text copied within this section can be pasted.');
       }
-      if(e.type==='drop'&&!(e.dataTransfer?.types||[]).includes('application/x-oirp-answer'))e.preventDefault();
+      if(e.type==='drop'&&!(e.dataTransfer?.types||[]).includes('application/x-oirp-answer')){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
       if(e.type==='beforeinput'&&['insertReplacementText','insertFromDrop'].includes(e.inputType))e.preventDefault();
     }
     if(strict&&s.pausedAt!==null)s.pausedAt=null;
     const timer=setInterval(tick,200);
-    listen(document,'visibilitychange',tick);
+    listen(document,'visibilitychange',()=>{if(document.hidden)settleJump(true);tick()});
     listen(window,'focus',tick);
+    if(strict)listen(window,'oirp-clock',tick);
     listen(window,'blur',()=>{if(strict&&!awaitPlay){s.losses++;store()}});
     for(const name of ['keydown','copy','cut','paste','beforeinput','drop'])listen(document,name,guard,true);
     build();

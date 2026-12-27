@@ -163,6 +163,8 @@
         .finally(() => { readingLevel = false; });
     }
     const timer = setInterval(tick, 125);
+    const hostWindow = root.ownerDocument?.defaultView;
+    if (strict) hostWindow?.addEventListener('oirp-clock', tick);
     function releasePlayback() {
       if (playback) {
         playback.pause();
@@ -191,6 +193,7 @@
       if (closed) return;
       closed = true;
       clearInterval(timer);
+      hostWindow?.removeEventListener('oirp-clock', tick);
       root.removeEventListener('click', onClick);
       await cleanup();
       clips.length = 0;

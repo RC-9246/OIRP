@@ -64,7 +64,8 @@ async function test() {
     args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   try {
-    const context = await browser.newContext({viewport:{width:1360,height:860}});
+    await require('./web-recovery.cjs')(browser,scope,corsOrigin,preflight);
+    const context = await browser.newContext({viewport:{width:1280,height:800}});
     const page = await context.newPage();
     const errors = [];
     context.on('request', req=>{
@@ -78,11 +79,12 @@ async function test() {
     });
     page.setDefaultTimeout(18000);
     await page.goto(origin+'/OIRP/');
-    for (const width of [320,390,1360]) {
+    for (const width of [320,390,1360,1280]) {
       await page.setViewportSize({width,height:860});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),
         'Guide content exceeds the '+width+'px viewport');
     }
+    await page.setViewportSize({width:1280,height:800});
     await page.locator('.start a[href="./app/"]').press('Enter');
     await page.locator('[data-start="full"]').waitFor();
     assert.equal(page.url(),scope);
@@ -90,6 +92,29 @@ async function test() {
     assert(await page.evaluate(()=>window.oirpWeb && OIRPScript.length===4 && typeof browserTracks==='function'));
     await checkCache(page,scope);
     console.log('PASS Browser app startup and complete, scoped static cache');
+
+    // A physical high-DPI Windows launch of alpha.1 had only 810 × 501 CSS px.
+    for (const [width,height] of [[810,501],[800,500],[972,633],[1280,800]]) {
+      await page.setViewportSize({width,height});
+      for (const lang of ['en','zh']) {
+        if (lang==='zh') await page.locator('#lang').click();
+        for (const mode of ['practice','strict']) {
+          await page.locator('[data-mode="'+mode+'"]').click();
+          const fit=await page.evaluate(()=>{
+            const starts=[...document.querySelectorAll('[data-start]')];
+            return starts.length===5 && document.documentElement.scrollWidth<=innerWidth &&
+              starts.every(s=>{
+                const b=s.getBoundingClientRect();
+                return b.width>=44 && b.height>=36 && b.top>=0 && b.bottom<=innerHeight &&
+                  b.left>=0 && b.right<=innerWidth && s.scrollWidth<=s.clientWidth+1;
+              });
+          });
+          assert(fit, 'Check all five launch buttons at '+[width,height,lang,mode].join('/'));
+        }
+        if (lang==='zh') await page.locator('#lang').click();
+      }
+    }
+    console.log('PASS All five launch actions visible in both languages and modes at four desktop sizes');
 
     // Exercise the real AudioWorklet with Chrome's virtual capture device.
     const clip = await page.evaluate(async()=>{
@@ -113,8 +138,89 @@ async function test() {
     assert.deepEqual(preflight,[['OPTIONS','/v1/chat/completions']]);
     console.log('PASS CORS refusal stopped the request before POST');
 
-    // A queued close event from Options must never answer the next dialog.
     const press=selector=>page.locator(selector).press('Enter');
+    // A local speech engine can fail after it finishes listing the voices.
+    // Neither built-in paper should accept a tone as proof it can speak.
+    await page.evaluate(async()=>{
+      const host=window.nativeCall, load=window.browserTracks;
+      const click=s=>document.querySelector(s).click();
+      window.browserTracks=async()=>Array.from({length:4},()=>({duration:450}));
+      window.nativeCall=async(op,p)=>op==='speak'?false:host(op,p);
+      try{
+        for(const id of [0,2]){
+          click('#papers');click('[data-paper="'+id+'"]');click('[data-start="listening"]');
+          await new Promise(r=>setTimeout(r,40));
+          const sound=document.querySelector('#soundcheck'), begin=document.querySelector('#begin');
+          if(!document.querySelector('#soundlabel').textContent.includes('Play the sample'))throw Error('Missing tracks');
+          await sound.onclick({currentTarget:sound});
+          if(!begin.disabled || !document.querySelector('#soundlabel').textContent.includes('local English voice'))
+            throw Error('An unavailable speech engine unlocked built-in paper '+id);
+          click('#cancel');
+        }
+      }finally{window.nativeCall=host;window.browserTracks=load}
+    });
+    console.log('PASS Local speech failure blocks both built-in listening papers');
+    await press('#papers');
+    await press('[data-paper="2"]');
+    await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).prefs.general);
+    await context.setOffline(true);
+    await page.reload();
+    assert.match(await page.locator('#papers').textContent(),/Bellhaven/);
+    await press('[data-start="reading"]');
+    await press('#begin');
+    await page.locator('.q-item select').first().waitFor();
+    for(const [width,height] of [[810,501],[972,633],[1280,800]]){
+      await page.setViewportSize({width,height});
+      const clear=await page.evaluate(()=>{
+        const bar=document.querySelector('.navcells'), end=bar.lastElementChild;
+        const arrows=document.querySelector('.arrows').getBoundingClientRect();
+        return end.dataset.nav==='14' &&
+          end.getBoundingClientRect().right<=bar.getBoundingClientRect().right+1 &&
+          [...document.querySelectorAll('.q-item select')].every(q=>{
+            const b=q.getBoundingClientRect();
+            return b.right<=arrows.left || b.bottom<=arrows.top || b.top>=arrows.bottom;
+          });
+      });
+      assert(clear,'Check the last GT number and the dropdown hit areas at '+width+' CSS px');
+    }
+    await page.locator('.q-item select').first().selectOption('D');
+    await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).active?.answers[1]==='D');
+    await page.reload();
+    assert.equal(await page.locator('.q-item select').first().inputValue(),'D');
+    await press('#options');await press('#leave');await press('#affirm');
+    await press('[data-start="writing"]');await press('#begin');
+    await page.locator('#essay').waitFor();
+    assert.match(await page.locator('#left').textContent(),/Dear Sam,/);
+    await press('#options');await press('#leave');await press('#affirm');
+    await press('#papers');await press('[data-paper="0"]');
+    assert.match(await page.locator('#papers').textContent(),/Harbour/);
+    await context.setOffline(false);
+    console.log('PASS General Training offline launch, navigation, reload, letter and return to Academic');
+
+    // A queued close event from Options must never answer the next dialog.
+    await press('[data-start="reading"]');
+    await press('#begin');
+    await page.locator('.passage').waitFor();
+    const motion=fs.readFileSync('tests/motion-flow.js','utf8');
+    for(const reducedMotion of ['no-preference','reduce']){
+      await page.emulateMedia({reducedMotion});
+      const result=await page.evaluate('('+motion+'\n)()');
+      assert.equal(result.reduced,reducedMotion==='reduce');
+      console.log('PASS Browser motion '+JSON.stringify(result));
+    }
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    if(process.env.GITHUB_ACTIONS==='true' && process.env.OIRP_WEB_PREVIEWS==='1'){
+      fs.mkdirSync('dist/verification',{recursive:true});
+      await page.screenshot({path:'dist/verification/web-reading.png'});
+    }
+    for (const part of [0,1,2]) {
+      await press('[data-part="'+part+'"]');
+      const over=await page.locator('.navcells').evaluate(cells=>cells.scrollWidth-cells.clientWidth);
+      assert(over<=1, 'Reading footer clipped part '+(part+1)+' at 1280 CSS px');
+    }
+    console.log('PASS All 40 reading numbers visible within their active part');
+    await press('#options');await press('#leave');await press('#affirm');
+    await page.locator('[data-start="writing"]').waitFor();
     await press('[data-start="writing"]');
     await press('#begin');
     await page.locator('#essay').fill('Keep this until confirmed.');

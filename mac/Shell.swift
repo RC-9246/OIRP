@@ -22,11 +22,14 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     private var window: NSWindow!
     private var view: ExamView!
     private var store: Store!
+    private var lease: ProfileLease?
     private var media: SpeechAndMic!
     private var entry: URL!
     private let files = DispatchQueue(label: "org.oirp.local.documents", qos: .userInitiated)
     private var strict = false
     private var activity: NSObjectProtocol?
+    private var clockTimer: Timer?
+    private var clockPending = false
     private var exiting = false
     #if UITEST
     private var suite: Suite!
@@ -52,6 +55,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 .appendingPathComponent("OIRP", isDirectory: true)
             #endif
             store = try Store(directory: profile)
+            lease = try ProfileLease(directory: profile)
             media = SpeechAndMic(directory: profile)
             guard let directory = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) else {
                 throw BridgeError("Missing resources.")
@@ -84,7 +88,11 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                               styleMask: [.titled, .resizable, .miniaturizable, .closable],
                               backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            #if UITEST
+            window.title = "OIRP · Isolated test"
+            #else
             window.title = "OIRP"
+            #endif
             window.minSize = NSSize(width: 900, height: 570)
             window.collectionBehavior = [.fullScreenPrimary]
             window.contentView = view
@@ -157,8 +165,33 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         setStrict(false)
     }
 
+    // A covered WebKit view can stop making progress on JavaScript intervals.
+    // Ask the same deadline engine to check the current time. Never supply an
+    // artificial time or queue stale pulses while the renderer is unavailable.
+    @objc private func checkDeadline(_ timer: Timer) {
+        guard strict, timer === clockTimer, !clockPending, matchesEntry(view.url) else { return }
+        clockPending = true
+        view.evaluateJavaScript("void window.dispatchEvent(new Event('oirp-clock'))") { [weak self] _, _ in
+            guard let self, timer === self.clockTimer else { return }
+            self.clockPending = false
+        }
+    }
+
     private func setStrict(_ value: Bool) {
+        guard strict != value else { return }
         strict = value
+        clockTimer?.invalidate()
+        clockTimer = nil
+        clockPending = false
+        if #available(macOS 14.0, *) {
+            view.configuration.preferences.inactiveSchedulingPolicy = value ? .none : .suspend
+        }
+        if value {
+            let timer = Timer(timeInterval: 1, target: self, selector: #selector(checkDeadline(_:)),
+                              userInfo: nil, repeats: true)
+            clockTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
         if value && activity == nil {
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
                                                              reason: "OIRP timed examination")

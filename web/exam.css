@@ -8,8 +8,15 @@
 .examhead,.taker,.timer,.topcontrols,.topcontrols button,.volume,.instruction,.instruction>div:first-child,#flag,.workarea,.arrows,.arrows button,.examfoot,#sections,.parttab,.navcells,.tablabel,.practicebar,.practicebar button,#check,.review-cells{display:flex;align-items:center}
 .examhead,.instruction,.examfoot{flex-shrink:0}
 .timer.urgent{color:#c03123}#exam:not([data-contrast=normal]) .timer.urgent{color:#ffb148}
+#time-alert{position:absolute;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap;overflow:hidden}
 .timer.blink{animation:flash .5s linear 6 alternate}@keyframes flash{to{opacity:.17}}
-.topcontrols button:hover,.practicebar button:hover,.examfoot button:hover,#flag:hover{background:var(--hover)}
+@media(prefers-reduced-motion:reduce){
+  .timer.blink{animation:none;outline:2px solid currentColor;outline-offset:2px}
+}
+.practicebar button:hover,.examfoot button:hover,#flag:hover{background:var(--hover)}
+.topcontrols button,.optbar button{transition:background-color .1s linear}
+.topcontrols button:hover,.optbar button:hover{background-color:rgb(0 0 0 / 5%);transition-duration:.2s}
+#exam:not([data-contrast=normal]) .topcontrols button:hover,.exam-options:not([data-contrast=normal]) .optbar button:hover{background-color:rgb(255 255 255 / 16%)}
 .volume{gap:9px;margin-right:14px}.volume input{width:100px;accent-color:var(--active)}
 .practicebar{gap:17px;background:var(--lightbg);border-bottom:1px solid var(--line);padding:3px 16px;font-size:14px}
 .practicebar button{gap:7px;height:32px;width:auto;padding:3px 10px}#submit{margin-left:auto;color:var(--active);font-weight:bold}
@@ -18,8 +25,11 @@
 #flag.on .ico{fill:#e9b04d;color:var(--ink)}
 #area.solo{grid-template-columns:1fr}
 #divider{width:2px;background:var(--line);position:relative;cursor:col-resize;-webkit-user-select:none;user-select:none;outline-offset:0;z-index:2;touch-action:none}
-#divider:before{content:"";position:absolute;inset:0 -6px}
-#divider:hover span{color:var(--active);border-color:var(--active)}
+#divider:before{content:"";position:absolute;inset:0 -16px}
+#divider:hover:before{background:rgb(0 0 0 / 10%);transition:background .2s ease-out}
+#exam:not([data-contrast=normal]) #divider:hover:before{background:rgb(255 255 255 / 18%)}
+#exam:not([data-contrast=normal]) #divider:hover span{border-color:var(--active)}
+#exam #divider:focus-visible span{outline:2px solid var(--active);outline-offset:2px}
 .figure{max-width:100%}
 #essay:focus{border-color:var(--active);box-shadow:inset 0 0 0 1px var(--active)}
 #count{text-align:right;font:1em/1.5 Arial;font-variant-numeric:tabular-nums}
@@ -61,12 +71,15 @@
 .pane::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 50%,var(--paper));border:1px solid var(--paper)}
 .pane h2{font-size:1.1em;text-align:left;margin:0 0 .91em;line-height:1.2;letter-spacing:0;font-weight:700}
 .passage p,.writing-task p{margin-bottom:1em;white-space:pre-line;overflow-wrap:anywhere}
-.pane.answers,.essaybox{padding-left:calc(1em + 1px);padding-right:3.5em}
+.pane.answers,.essaybox{padding-left:calc(1em + 1px);padding-right:var(--answer-gutter,3.5em)}
+/* Keep the dropdown's native arrow clear of the floating navigation buttons. */
+#exam[data-skill=reading] .q-line:has(select){padding-right:clamp(0px,calc(var(--arrow-edge,154px) - var(--answer-gutter,3.5em)),42%)}
 #exam[data-skill=listening] .instruction{margin:2em 34px 1em 1em}
 .solo .pane.answers{padding:0 8em 9em 1em}
 #divider{background:color-mix(in srgb,var(--ink) 46%,var(--paper))}
 #divider span{width:36px;height:36px;position:absolute;left:1px;top:calc(50% + 1px);transform:translate(-50%,-50%);background:var(--paper);border:2px solid var(--line);display:grid;place-items:center;border-radius:3px}
 #exam[data-contrast=normal] #divider span{background:#f9f9f9;border-color:#909090}
+#exam[data-contrast=normal] #divider:hover span{background:#e1e1e1}
 .writing-task p{font-weight:700;margin-bottom:1.5em}.writing-task pre{white-space:pre-wrap}
 .essaybox{display:flex;flex-direction:column;gap:6px;overflow:auto;padding-top:3.5em;padding-bottom:5em;padding-right:calc(3.5em + 17px)}
 #essay{min-height:100px;max-height:calc(100% - 30px);flex:0 0 auto;resize:none;border:1px solid color-mix(in srgb,var(--ink) 70%,var(--paper));border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;padding:10px;outline:0}
@@ -79,6 +92,10 @@
 .parttab{justify-content:center;flex:1;min-width:0;position:relative}
 .parttab.expanded{flex:0 1 clamp(417px,32.5%,52%);justify-content:flex-start}
 #exam[data-skill=listening] .parttab.expanded{flex:0 1 clamp(319px,25%,46%)}
+/* A 14-question imported opening part and later two-digit groups need
+   their natural width. Retain horizontal scrolling for much longer groups. */
+#exam[data-skill=reading] .parttab.expanded:is(:not(:first-child),:has(.number:nth-child(14))),
+#exam[data-skill=listening] .parttab.expanded:not(:first-child){flex-basis:max-content;max-width:min(540px,56vw)}
 #exam[data-skill=writing] .parttab{flex:1;justify-content:center}
 .tablabel{height:100%;justify-content:center;gap:15px;flex:1;white-space:nowrap;font-size:16px;position:relative;padding:0 7px}
 .tablabel span{font-size:16px;color:color-mix(in srgb,var(--ink) 70%,var(--paper))}
@@ -100,11 +117,12 @@ dialog.exam-play[open]{display:flex;align-items:center;justify-content:center;fl
 dialog.exam-play::backdrop{background:#000b}
 dialog.exam-play p{font:16px/1.5 Arial;color:white;margin:16px 12px 0}
 #play-once{display:flex;align-items:center;gap:9px;padding:0 16px;min-width:99px;height:47px;margin-top:20px;background:black;color:white;border-radius:4px}
+#play-once:hover{background:#404040}
 #play-once svg{border-radius:50%;border:2px solid;padding:3px;fill:white}
 dialog.exam-options[data-contrast=inverse]{background:black;color:white}
 dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
 .optbar{display:flex;height:67px;align-items:center;justify-content:center}
-.optbar h1{font:400 27.2px/1.2 Arial;letter-spacing:0}
+.optbar h1{font:400 27.2px/1.2 Arial;letter-spacing:0;outline:0}
 .optbar button{position:absolute;right:13px;top:0;height:67px;width:67px}
 .optbar #optBack{left:16px;width:auto}
 .optlist{margin:13px auto;width:min(700px,92vw)}
@@ -117,8 +135,8 @@ dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
 .optlist #submission{background:#d91937;color:white;border:none;margin-bottom:19px;border-radius:3px}
 .optlist #contrast{border-top-width:1px}
 .optlist #leave{border:0;font-size:15px;justify-content:center}
-@media(max-width:1100px){.tablabel{gap:6px}.tablabel span{font-size:14px}.expanded .tablabel{flex-basis:78px;padding-left:14px}.volume input{width:78px}.pane.answers,.essaybox{padding-right:1.9em}}
-@media(max-height:680px){.instruction,#exam[data-skill=listening] .instruction{margin:8px 14px;padding:5px 12px}.arrows button{width:45px;height:45px}.arrows{bottom:60px}#exam[data-skill=listening] .arrows{bottom:92px}}
+@media(max-width:1100px){.tablabel{gap:6px}.tablabel span{font-size:14px}.expanded .tablabel{flex-basis:78px;padding-left:14px}.volume input{width:78px}.pane.answers,.essaybox{--answer-gutter:1.9em;padding-right:var(--answer-gutter)}}
+@media(max-height:680px){#exam{--arrow-edge:132px}.instruction,#exam[data-skill=listening] .instruction{margin:8px 14px;padding:5px 12px}.arrows button{width:45px;height:45px}.arrows{bottom:60px}#exam[data-skill=listening] .arrows{bottom:92px}}
 @media(max-width:850px){.tablabel span,.device{display:none}.parttab.expanded{max-width:56vw}#exam:has(#side:not([hidden])){width:100vw}.volume{gap:4px;margin-right:0}.taker{gap:12px}.taker b{font-size:25px;width:68px}.solo .pane.answers{padding-right:3em}}
 #exam[data-skill=reading] .parttab.expanded:not(:first-child){flex-basis:min(540px,56vw)}
 #exam[data-skill=listening] .parttab.expanded:not(:first-child){flex-basis:min(405px,48vw)}

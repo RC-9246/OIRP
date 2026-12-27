@@ -1,0 +1,43 @@
+# Components and redistribution
+
+[简体中文](#依赖与再分发) · [Install and update](distribution.md) · [Project notices](../NOTICE.md) · [Source comparison](upstream.md)
+
+This inventory covers the public [v0.1.0-alpha.1 kits](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.1). Check the files in each new build before redistribution. OIRP is an independent, unofficial simulator. The IELTS owners do not endorse it.
+
+## Shared assets
+
+- [OIRP](../LICENSE) uses MIT. The original *Harbour* exercises, scripts and illustrations ship with the client. No official item bank, brand artwork, recordings, system voices, generated speech files, AI weights or provider keys ship in these kits.
+- The exam core includes MIT adaptations from [IELTS on Computer](../licenses/ielts-on-computer-MIT.txt) by Asrafuzzaman Khan Nahin and [IELTS Studio](../licenses/ielts-studio-MIT.txt) by Open Lingua. [NOTICE.md](../NOTICE.md) identifies revisions and scope. Preserve both copyright and permission notices.
+- The desktop ZIPs contain `LICENSE`, `NOTICE.md` and both `licenses/*.txt` files. The Mac builder also puts them in `OIRP.app/Contents/Resources/`. Web concatenates all four in `app/licences.txt`, part of the offline cache.
+
+## Windows x64 payload
+
+For this release, [the project](../windows/OIRP.csproj) and [NuGet lock](../windows/packages.lock.json) describe build inputs. The ZIP's `OIRP.runtimeconfig.json` and `OIRP.deps.json` identify the resolved runtime. Preserve the entire `OIRP/third-party/` directory, including the original vendor text and notices for embedded dependencies.
+
+| Component | Distribution and attribution | Files below `third-party/` |
+| --- | --- | --- |
+| [Microsoft.NETCore.App.Runtime.win-x64 10.0.16](https://www.nuget.org/packages/Microsoft.NETCore.App.Runtime.win-x64/10.0.16) | Self-contained .NET runtime including `createdump.exe`. MIT, .NET Foundation and Contributors | `NET/10.0.16/LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT` alongside it |
+| [Microsoft.WindowsDesktop.App.Runtime.win-x64 10.0.16](https://www.nuget.org/packages/Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.16) | Windows Forms and desktop assemblies. MIT, .NET Foundation and Contributors | `WindowsDesktop/10.0.16/LICENSE` |
+| [System.Speech](https://www.nuget.org/packages/System.Speech/10.0.16) and [System.Security.Cryptography.ProtectedData](https://www.nuget.org/packages/System.Security.Cryptography.ProtectedData/10.0.16) 10.0.16 | Microsoft, MIT. Speech is a package DLL. The runtime manifest resolves ProtectedData through WindowsDesktop | `System.Speech/THIRD-PARTY-NOTICES.TXT` and `ProtectedData/THIRD-PARTY-NOTICES.TXT`, with the .NET MIT text above |
+| [Microsoft.Web.WebView2 1.0.4443.33](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33) | Core, WinForms and the x64 loader. Microsoft [three-clause BSD terms](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33/License) | `WebView2/LICENSE.txt` and `WebView2/NOTICE.txt` |
+
+Of 313 Windows files, 271 third-party binary paths matched the corresponding NuGet archives by filename and SHA-256. The two copies of `WebView2Loader.dll` were identical. The seven notice files matched the restored package files byte for byte. The [WebView2 Evergreen Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) and SAPI voices are installed separately.
+
+## System and development tools
+
+- The Mac kit builds Swift locally against Apple frameworks including AppKit, WebKit, AVFoundation and Security. The Apple SDK, Command Line Tools and voices are provided separately under Apple's terms. Web relies on the user's browser, speech engine and device permissions. Optional reviewers have their own terms.
+- Only tests use [jsdom 26.1.0](https://github.com/jsdom/jsdom/blob/main/LICENSE.txt) (MIT) and [playwright-core 1.65.2](https://github.com/microsoft/playwright/blob/main/LICENSE) (Apache-2.0). The [CI lockfile](../.github/ci/package-lock.json) lists 40 development packages including transitives. Their declared licences are MIT (32), MIT-0 (1), BSD-2-Clause (2), BSD-3-Clause (1), ISC (2) and Apache-2.0 (2). No `node_modules` or browser binary ships.
+- Build and test environments supply [Node.js](https://github.com/nodejs/node/blob/v24.x/LICENSE) (MIT plus component notices), [Python](https://docs.python.org/3/license.html) (PSF and included notices), .NET SDK, [PowerShell](https://github.com/PowerShell/PowerShell/blob/master/LICENSE.txt) (MIT) and [GitHub CLI](https://github.com/cli/cli/blob/trunk/LICENSE) (MIT). The eight pinned GitHub actions in [Desktop](../.github/workflows/desktop.yml) and [Pages](../.github/workflows/pages.yml) declare MIT. The Mac installer requests WAV output. Optional local AAC conversion in [the script](../tools/listening.py) can invoke a separately installed [FFmpeg](https://ffmpeg.org/legal.html), whose licence depends on the build.
+
+Keep generated system speech for private use under the relevant platform terms. Before publishing a derivative, recheck the actual archives, versions and required notices, plus permissions for any added content. [Packaging code](../.github/scripts/kit.py) · [Security and reporting](../SECURITY.md)
+
+## 依赖与再分发
+
+这份清单针对公开的 [v0.1.0-alpha.1](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.1)。OIRP 是独立、非官方模拟器，与 IELTS 主办方无隶属关系。请按每次实际构建复查依赖和授权。
+
+- **共享内容**　OIRP 及原创 *Harbour* 试卷、脚本和插图采用 [MIT](../LICENSE)。移植的两个项目分别为 Asrafuzzaman Khan Nahin 的 [IELTS on Computer](../licenses/ielts-on-computer-MIT.txt) 和 Open Lingua 的 [IELTS Studio](../licenses/ielts-studio-MIT.txt)。保留两份上游 MIT 版权和许可文本、项目许可及[归属说明](../NOTICE.md)。桌面 ZIP 根目录和 Mac 应用的 `Contents/Resources/` 均含这些文件，Web 合并存入 `app/licences.txt` 并离线缓存。公开包不含官方题库、商标图形、录音、系统语音及其合成音频、模型权重或服务密钥。
+- **Windows x64**　[上表](#windows-x64-payload)列出 NuGet 来源和七个声明文件的路径。随包分发 .NET 及 WindowsDesktop 10.0.16、System.Speech 和 ProtectedData。以上组件采用 MIT。实际清单从 WindowsDesktop 解析 ProtectedData。WebView2 SDK 1.0.4443.33 的 Core、WinForms 与加载器采用微软三条款 BSD 许可。保留完整的 `third-party/` 目录和原始声明。共 313 个文件，271 个第三方二进制文件路径与相应 NuGet 包的文件名及 SHA-256 相符，两处加载器内容相同，七份声明与还原包逐字节一致。WebView2 Evergreen 运行时与 SAPI 语音另行安装。
+- **Mac 和 Web**　Mac 在本机编译，依赖系统提供的 AppKit、WebKit、AVFoundation 和 Security 等框架。Apple SDK、命令行工具和系统语音适用各自条款。Web 使用现有浏览器、语音和设备权限。可选 AI 服务另受供应商条款约束。
+- **开发工具**　[CI 锁文件](../.github/ci/package-lock.json)的 40 个 npm 开发包仅用于测试，包括 jsdom 26.1.0 和 playwright-core 1.65.2。各许可数量见[工具清单](#system-and-development-tools)。Node.js、Python、.NET SDK、PowerShell、GitHub CLI 和八项固定提交的 GitHub Actions 均由构建环境提供。发布包不附带浏览器、`node_modules` 或 FFmpeg。Mac 安装脚本生成 WAV，另行转换 AAC 时所用 FFmpeg 许可取决于其编译选项。
+
+请遵守平台的系统语音条款，生成音频仅供个人练习。发布衍生版本前，请核查实际打包内容、各组件及其内含依赖的声明，并确认新增题目、图片或音频的使用权。[打包代码](../.github/scripts/kit.py) · [隐私与反馈](../SECURITY.md)

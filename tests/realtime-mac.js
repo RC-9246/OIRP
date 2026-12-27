@@ -1,0 +1,67 @@
+// Optional wall-clock acceptance. Run only with a new isolated test directory.
+// No timestamp substitutions, media seeking, private data or provider calls.
+const find=s=>document.querySelector(s);
+const wait=ms=>new Promise(done=>setTimeout(done,ms));
+const expect=(ok,why)=>{if(!ok)throw Error(why)};
+const seen=async(s,limit=30000)=>{
+  const end=Date.now()+limit;
+  while(!find(s)){expect(Date.now()<end,'Timed out at '+s);await wait(100)}
+  return find(s);
+};
+const click=s=>{const b=find(s);expect(b&&!b.disabled,'Unavailable '+s);b.click()};
+const type=(s,v)=>{const f=find(s);f.focus();f.value=v;f.dispatchEvent(new Event('input',{bubbles:true}))};
+const native=window.nativeCall;
+window.nativeCall=async(op,params)=>{
+  if(['ai','record','keySet','export','stopRecord'].includes(op))throw Error('Unexpected operation');
+  if(op==='speak')return true; // headphone prompt only
+  return native(op,params);
+};
+const tracks=[],timeline=[],warnings=[];
+const play=HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play=function(){
+  this.muted=true;
+  if(!tracks.includes(this))tracks.push(this);
+  return play.call(this);
+};
+await seen('[data-start="full"]');
+click('[data-mode="strict"]');click('[data-start="full"]');click('#confirm-id');
+click('#soundcheck');await seen('#begin:enabled');click('#begin');
+await seen('#play-once');
+const start=Date.now(),elapsed=()=>Date.now()-start;
+click('#play-once');
+type('[data-q="1"] input','Kelton');click('#flag');
+let last='',peak=[],maxGap=0,prev=start;
+while(!find('[data-rv-skill="writing"]')){
+  expect(elapsed()<9160000,'Wall clock exceeded budget');
+  const current=Date.now();maxGap=Math.max(maxGap,current-prev);prev=current;
+  const skill=find('#exam')?.dataset.skill;
+  expect(!find('#submit,#pause,#replay'),'Strict controls changed');
+  const key=skill==='listening'?'audio-'+(find('#soundstatus').textContent.includes('Check')?5:tracks.length):skill;
+  for(let i=0;i<tracks.length;i++)peak[i]=Math.max(peak[i]||0,tracks[i].currentTime);
+  if(key&&last!==key){
+    timeline.push([key,elapsed()]);last=key;
+    if(skill==='reading'){click('[data-nav="7"]');type('[data-q="7"] input','pencil')}
+    if(skill==='writing'){
+      type('#essay','The chart shows a change in usage.');click('#next');
+      type('#essay','Public space can connect neighbours.');
+    }
+    await native('snapshot',{name:'wall-'+key});
+  }
+  const alert=find('#time-alert')?.textContent;
+  if(alert&&warnings.at(-1)?.[1]!==alert)warnings.push([skill,alert,elapsed()]);
+  await wait(300);
+}
+const duration=elapsed();
+timeline.push(['results',duration]);
+await wait(500);
+const saved=JSON.parse(await native('load')).history[0];
+const results=saved.results;
+expect(saved.mode==='strict'&&results.every(r=>r.expired),'Manual submission');
+const listening=tracks.reduce((n,a)=>n+a.duration,120);
+expect(Math.abs(results[0].elapsed-listening)<.01&&results.slice(1).every(r=>r.elapsed===3600),'Section duration');
+expect(results[0].report.raw===1&&results[1].report.raw===1,'Marking');
+expect(results[2].answers[2]==='Public space can connect neighbours.','Writing retention');
+expect(tracks.length===4&&peak.length===4&&peak.every(v=>v>=448),'Incomplete media');
+expect(Math.abs(duration-(listening+7200)*1000)<=5000,'Wall time drift');
+await native('finishTest',{data:'PASS unaccelerated strict LRW timing with muted media and simulated headphone prompt.\n'+
+  JSON.stringify({duration,timeline,warnings,peak,maxGap,interruptions:saved.interruptions.length})});

@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,7 +10,49 @@ import tempfile
 import unittest
 import zipfile
 
+import readiness
+
 SCRIPTS = Path(__file__).resolve().parent
+UPSTREAM = ("licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt")
+WIN_NOTICES = ("third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
+               "third-party/NET/10.0.16/LICENSE.TXT", "third-party/NET/10.0.16/THIRD-PARTY-NOTICES.TXT",
+               "third-party/WindowsDesktop/10.0.16/LICENSE", "third-party/System.Speech/THIRD-PARTY-NOTICES.TXT",
+               "third-party/ProtectedData/THIRD-PARTY-NOTICES.TXT")
+
+
+class ReleaseEvidenceTests(unittest.TestCase):
+    reference = (readiness.DOCS / "official-matrix.md").read_text(encoding="utf-8")
+    table = (readiness.DOCS / "release-gate.md").read_text(encoding="utf-8")
+
+    def test_incomplete_or_duplicate_reference(self):
+        for ref in [self.reference.replace("| E01 |", "| Z10 |"), self.reference + "\n| E01 |"]:
+            with self.assertRaisesRegex(ValueError, "scope ID"):
+                readiness.matrix(ref, self.table)
+
+    def test_missing_duplicate_and_bad_status(self):
+        first = next(line for line in self.table.splitlines() if line.startswith("| E01 |"))
+        for invalid in ["", first + "\n" + first, "| E01 | Test | OK | PASS | PASS | x |"]:
+            with self.assertRaises(ValueError):
+                readiness.matrix(self.reference, self.table.replace(first, invalid))
+
+    def test_pass_requires_an_evidence_file(self):
+        row = next(line for line in self.table.splitlines() if line.startswith("| M01 |"))
+        for evidence in ("untested", "[empty](#)", "[typo](missing-proof.html)"):
+            change = "| M01 | Result | PASS | PASS | PASS | " + evidence + " |"
+            with self.assertRaises(ValueError):
+                readiness.matrix(self.reference, self.table.replace(row, change))
+
+    def test_unchecked_devices_are_never_ready(self):
+        for state in ("AUTO", "PART", "OPEN", "FAIL"):
+            for index in range(3):
+                cells = ["PASS"] * 3
+                cells[index] = state
+                status, count = readiness.summary({"test": cells})
+                self.assertEqual(count, 1)
+                self.assertIn("Hold stable release", status)
+        status, count = readiness.summary({"test": ["PASS"] * 3})
+        self.assertEqual(count, 0)
+        self.assertIn("final human review", status)
 
 
 class PackagingTests(unittest.TestCase):
@@ -17,8 +60,13 @@ class PackagingTests(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
-        for name in ("LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "licenses/mit.txt"):
+        for name in ("LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
+                     "docs/distribution.md", "docs/dependencies.md"):
             self.fixture(name)
+        for name in UPSTREAM:
+            self.fixture(name, (SCRIPTS.parents[1]/name).read_text(encoding="utf-8"))
+        for name in ("icon", "home", "reading", "writing", "speaking"):
+            self.fixture(f"docs/images/{name}.png")
 
     def fixture(self, name, data="fixture"):
         path = self.root / name
@@ -28,7 +76,8 @@ class PackagingTests(unittest.TestCase):
 
     def kit(self, platform):
         return subprocess.run([sys.executable, str(SCRIPTS / "kit.py"), platform, "kits"],
-                              cwd=self.root, capture_output=True, text=True)
+                              cwd=self.root, capture_output=True, text=True,
+                              env={k:v for k,v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"})
 
     def check_archive(self, platform):
         result = self.kit(platform)
@@ -38,25 +87,40 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(entry.encode("ascii"), path.with_suffix(".zip.sha256").read_bytes())
         with zipfile.ZipFile(path) as pack:
             self.assertIsNone(pack.testzip())
-            self.assertIn("OIRP/licenses/mit.txt", pack.namelist())
+            for name in (*UPSTREAM, "docs/distribution.md", "docs/dependencies.md"):
+                self.assertIn("OIRP/" + name, pack.namelist())
             return {item.filename: item.external_attr >> 16 for item in pack.infolist()}
 
-    def test_mac_excludes_personal_files_and_keeps_install_command_executable(self):
+    def mac_files(self):
         for name in ("Install-macOS.command", "mac/build.sh", "mac/Main.swift", "mac/Info.plist",
                      "tools/listening.py", "tools/listening.json", "web/index.html", "web/app.js",
                      "web/audio/part1.wav", "web/session.json", "mac/.env"):
             self.fixture(name)
+
+    def test_mac_excludes_personal_files_and_keeps_install_command_executable(self):
+        self.mac_files()
+        self.fixture("docs/images/private.png")
+        self.fixture("docs/personal.md")
         files = self.check_archive("macOS-arm64")
         self.assertTrue(files["OIRP/Install-macOS.command"] & 0o111)
-        self.assertFalse(any(name.endswith((".wav", "session.json", ".env")) for name in files))
+        self.assertFalse(any(name.endswith((".wav", "session.json", ".env", "private.png", "personal.md")) for name in files))
+
+    def windows_files(self):
+        root = "dist/windows/"
+        for name in ("OIRP.exe", "OIRP.dll", "web/index.html", "tools/listening.json", *WIN_NOTICES):
+            self.fixture(root + name)
+        frameworks = ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App")
+        self.fixture(root+"OIRP.runtimeconfig.json", json.dumps({"runtimeOptions":{"includedFrameworks":[
+            {"name":name,"version":"10.0.16"} for name in frameworks]}}))
+        self.fixture(root+"OIRP.deps.json", json.dumps({"libraries":{
+            f"runtimepack.{name}.Runtime.win-x64/10.0.16":{} for name in frameworks}}))
+        return root
 
     def test_windows_requires_runtime_and_rejects_extra_data(self):
-        root = "dist/windows/"
-        for name in ("OIRP.exe", "OIRP.dll", "OIRP.deps.json", "OIRP.runtimeconfig.json",
-                     "third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
-                     "web/index.html", "tools/listening.json"):
-            self.fixture(root + name)
-        self.assertIn("OIRP/OIRP.exe", self.check_archive("windows-x64"))
+        root = self.windows_files()
+        files = self.check_archive("windows-x64")
+        self.assertIn("OIRP/OIRP.exe", files)
+        self.assertEqual({k[5:] for k in files if k.startswith("OIRP/third-party/")}, set(WIN_NOTICES))
         for name in ("private.json", "web/recording.wav", "personal.txt", ".env", "answers.zip"):
             with self.subTest(name=name):
                 extra = self.fixture(root + name)
@@ -64,6 +128,91 @@ class PackagingTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Unexpected release input", result.stderr)
                 extra.unlink()
+
+    def test_each_upstream_notice_is_mandatory_even_if_another_file_is_present(self):
+        self.mac_files()
+        self.windows_files()
+        self.fixture("licenses/other.txt")
+        for name, platform in zip(UPSTREAM, ("macOS-arm64", "windows-x64")):
+            path = self.root / name
+            original = path.read_bytes()
+            path.unlink()
+            failure = self.kit(platform)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn(name, failure.stderr)
+            path.write_bytes(original[:50])
+            self.assertNotEqual(self.kit(platform).returncode, 0)
+            path.write_bytes(original)
+
+    def test_windows_rejects_missing_notices_and_stale_runtime_metadata(self):
+        root = self.windows_files()
+        for name in WIN_NOTICES:
+            with self.subTest(name=name):
+                path = self.root / (root+name)
+                path.unlink()
+                failure = self.kit("windows-x64")
+                self.assertNotEqual(failure.returncode, 0)
+                self.assertIn(name, failure.stderr)
+                self.fixture(root+name)
+        current = self.root / (root + "third-party/NET/10.0.16/LICENSE.TXT")
+        self.fixture(root+"third-party/NET/10.0.15/LICENSE.TXT")
+        # MSBuild may copy multiple cached runtime versions. Only ship the live one.
+        self.assertNotIn("OIRP/third-party/NET/10.0.15/LICENSE.TXT",self.check_archive("windows-x64"))
+        current.unlink()
+        self.assertNotEqual(self.kit("windows-x64").returncode, 0)
+        current.write_bytes(b"\n")
+        self.assertNotEqual(self.kit("windows-x64").returncode, 0)
+        current.write_bytes(b"fixture")
+        cfg = self.root / (root + "OIRP.runtimeconfig.json")
+        cfg.write_text(cfg.read_text("utf-8").replace("10.0.16","10.0.15"),encoding="utf-8")
+        self.assertIn("runtimepack",self.kit("windows-x64").stderr)
+
+    def test_identical_kits_from_distinct_timestamps_and_checkout_line_endings(self):
+        self.mac_files()
+        self.windows_files()
+        self.fixture("licenses/personal.txt")
+        self.fixture("README.md", '[Start](docs/distribution.md) [Read](docs/validation.md) '
+                     '<a href="windows/README.md"><img src="docs/images/icon.png"></a>\n')
+        self.fixture("docs/dependencies.md","[Home](../README.md) [Audit](upstream.md#record)\n")
+        for platform in ("macOS-arm64","windows-x64"):
+            with self.subTest(platform=platform):
+                app = self.root / ("web/app.js" if platform == "macOS-arm64" else "dist/windows/web/app.js")
+                app.write_bytes(b"// test\n")
+                files = self.check_archive(platform)
+                self.assertNotIn("OIRP/licenses/personal.txt", files)
+                path = self.root / "kits" / f"OIRP-{platform}.zip"
+                first = path.read_bytes()
+                with zipfile.ZipFile(path) as kit:
+                    self.assertEqual(kit.namelist(), sorted(kit.namelist()))
+                    readme = kit.read("OIRP/README.md").decode()
+                    self.assertIn("[Start](docs/distribution.md)", readme)
+                    self.assertIn("https://github.com/RC-9246/OIRP/blob/main/docs/validation.md", readme)
+                    self.assertIn('src="docs/images/icon.png"', readme)
+                    self.assertIn("OIRP/docs/images/icon.png", kit.namelist())
+                    deps = kit.read("OIRP/docs/dependencies.md").decode()
+                    self.assertIn("[Home](../README.md)", deps)
+                    self.assertIn("/blob/main/docs/upstream.md#record", deps)
+                app.write_bytes(b"// test\r\n")
+                os.utime(app,(1700000000,1700000000))
+                self.check_archive(platform)
+                self.assertTrue(path.read_bytes() == first)
+
+    def test_web_rejects_unreviewed_licence_text_before_bundling(self):
+        self.fixture("licenses/personal.txt")
+        result = self.kit("web")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Review the Web licence list", result.stderr)
+
+    def test_missing_install_documentation_stops_desktop_packaging(self):
+        self.mac_files()
+        self.windows_files()
+        for platform, name in (("windows-x64","docs/distribution.md"),("macOS-arm64","docs/dependencies.md")):
+            with self.subTest(platform=platform):
+                (self.root/name).unlink()
+                result = self.kit(platform)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name.replace("/", os.sep),result.stderr)
+                self.fixture(name)
 
     def test_missing_script_or_stylesheet_fails_closed(self):
         for name in ("Install-macOS.command", "mac/build.sh", "mac/Info.plist",
@@ -77,13 +226,15 @@ class PackagingTests(unittest.TestCase):
 
     def test_browser_kit_matches_static_site(self):
         output = self.root / "web"
-        subprocess.run([sys.executable, str(SCRIPTS / "kit.py"), "web", str(output)],
-                       cwd=SCRIPTS.parents[1], check=True, capture_output=True)
+        command = [sys.executable, str(SCRIPTS / "kit.py"), "web", str(output)]
+        subprocess.run(command, cwd=SCRIPTS.parents[1], check=True, capture_output=True)
         archive = output / "OIRP-web.zip"
+        first = archive.read_bytes()
+        subprocess.run(command, cwd=SCRIPTS.parents[1], check=True, capture_output=True)
+        self.assertTrue(archive.read_bytes() == first)
         expected = f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"
         self.assertEqual(archive.with_suffix(".zip.sha256").read_bytes(), expected.encode("ascii"))
         site = self.root / "reference"
-        import os
         repo = os.environ.get("GITHUB_REPOSITORY", "RC-9246/OIRP")
         subprocess.run([sys.executable, str(SCRIPTS / "pages.py"), repo, str(site)],
                        cwd=SCRIPTS.parents[1], check=True, capture_output=True)
@@ -94,6 +245,14 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(set(pack.namelist()), set(expected_files) | {"OIRP/START.txt"})
             for path, data in expected_files.items():
                 self.assertTrue(pack.read(path) == data, path)
+            for name, data in expected_files.items():
+                if name.endswith(".png"):
+                    self.assertEqual(data, (SCRIPTS.parents[1]/"site/icon.png").read_bytes())
+                else:
+                    self.assertNotIn(b"\r\n", data, name)
+            notices = pack.read("OIRP/app/licences.txt").decode("utf-8")
+            for name in UPSTREAM:
+                self.assertIn((SCRIPTS.parents[1]/name).read_text(encoding="utf-8"), notices)
 
     def test_pages_is_static_and_rewrites_repository_links(self):
         site = self.root / "site"

@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../WindowLayout.cs" Link="WindowLayout.cs" />
     <Compile Include="../Policy.cs" Link="Policy.cs" />
     <Compile Include="../AudioMath.cs" Link="AudioMath.cs" />
     <Compile Include="../LocalFiles.cs" Link="LocalFiles.cs" />

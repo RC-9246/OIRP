@@ -73,4 +73,28 @@ dialog p,dialog .explain{margin-top:14px;color:#41595e;line-height:1.55;font-siz
 }
 @media(max-height:740px){.topin{height:62px}.stage{padding-top:18px}.hero{min-height:210px}.hero-body{padding:24px 36px}.hero h1{font-size:45px;margin:10px 0}.startrow{margin-top:18px}.dividerlabel{margin:21px 0 12px}.skname{margin-top:14px}.assistline{margin-top:16px}.foot{margin-top:21px;padding:12px 0}.deskbar{margin-bottom:15px}.intro{padding:19px 28px}}
 @media(max-width:800px){.brand span{display:none}.tiles{grid-template-columns:1fr 1fr}.hero-body{width:75%}.deskbar{flex-wrap:wrap}.nav-main{gap:16px}.topin{gap:19px}.foot{flex-wrap:wrap}}
+/* A small desktop viewport is common with Windows display scaling. Keep the
+   four section buttons reachable without reducing the exam text or zoom. */
+@media(min-width:700px) and (max-height:680px){
+ .deskbar{margin-bottom:12px}
+ .hero{min-height:190px}.hero-body{padding:18px 28px;width:65%}
+ .hero h1{font-size:38px;margin:6px 0}.hero p{font-size:15px;line-height:1.4}
+ .startrow{margin-top:14px;gap:18px}.start{padding:10px 18px}
+ .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ .tile{padding:13px;display:flex;flex-direction:column;align-items:stretch}.skill-icon{width:34px;height:34px;border-radius:10px}
+ .skill-icon svg{width:21px;height:21px}
+ .dividerlabel{margin:16px 0 10px}.skname{margin:10px 0 4px;font-size:18px}
+ .assistline{margin-top:12px}
+}
+@media(min-width:700px) and (max-height:560px){
+ .topin{height:51px}.stage:has(.deskbar){padding-top:9px}
+ .deskbar{margin-bottom:9px}.switch button{padding:7px 15px}
+ .hero{min-height:163px;border-radius:13px}
+ .hero-body{padding:13px 24px;width:66%}.hero h1{font-size:34px;margin:4px 0}
+ .hero p{font-size:14px}.eyebrow{font-size:11px}
+ .startrow{margin-top:10px}.start{min-height:37px;padding:8px 16px}
+ .dividerlabel{margin:12px 0 8px}.dividerlabel h2{font-size:18px}
+ .tile{padding:10px 12px}.skill-icon{width:30px;height:30px}
+ .skname{margin:7px 0 3px}.assistline{margin-top:9px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

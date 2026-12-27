@@ -3,9 +3,78 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import argparse
 import hashlib
+import json
 import os
+import posixpath
 import re
 from tempfile import TemporaryDirectory
+
+# SHA-256 after normalising checkout line endings. When changing either port,
+# review its upstream licence and NOTICE.md before updating these pins.
+UPSTREAM = {
+    "licenses/ielts-on-computer-MIT.txt": "f2e6ab23a677fe562bbee09b34f9f5746cda9d6588296cece95ab018c13ce8db",
+    "licenses/ielts-studio-MIT.txt": "6b437c8b1df09a335234969ab51abcd2f7ba078082f59242f6c4fff1294ecf22",
+}
+RUNTIME_NOTICE = re.compile(r"third-party/(?:NET/\d+\.\d+\.\d+/(?:LICENSE|THIRD-PARTY-NOTICES)\.TXT|WindowsDesktop/\d+\.\d+\.\d+/LICENSE)")
+
+
+def check_upstream():
+    root = Path.cwd().resolve()
+    for name, digest in UPSTREAM.items():
+        p = Path(name)
+        if (p.is_symlink() or not p.is_file() or root not in p.resolve().parents
+                or hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest):
+            raise ValueError(f"Missing or changed upstream licence {name}")
+
+
+def windows_notices(inputs):
+    # MSBuild can copy notices for several runtime versions from a warm NuGet
+    # cache. Only the versions in this self-contained build may satisfy the gate.
+    config = json.loads(inputs["OIRP.runtimeconfig.json"].read_text(encoding="utf-8-sig"))
+    libraries = json.loads(inputs["OIRP.deps.json"].read_text(encoding="utf-8-sig"))["libraries"]
+    entries = config["runtimeOptions"]["includedFrameworks"]
+    versions = {item["name"]: item["version"] for item in entries}
+    if len(entries) != 2 or set(versions) != {"Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"}:
+        raise ValueError("Review includedFrameworks and licences for this Windows build")
+    for name, version in versions.items():
+        runtime = f"runtimepack.{name}.Runtime.win-x64/{version}"
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version) or runtime not in libraries:
+            raise ValueError(f"Missing matching runtimepack for {name} {version}")
+    net = versions["Microsoft.NETCore.App"]
+    desktop = versions["Microsoft.WindowsDesktop.App"]
+    return {"third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
+            "third-party/System.Speech/THIRD-PARTY-NOTICES.TXT",
+            "third-party/ProtectedData/THIRD-PARTY-NOTICES.TXT",
+            f"third-party/NET/{net}/LICENSE.TXT", f"third-party/NET/{net}/THIRD-PARTY-NOTICES.TXT",
+            f"third-party/WindowsDesktop/{desktop}/LICENSE"}
+
+
+def desktop_bytes(source, name, names):
+    data = source.read_bytes()
+    # Keep binaries and the original Microsoft notices byte for byte.
+    if name.startswith("third-party/") or source.suffix.lower() in {".exe", ".dll", ".png", ".icns"}:
+        return data
+    data = data.replace(b"\r\n", b"\n")
+    if not name.endswith(".md"):
+        return data
+
+    def link(match):
+        prefix, href = match.groups()
+        dest, sep, anchor = href.partition("#")
+        key = posixpath.normpath(posixpath.join(posixpath.dirname(name), dest))
+        if key in names:
+            return match.group()
+        if key == "windows/README.md" and "Readme-Windows.md" in names:
+            return prefix + posixpath.relpath("Readme-Windows.md", posixpath.dirname(name) or ".") + sep + anchor
+        if key.startswith("../") or not key.endswith((".md", ".json", ".py", ".js", ".cjs", ".csproj", ".txt", ".yml", ".sh")):
+            raise ValueError(f"Unresolved package link in {name}: {href}")
+        return prefix + "https://github.com/RC-9246/OIRP/blob/main/" + key + sep + anchor
+
+    # Retain local links to the bundled guides and original images. Only source
+    # references that are absent from the kit should open the public repository.
+    return re.sub(r'(\]\(|(?:href|src)=")([A-Za-z0-9_.-][A-Za-z0-9_./#-]*)(?=[)"])',
+                  link, data.decode("utf-8")).encode("utf-8")
+
 
 def windows_asset(name):
     """Accept runtime binaries, reviewed content and third-party notices only."""
@@ -22,12 +91,11 @@ def windows_asset(name):
     return path.suffix.lower() == ".dll"
 
 def files(platform):
-    common = ["LICENSE", "NOTICE.md", "README.md", "SECURITY.md"]
-    common.extend(name for name in ("README.zh-CN.md", "CHANGELOG.md") if Path(name).is_file())
+    common = ["LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
+              "docs/distribution.md", "docs/dependencies.md", *UPSTREAM]
+    common.extend(f"docs/images/{name}.png" for name in ("icon", "home", "reading", "writing", "speaking"))
     for name in common:
         yield Path(name), name
-    for source in sorted(Path("licenses").glob("*.txt")):
-        yield source, source.as_posix()
     if platform == "macOS-arm64":
         # The install command uses only these sources. Voice output stays local.
         for name in ["Install-macOS.command", "tools/listening.json", "tools/listening.py",
@@ -52,8 +120,13 @@ def files(platform):
                 yield source, name
 
 def pack(platform, folder):
+    check_upstream()
     if platform != "web":
         return archive_files(platform, folder, list(files(platform)), Path.cwd())
+    # Pages assembles all *.txt files here. An unreviewed file would also be
+    # included in the published site. The Pages workflow runs this gate first.
+    if {p.as_posix() for p in Path("licenses").glob("*.txt")} != UPSTREAM.keys():
+        raise ValueError("Review the Web licence list before publication")
     # Generate a clean web directory from reviewed sources, never a developer's
     # server directory, and include the same public site as GitHub Pages.
     import sys
@@ -70,7 +143,7 @@ def pack(platform, folder):
             "Or serve the site directory over HTTPS. Direct file URLs do not support all features.\n\n"
             "在解压后的 OIRP 目录运行以上命令，用电脑浏览器打开上述网址。Windows 可将 python3 换成 py。\n"
             "请勿在此目录保存私人试卷、录音或密钥。使用 Ctrl+C 停止服务。\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         sources = [(p, p.relative_to(root).as_posix()) for p in sorted(root.rglob('*')) if p.is_file()]
         return archive_files(platform, folder, sources, root)
 
@@ -81,14 +154,13 @@ def archive_files(platform, folder, sources, root):
     folder.mkdir(exist_ok=True, parents=True)
     archive = folder / f"OIRP-{platform}.zip"
     names = set()
-    exact = {name for source, name in sources}
+    inputs = {name: source for source, name in sources}
     required = {"web/index.html", "tools/listening.json"}
     if platform == "web":
         required = {"app/index.html", "app/manifest.webmanifest", "app/sw.js", "app/host.js",
                     "app/licences.txt", "index.html", "app/web-dialogue.js", "app/pcm-worker.js"}
     if platform == "windows-x64":
-        required.update({"OIRP.exe", "OIRP.dll", "OIRP.runtimeconfig.json", "OIRP.deps.json",
-                         "third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt"})
+        required.update({"OIRP.exe", "OIRP.dll", "OIRP.runtimeconfig.json", "OIRP.deps.json"})
     for source, name in sources:
         if not source.is_file() or source.is_symlink() or root not in source.resolve().parents:
             raise ValueError(f"Missing or unsafe release input {source}")
@@ -103,17 +175,25 @@ def archive_files(platform, folder, sources, root):
             css = source.read_text(encoding="utf-8")
             for asset in re.findall(r"""url\(\s*['"]?([a-zA-Z0-9_.-]+)['"]?\s*\)""", css):
                 required.add("web/" + asset)
-    if required - exact:
-        raise ValueError(f"Missing packaged assets {sorted(required - exact)}")
-    if platform != "web" and not any(name.startswith("licenses/") for name in names):
-        raise ValueError("Upstream licenses missing")
+    if required - inputs.keys():
+        raise ValueError(f"Missing packaged assets {sorted(required - inputs.keys())}")
+    if platform == "windows-x64":
+        notices = windows_notices(inputs)
+        for name in sorted(notices):
+            if name not in inputs or not inputs[name].read_bytes().strip():
+                raise ValueError(f"Missing or blank third-party notice {name}")
+        for name in list(inputs):
+            if name.startswith("third-party/") and name not in notices:
+                if not RUNTIME_NOTICE.fullmatch(name):
+                    raise ValueError(f"Unexpected release input {name}")
+                del inputs[name]
     with ZipFile(archive, "w") as kit:
-        for source, name in sources:
+        for name, source in sorted(inputs.items()):
             info = ZipInfo(f"OIRP/{name}")
             info.create_system = 3
             info.external_attr = (0o100755 if source.suffix in {".sh", ".command", ".exe"} else 0o100644) << 16
             info.compress_type = ZIP_DEFLATED
-            kit.writestr(info, source.read_bytes())
+            kit.writestr(info, source.read_bytes() if platform == "web" else desktop_bytes(source, name, inputs))
     if archive.stat().st_size > 150 * 1024 * 1024:
         raise ValueError("Investigate unexpectedly large package before publication")
     with ZipFile(archive) as kit:
@@ -125,7 +205,7 @@ def archive_files(platform, folder, sources, root):
     print(entry, end="")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write(f"### {archive.name}\n\nSHA-256 `{digest}`\n\n{len(names)} files. ZIP integrity check passed.\n")
+            summary.write(f"### {archive.name}\n\nSHA-256 `{digest}`\n\n{len(inputs)} files. ZIP integrity check passed.\n")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

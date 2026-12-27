@@ -53,6 +53,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      - name: Check the complete release matrix and report remaining manual checks
+        run: python .github/scripts/readiness.py
       - name: Install locked test helpers without lifecycle scripts
         run: npm ci --prefix .github/ci --ignore-scripts --no-audit --no-fund
       - if: runner.os == 'macOS'
@@ -68,6 +70,8 @@ jobs:
         run: python .github/scripts/pages.py "${{ github.repository }}" dist/site
       - if: runner.os == 'Linux'
         name: Open the site and test offline recovery, synthetic microphone and CORS
+        env:
+          OIRP_WEB_PREVIEWS: '1'
         run: node .github/scripts/browser.cjs dist/site
       - if: runner.os == 'macOS'
         name: Build the signed local application and run WebKit checks
@@ -78,7 +82,12 @@ jobs:
           bash mac/test.sh
           bash mac/build.sh "$RUNNER_TEMP/OIRP.app" "$OIRP_AUDIO_DIR"
           codesign --verify --strict "$RUNNER_TEMP/OIRP.app"
-          bash tools/smoke-mac.sh
+          OIRP_TEST_DIR="$RUNNER_TEMP/oirp-ui" bash tools/smoke-mac.sh
+          mkdir -p dist/verification
+          for view in reading writing map; do
+            cp "$RUNNER_TEMP/oirp-ui/$view.png" "dist/verification/mac-$view.png"
+          done
+          python tools/layout.py "$RUNNER_TEMP/oirp-ui/results.txt" > dist/verification/mac-layout.json
       - if: runner.os == 'Windows'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -93,9 +102,34 @@ jobs:
       - if: runner.os == 'Windows'
         name: Launch the published Windows app with an isolated profile
         shell: pwsh
+        env:
+          OIRP_WINDOWS_PREVIEWS: '1'
         run: pwsh -NoProfile -File windows/smoke.ps1 -PublishRoot dist/windows
+      # Only synthetic sessions inside the isolated application view. No desktop captures.
+      - name: Retain the isolated view checks briefly
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-${{ matrix.kit }}
+          path: |
+            dist/verification/windows-reading.png
+            dist/verification/windows-map.png
+            dist/verification/windows-writing.png
+            dist/verification/windows-layout.json
+            dist/verification/mac-reading.png
+            dist/verification/mac-map.png
+            dist/verification/mac-writing.png
+            dist/verification/mac-layout.json
+            dist/verification/web-reading.png
+          retention-days: 1
+          if-no-files-found: error
       - name: Assemble ZIP, verify contents and calculate SHA-256
         run: python .github/scripts/kit.py ${{ matrix.kit }} dist/kit
+      - name: Repeat packaging from the same inputs and verify identical bytes
+        shell: bash
+        run: |
+          python .github/scripts/kit.py ${{ matrix.kit }} dist/kit-again
+          cmp "dist/kit/OIRP-${{ matrix.kit }}.zip" "dist/kit-again/OIRP-${{ matrix.kit }}.zip"
       # A normal PR or push records the digest in the summary and stores no packages.
       - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

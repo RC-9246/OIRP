@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 enum Policy {
     static let maxFile = 160 * 1024 * 1024
@@ -37,6 +38,23 @@ struct BridgeError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
     init(_ message: String) { self.message = message }
+}
+
+/// Keep two copies of the app from writing competing snapshots. The OS releases
+/// this lease at process exit, including a crash. Never unlink an active lock.
+final class ProfileLease {
+    private let descriptor: Int32
+    init(directory: URL) throws {
+        let path = directory.appendingPathComponent(".oirp-lock").path
+        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw BridgeError("The OIRP profile is unavailable.") }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            throw BridgeError("OIRP is already open or this profile is in use. Return to the first window and close it before reopening.")
+        }
+        descriptor = fd
+    }
+    deinit { close(descriptor) }
 }
 
 /// All IO is serialized by the native bridge. Only these two names are addressable by JS.

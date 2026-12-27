@@ -1,5 +1,31 @@
 # OIRP validation record
 
+Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
+
+## Next alpha candidate
+
+On the Mac development machine, 154 shared checks passed with real local WAV fixtures, including a Swift transport fixture that sends only synthetic material to two test responders. The new [deadline suite](../tests/exam-boundary.test.cjs) covers stale drops and dialogs, atomic swaps, track changes, keyboard focus, warnings and reduced motion. Isolated WebKit and Chrome confirmed a stationary passage while scrolling the answer pane. [Motion measurements](motion.md) describe the reference and remaining differences.
+
+A two-tab test exposed silent loss of an earlier answer. With Web Locks, only one browser tab can write. In desktop Chromium, a second tab recovered both answers offline after closing the owner. A separate disposable-renderer crash test recovered the last committed answer. A fresh browser profile saw no previous session. Enabling AI, then cancelling by button or Escape, did not send any request. Unsupported older browsers still need a single tab.
+
+The earlier [alpha.1 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.1) used [beda35f](https://github.com/RC-9246/OIRP/commit/beda35ffebaafb157149a4f89c17c4962286f1cb). [All three checks](https://github.com/RC-9246/OIRP/actions/runs/52055322208) and the [release rebuild](https://github.com/RC-9246/OIRP/actions/runs/52055545642) succeeded. The three kits and three checksum files were downloaded and compared against GitHub's recorded digests. The Windows job ran the published x64 entry point on a hosted Windows runner. On Apple silicon the installed Mac app launched via Finder and retained both synthetic essays, the review flag and the running deadline through a quit and relaunch.
+
+A separate Chromium import exposed a storage error for a 105,883,484-byte Unicode paper with four locally prepared WAV tracks. After switching large paper records to UTF-8 blobs, the same import, offline reload, byte-for-byte check and playback passed. Older string records remain readable. See [Web recovery](web.md).
+
+### Clock and General Training
+
+During a real-time run of the earlier Mac candidate the background web view stopped reporting progress during Listening. After returning it retained the correct Reading deadline. That attempt cannot demonstrate uninterrupted audio. A native timer now asks the same deadline logic to recheck the time once a second in strict mode. A WebKit check suppresses the exam's JavaScript interval, then verifies expiry and answer retention using an accelerated clock. OS suspension can still interrupt sound. Keep the device awake and the window in view for an uninterrupted test.
+
+The [Bellhaven pilot](../web/bellhaven.js) uses the same Listening and Speaking materials as Harbour. Its original Reading text has 2,194 words excluding labels and titles. A blind solve matched all 40 reading keys. A separate Chromium session imported the paper with four silent 450-second WAVs, reloaded offline, answered all 80 objective items correctly through their controls and switched between the letter and essay. The initial 14-item footer clipped its last number by 20 px at 1280 × 800. After the change, five initial viewport checks from 810 × 501 to 1440 × 900 showed no clipping or dropdown overlap. Difficulty, live audio and timing still need human checks.
+
+### Physical Windows baseline
+
+A separate operator tested the public alpha.1 x64 download on a physical Windows PC. Its SHA-256 was `33a5169ebb48286d0b57217c42b1c7a2849c992c64668ebb80b25e7c7a5d6694`. The isolated smoke command returned 0. In an ordinary new profile the operator reviewed and submitted one marked Reading answer (1/40), switched between two sample essays (10 and 12 words), completed a headphone check and paused, resumed and submitted a practice Listening section. The Speaking test stopped at the microphone prompt. No environmental sound was recorded.
+
+At 810 × 501 CSS pixels, the section buttons extended below the window. A local Chromium reproduction placed the English buttons' bottom edge at y = 598. The next build scales the initial outer window to monitor DPI and adapts the launcher at short desktop heights. The [browser check](../.github/scripts/browser.cjs) exercises 16 combinations of size, language and mode. [Window tests](../windows/Checks/Program.cs) include 100%, 125%, 150%, 175% and 200% scaling. This change still needs a repeat launch on the same PC. The first run supplies no evidence of a full timed sitting, microphone quality, AI scoring or the next version's installation.
+
+## Initial baseline
+
 This record covers the initial local development build. See the [requirement matrix](official-matrix.md), [visual sources](reference.md), [upstream evaluation](upstream.md) and [calibration data](../calibration/README.md). GitHub Actions reports are separate from these local results.
 
 | Area | Evidence collected | Limits |
@@ -8,7 +34,7 @@ This record covers the initial local development build. See the [requirement mat
 | macOS | The isolated AppKit/WebKit build launched from its entry document, decoded four 450-second tracks, passed 22 screen captures, strict Listening → Reading → Writing, automatic submission and a paused practice test. | The test advanced the clock, muted media and simulated speaking devices. No uninterrupted 152-minute human sitting or real microphone assessment. |
 | Windows | Self-contained .NET 10 Windows x64 build cross-compiled to a PE32+ GUI application. 65 .NET checks passed locally, plus the shared JS bridge checks. | A hosted smoke run, when green, still leaves physical Windows microphone, speakers, monitor scaling, DPAPI and WebView2 setup to verify manually. |
 | Web | A real headless Chromium session opened the built site, captured synthetic audio with AudioWorklet, observed a refused CORS preflight with no POST, reloaded offline with the original deadline and typed answer, then expired the attempt. Cache contents matched static assets before and after. | Synthetic input and simulated expiry. Local speech depends on installed voices. Background throttling, quota, cross-origin policy and permission prompts vary. See [Web limits](web.md). |
-| Questions | Independent solves of the original Reading text and Listening transcript each matched the final 40 keys after ambiguous items were revised. Four M4A and four WAV import tracks round-tripped byte for byte. | Transcript solve cannot establish voice intelligibility. Only one original Academic paper. GT is an import extension. |
+| Questions | Independent solves of the original Reading text and Listening transcript each matched the final 40 keys after ambiguous items were revised. Four M4A and four WAV import tracks round-tripped byte for byte. | Transcript solve cannot establish voice intelligibility. The initial release had one original Academic paper. Bellhaven was added later. |
 | Speaking | Simulated short and long answers, missing devices and delayed capture. Sixty virtual interviews took 12:04–13:02. | Scripted examiner and turn rules. No unconstrained human discussion or tested real-speaker grading. |
 | AI | Two loopback services received synthetic requests through the actual macOS HTTP client. Checks include malformed replies, redirects, errors, conflicting scores, missing evidence and three synthetic WAV payloads. A third independent model reviewed three original essays blind. | No private provider key was available in this build session. No production provider or human-labelled pronunciation accuracy has been validated. The three writing reviews agree on 9/12 criterion ratings. |
 | Distribution | Five archive/site checks passed. Local ZIPs were reopened and their checksums verified. No pre-generated system voices ship in the public kits. | No Apple notarisation or Windows Authenticode certificate. See current [Actions](https://github.com/RC-9246/OIRP/actions) and [Releases](https://github.com/RC-9246/OIRP/releases) for hosted status. |
@@ -49,4 +75,4 @@ python3 tools/layout.py "$OIRP_TEST_DIR/results.txt"
 
 ## 中文验收摘要
 
-本地 124 项共享回归、65 项 .NET 检查和 5 项打包检查通过。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 已交叉编译，仍需实机验收。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。
+本次候选在本地通过 154 项共享回归、65 项 .NET 原有检查、58 项窗口布局检查及 14 项打包与证据检查。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 实机 Alpha.1 已验证新配置启动、单题阅读标记与提交、双题写作计数及听力练习暂停恢复。口语仅进入授权页。新窗口尺寸还要在相同设备复测。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。

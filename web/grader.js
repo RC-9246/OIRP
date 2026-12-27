@@ -92,12 +92,30 @@ Return one JSON object only, no Markdown. Use {"tasks":[{"criteria":{"KEY":{"ban
       i+=size+(size%2);
     }
     if (![1,2].includes(channels) || hz<8000 || hz>96000 || !length) return null;
+    if (length%(2*channels)) return null;
+    const frames=length/(2*channels);
+    // One bit per PCM frame, private to this request. Neither the mask nor
+    // the decoded waveform is placed in the report or the text payload.
+    const signalMask=new Uint8Array(Math.ceil(frames/8));
+    const aboveFloor=v=>v>90 && v<65446;
     let active=0;
-    for (let i=offset;i+1<offset+length;i+=2*channels*4) {
-      const v=u16(i);
-      if ((v>90 && v<65446) && ++active>hz/80) break;
+    for(let i=0,at=offset;i<frames;i++,at+=2*channels){
+      if (aboveFloor(u16(at)) || (channels===2 && aboveFloor(u16(at+2)))) {
+        signalMask[i>>3]|=1<<(i&7);
+        active++;
+      }
     }
-    return {seconds:length/(2*channels*hz),bytes:raw.length,quiet:active<=hz/80};
+    return {seconds:frames/hz,bytes:raw.length,quiet:active<=hz/20,hz,signalMask};
+  }
+  function audibleCitation(clip,start,end) {
+    if (!clip || !Number.isFinite(start) || !Number.isFinite(end) ||
+        start<0 || end<=start || end>clip.seconds) return false;
+    // Use the cited interval [start,end), not unrelated audio in this clip.
+    // A non-silent sample is necessary but does not establish intelligibility.
+    const stop=Math.ceil(end*clip.hz);
+    for(let i=Math.ceil(start*clip.hz);i<stop;i++)
+      if(clip.signalMask[i>>3] & (1<<(i&7)))return true;
+    return false;
   }
 
   function prepare(input, profile) {
@@ -176,7 +194,12 @@ Return one JSON object only, no Markdown. Use {"tasks":[{"criteria":{"KEY":{"ban
       const task=data.tasks[i];
       if (!task?.criteria||Array.isArray(task.criteria)||typeof task.criteria!=='object') throw Error();
       const answer=writing?input.answers[i]:input.transcript;
-      const tiny=writing && words(answer)<=20;
+      // A one-way exclusion, not a language detector. Mixed-language work
+      // and legitimate short responses still require the reviewer's judgement.
+      const noSample=!audio && !/\p{Script=Latin}/u.test(str(answer).normalize('NFKC'));
+      if(noSample)add(t('No Latin letters were found in the response. An English sample is needed.',
+        '作答中没有拉丁字母，缺少可核验的英语样本。'));
+      const tiny=writing && !noSample && words(answer)<=20;
       const copy=writing && words(answer)>0 && clean(answer).toLowerCase()===clean(input.prompts[i].prompt).toLowerCase();
       if (copy) add(t('An answer repeats the task verbatim. No independent sample was found.','一份回答与题干相同，无法识别独立作答。'));
       const missingChart=writing && !i && !input.prompts[i].chart && /^data:image\//i.test(str(input.prompts[i].figure));
@@ -189,16 +212,17 @@ Return one JSON object only, no Markdown. Use {"tasks":[{"criteria":{"KEY":{"ban
       const criteria={};
       for (const code of codes) {
         const c=task.criteria[code];
-        const low=str(c?.confidence).toLowerCase()==='low';
+        const confidence=str(c?.confidence).toLowerCase();
+        const low=confidence==='low';
+        // Older responses omit the field. Reject an explicit invalid label.
+        const invalidConfidence=c?.confidence!==undefined && !['high','medium','low'].includes(confidence);
         if (low) add(t('The reviewer reported low confidence. The affected criterion is withheld.','模型对部分判断信心不足，相关项目暂不估分。'));
-        const withheld=copy || duplicate || (!writing && !audio && (code==='P'||code==='FC')) || (code==='TA'&&missingChart);
+        const withheld=noSample || copy || duplicate || (!writing && !audio && (code==='P'||code==='FC')) || (code==='TA'&&missingChart);
         const evidence=clean(c?.evidence).slice(0,400);
         const reason=str(c?.reason).slice(0,1200), next=str(c?.next).slice(0,1000);
         const location=audio && Number.isInteger(c?.clip) ? pack.clips[c.clip-1] : null;
-        const time=location && Number.isFinite(c.start) && Number.isFinite(c.end) &&
-          c.start>=0 && c.end>c.start && c.end<=location.seconds+0.1;
-        const found=audio?time:includes(answer,evidence);
-        const ok=!withheld && !low && !!evidence && !!reason && !!next && found && band(c?.band) &&
+        const found=audio?audibleCitation(location,c?.start,c?.end):includes(answer,evidence);
+        const ok=!withheld && !low && !invalidConfidence && !!evidence && !!reason && !!next && found && band(c?.band) &&
           c.band>=1 && (!tiny || c.band===1);
         if (!ok && !withheld && !low) add(t('A rating lacks valid evidence or conflicts with a scoring rule.','有评分缺少有效依据或与判分规则冲突。'));
         criteria[code]=ok ? {band:c.band,evidence,reason,next,...(audio?{clip:location.position,start:c.start,end:c.end}:{})} :

@@ -20,9 +20,9 @@
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-**OIRP is an independent, unofficial IELTS practice simulator.** It is not affiliated with or endorsed by the IELTS owners. “Replica” refers to the practice experience. The project includes an original *Harbour* paper and dialogue.
+**OIRP is an independent, unofficial IELTS practice simulator.** It is not affiliated with or endorsed by the IELTS owners. “Replica” refers to the practice experience. Both practice papers use original material.
 
-**Alpha preview.** Review the [tested features and limits](docs/validation.md) before a full sitting. Follow the [roadmap](https://github.com/users/RC-9246/projects/2) or ask in [Discussions](https://github.com/RC-9246/OIRP/discussions).
+**Alpha preview.** Read the [platform checks](docs/release-gate.md) and [tested features and limits](docs/validation.md) before a full sitting. Follow the [roadmap](https://github.com/users/RC-9246/projects/2) or ask in [Discussions](https://github.com/RC-9246/OIRP/discussions).
 
 ## Start here
 
@@ -54,7 +54,9 @@ After caching, try reloading offline. Keep one tab open in the foreground and le
 
 </details>
 
-## Take the Harbour paper
+## Take a practice test
+
+Select **Academic / Harbour** to open the paper list. Harbour is the default. **Bellhaven** is a General Training pilot with everyday and workplace texts, a longer passage, a letter and an essay. The two papers share Listening and Speaking. Neither has a standardised difficulty.
 
 Reserve **2 h 32 min** for three consecutive sections. Select **Exam mode → Start full test**, check the fictional ID and choose **My details are correct**. Use **Check headphones → Start test → Play** to start the clock. Each section submits at zero. The deadline keeps running through interruptions.
 For a shorter session, choose one section or switch to **Practice** to pause, replay audio or finish early. The test is in English. Use **中文** for Chinese menus and feedback.
@@ -80,7 +82,7 @@ For a shorter session, choose one section or switch to **Practice** to pause, re
 2. Enable WAV only if the model accepts audio. Optionally choose a second model for an independent review. Saving settings sends no answers.
 3. In **Results**, choose **Request review**. Check each destination, prompt and description of the material to be sent before selecting **Send for review**. Provider charges and retention rules may apply.
 
-Writing feedback requests evidence, reasons and corrections for four criteria per task. Task 2 counts twice. A full Speaking estimate requires recordings from all three parts and an audio model. **Transcripts alone cover vocabulary and grammar only.** Missing evidence, low confidence or large disagreements can leave a score blank.
+Writing feedback requests evidence, reasons and corrections for four criteria per task. Task 2 counts twice. A full Speaking estimate requires recordings from all three parts and an audio model. **Transcripts alone cover vocabulary and grammar only.** Silent citations, missing evidence, low confidence or large disagreements can leave a score blank.
 
 ## Your material and privacy
 
@@ -96,11 +98,13 @@ These examples come from [pinned source revisions and licences](docs/upstream.md
 | --- | --- | --- |
 | [ielts-on-computer](https://github.com/aknahin/ielts-on-computer) | Listening and Academic Reading | Extends its navigation, annotation and marking code to a four-skill practice app. |
 | [ielts-studio](https://github.com/Richienv/ielts-studio) | Browser test sequence and recorded interview | Adapts its timer and adds optional WAV review through your own endpoint. |
-| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | Desktop library and content management | Keeps one imported paper alongside Harbour and includes a separate Speaking session. |
+| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | Desktop library and content management | Keeps one imported paper alongside the two built-in papers and includes a separate Speaking session. |
 | [ielts-prep](https://github.com/Luxshan2000/ielts-prep) | Live voice pipeline and local speech models | Uses installed voices and scripted follow-ups without a separate model server. |
 | [ists](https://github.com/aimerfeng/ists) | Study plans, material import and error review | Times both Writing tasks together and supports a recorded interview. |
 
 ## Evidence and contributions
+
+[Install, upgrade and remove](docs/distribution.md) · [Component licences](docs/dependencies.md) · [Motion measurements](docs/motion.md) · [Windows field test](docs/windows-acceptance.md)
 
 See the [validation record](docs/validation.md), [interface references](docs/reference.md) and [tutorial comparison](docs/official-matrix.md) for tested behaviour and known differences. Automated runs cannot establish exact test-centre fidelity or real microphone quality.
 

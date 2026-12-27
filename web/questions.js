@@ -144,7 +144,7 @@
     return true;
   }
 
-  function focus(root, n) {
+  function focus(root, n, scrollTo) {
     const state = panes.get(root);
     n = Number(n);
     const target = state?.questions.get(n);
@@ -165,7 +165,17 @@
       const showHeading = section.querySelector('[data-q]') === target.row && row.bottom - start <= bottom - top;
       const box = row.bottom - row.top > bottom - top ? control.getBoundingClientRect() : row;
       const first = showHeading ? start : box.top;
-      if (first < top || showHeading && box.bottom > bottom) {
+      if (scrollTo) {
+        // A direct jump also aligns an already visible question. Keep the
+        // group heading with its first answer, and leave a focused field's
+        // border visible at the top. Tab navigation skips this path.
+        const field = control.getBoundingClientRect();
+        const atStart = showHeading && section === root.querySelector('.q-group');
+        const inline = !showHeading && control.classList.contains('q-input') &&
+          field.top >= row.top && field.top - row.top <= 12;
+        const y = atStart ? 0 : root.scrollTop + (inline ? field.top : first) - pane.top - 2;
+        scrollTo(root, Math.max(0, Math.min(y, root.scrollHeight - root.clientHeight)));
+      } else if (first < top || showHeading && box.bottom > bottom) {
         root.scrollTop = Math.max(0, root.scrollTop + first - top);
       } else if (box.bottom > bottom) root.scrollTop += box.bottom - bottom;
     }
@@ -178,7 +188,7 @@
     return true;
   }
 
-  function render(root, part, responses, onChange, onActive) {
+  function render(root, part, responses, onChange, onActive, changeBatch) {
     const doc = root.ownerDocument;
     const id = ++serial;
     const container = el('div', 'q-sheet');
@@ -189,6 +199,7 @@
       }
     };
     panes.set(root, state);
+    const mounted = () => container.isConnected && container.parentNode === root && panes.get(root) === state;
 
     function el(tag, cls, value) {
       const node = doc.createElement(tag);
@@ -344,18 +355,29 @@
           if (!dragged || dragged.from === n) return;
           const from = dragged.from, value = dragged.value;
           stop();
-          const previous = n ? slots.get(n).value : '';
-          if (from) assign(from, previous);
-          if (n) assign(n, value);
+          if (!mounted()) return;
+          // The host checks one deadline for the entire move, including both
+          // sides of a swap. A rejected drop must not reactivate an old pane.
+          const entries = [];
+          if (from) entries.push([from, n ? slots.get(n).value : '']);
+          if (n) entries.push([n, value]);
+          if (changeBatch) {
+            if (changeBatch(entries) === false) return;
+          } else {
+            for (const [key,next] of entries) {
+              if (!mounted() || onChange(key,next) === false) return;
+            }
+          }
+          if (!mounted()) return;
+          for (const [key,next] of entries) display(key,next);
           state.activate(n || from);
           status.textContent = n ? 'Question ' + n + ', ' + value : 'Question ' + from + ' cleared.';
         });
       }
-      function assign(n,value) {
+      function display(n,value) {
         const control = slots.get(n);
         control.value = value;
         control.parentElement.querySelector('.q-grip').hidden = !value;
-        onChange(n,value);
       }
       zone(bank, null);
       for (const [i,label] of g.options.entries()) {
@@ -376,7 +398,10 @@
         source(grip,() => ({from:n, value:select.value}));
         area.append(grip,select);
         zone(area,n);
-        select.addEventListener('change', () => assign(n,select.value));
+        select.addEventListener('change', () => {
+          display(n,select.value);
+          onChange(n,select.value);
+        });
         return area;
       };
     }

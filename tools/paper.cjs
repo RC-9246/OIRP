@@ -9,6 +9,7 @@ const MiB = 1024 * 1024;
 const formats = {m4a:'audio/mp4', wav:'audio/wav', mp3:'audio/mpeg'};
 const usage = [
   'node tools/paper.cjs template DEST.json',
+  'node tools/paper.cjs template-gt DEST.json',
   'node tools/paper.cjs pack INPUT.json AUDIO_DIR OUTPUT.json',
   'node tools/paper.cjs validate INPUT.json',
   'See docs/papers.md. Use only original or authorised materials.'
@@ -81,8 +82,11 @@ function pack(file, audioDir) {
 }
 
 function main([command, ...args]) {
-  if (command === 'template' && args.length === 1) {
-    saveJSON(args[0], template(), true);
+  if ((command === 'template' || command === 'template-gt') && args.length === 1) {
+    const source = template();
+    if (command === 'template-gt') require('../web/bellhaven.js');
+    const draft = command === 'template-gt' ? globalThis.Bellhaven(source) : source;
+    saveJSON(args[0], Core.validate(draft, true), true);
     console.log('Draft saved. Edit the text and keys, then pack four local recordings.');
   } else if (command === 'pack' && args.length === 3) {
     saveJSON(args[2], pack(args[0],args[1]));

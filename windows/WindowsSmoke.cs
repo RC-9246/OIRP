@@ -8,6 +8,8 @@ internal static class WindowsSmoke
 {
     internal static async Task Run(CoreWebView2 browser,string root,CancellationToken stop)
     {
+        var previews=Previews.Start(browser);
+        if (previews!=null) await browser.ExecuteScriptAsync("window.oirpSmokePreviews=true");
         var key=new Provider(root,"primary","http://localhost:1234/v1/chat/completions");
         key.Set("generated-test-value");
         if (!key.Has() || new Provider(root,"primary","http://localhost:9876/test").Has())
@@ -91,6 +93,36 @@ internal static class WindowsSmoke
           };
           const rect=selector=>select(selector).getBoundingClientRect();
           const strict=()=>requireState(!select('.practicebar,#submit,#pause,#replay'));
+          // Hand off only settled, on-screen synthetic test views. Never capture
+          // the home screen, account controls, a dialog, or an imported paper.
+          const preview=async(name,selector)=>{
+            if(!window.oirpSmokePreviews)return;
+            await document.fonts.ready;
+            await until(()=>select('#toast').hidden);
+            await delay(650); // Let the 500 ms answer jump finish before measuring.
+            // Preserve the real navigation position, including any clipping.
+            const view=rect('#right');
+            const measure=()=>{
+              const box=rect(selector);
+              const visible=Math.min(box.bottom,view.bottom)-Math.max(box.top,view.top);
+              requireState(visible>=Math.min(box.height,view.height)*(name==='map'?.5:.95));
+              if(name==='map'){
+                const q16=rect('[data-q="16"] select');
+                requireState(q16.top>=view.top-1 && q16.bottom<=view.bottom+1);
+              }
+              requireState(!select('#dialog').open && Math.abs(rect('.examhead').top)<2);
+              return [innerWidth,innerHeight,devicePixelRatio*100,rect('.examhead').height,
+                rect('.examfoot').height,select('#left')?rect('#left').width:0,view.width,
+                box.left,box.top,box.width,box.height].map(Math.round);
+            };
+            const first=measure();
+            await delay(180);
+            const next=measure();
+            requireState(first.every((n,i)=>Math.abs(n-next[i])<=1));
+            window.oirpSmokeFrame=next;
+            window.oirpSmoke='preview-'+name;
+            await until(()=>window.oirpSmoke==='waiting');
+          };
           const playing=async i=>{
             await until(()=>tracks[i] && !tracks[i].paused && !tracks[i].seeking && tracks[i].readyState>=2);
             const track=tracks[i], started=track.currentTime;
@@ -133,6 +165,7 @@ internal static class WindowsSmoke
             requireState(Math.abs(top)<2 && Math.abs(rect('.examhead').top-top)<2);
             requireState(rect('#right svg[role="img"]').height>0 && select('[data-nav="16"].here'));
             requireState(tracks.length===1 && !tracks[0].paused && tracks[0].currentTime>=position);
+            await preview('map','#right svg[role="img"]');
             click('[data-nav="14"]');
             const choices=document.querySelectorAll('[data-q="14"] input');
             choices[1].click();choices[2].click();
@@ -154,6 +187,31 @@ internal static class WindowsSmoke
             strict();
             const left=rect('#left'),right=rect('#right');
             requireState(left.width>0 && right.width>0 && left.right<=right.left+1);
+            await preview('reading','#right');
+            window.oirpSmokeStage='motion';
+            const motionOff=matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const startLeft=select('#left').scrollTop;
+            requireState(getComputedStyle(select('.q-choice')).transitionDuration===(motionOff?'0s':'0.2s'));
+            click('[data-nav="8"]');
+            const input8=select('[data-q="8"] input');
+            requireState(input8===document.activeElement);
+            requireState(getComputedStyle(input8).transitionDuration===(motionOff?'0s':'0.1s'));
+            // A short inline gap aligns by its input. A wrapped gap aligns by
+            // the start of its question. At the end the pane can scroll no
+            // further. In every case the answer itself must be fully visible.
+            const aligned=()=>{
+              const pane=select('#right'),view=rect('#right'),row=rect('[data-q="8"]');
+              const box=input8.getBoundingClientRect(),offset=box.top-row.top;
+              const top=(offset>=0 && offset<=12?box:row).top-view.top;
+              const end=pane.scrollHeight-pane.clientHeight-pane.scrollTop;
+              return (Math.abs(top-2)<=1 || (Math.abs(end)<=1 && top>=1)) &&
+                box.top>=view.top-1 && box.bottom<=view.top+pane.clientHeight+1 &&
+                box.left>=view.left-1 && box.right<=view.left+pane.clientWidth+1;
+            };
+            await until(aligned);
+            await delay(100);
+            requireState(aligned() && input8===document.activeElement);
+            requireState(select('#left').scrollTop===startLeft && rect('.examhead').top===0);
             click('[data-nav="7"]');field('[data-q="7"] input','pencil');
             click('[data-part="1"]');click('[data-part="0"]');
             requireState(select('[data-q="7"] input').value==='pencil');
@@ -182,6 +240,7 @@ internal static class WindowsSmoke
             requireState(select('#essay').value.startsWith('The chart'));
             window.oirpSmokeLayout=[innerWidth,innerHeight,rect('.examhead').height,
               rect('.examfoot').height,left.width,right.width,rect('#essay').height].map(Math.round);
+            await preview('writing','#essay');
             window.oirpSmokeStage='submission';
             click('#help');
             requireState(select('#dialog').open);
@@ -206,8 +265,14 @@ internal static class WindowsSmoke
         for (int i=0;i<1500;i++)
         {
             string status=await browser.ExecuteScriptAsync("window.oirpSmoke");
+            if (previews!=null && status.StartsWith("\"preview-",StringComparison.Ordinal))
+            {
+                await previews.Capture(browser,status,stop);
+                continue;
+            }
             if (status=="\"ok\"")
             {
+                previews?.Save();
                 // Only emit numeric layout measurements from the temporary profile.
                 var layout=await browser.ExecuteScriptAsync("window.oirpSmokeLayout");
                 if (System.Text.RegularExpressions.Regex.IsMatch(layout,@"^\[[0-9]+(,[0-9]+){6}\]$"))
@@ -221,5 +286,103 @@ internal static class WindowsSmoke
         if (System.Text.RegularExpressions.Regex.IsMatch(stage,"^\"[a-z0-9]{1,24}\"$"))
             Console.WriteLine("OIRP stage "+stage[1..^1]);
         throw new LocalError("Windows entry checks did not complete.");
+    }
+
+    // The smoke process never accepts a destination from the renderer or CLI.
+    // Only hosted verification of the fixed workspace build opts in. Keep all
+    // previews in memory until the entire synthetic assessment has passed.
+    private sealed class Previews(string destination)
+    {
+        private static readonly string[] Names=["map","reading","writing"];
+        private readonly Dictionary<string,byte[]> images=[];
+        private readonly Dictionary<string,object> layout=[];
+
+        internal static Previews? Start(CoreWebView2 browser)
+        {
+            if (Environment.GetEnvironmentVariable("OIRP_WINDOWS_PREVIEWS")!="1") return null;
+            var app=new DirectoryInfo(AppContext.BaseDirectory);
+            var dist=app.Parent;
+            var workspace=dist?.Parent;
+            if (Environment.GetCommandLineArgs() is not [_, "--smoke-test"] ||
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true" ||
+                Environment.GetEnvironmentVariable("RUNNER_OS")!="Windows" ||
+                workspace==null || !workspace.FullName.Equals(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE"),StringComparison.OrdinalIgnoreCase) ||
+                dist?.Name!="dist" || app.Name!="windows" || !browser.Profile.IsInPrivateModeEnabled ||
+                (app.Attributes | dist.Attributes | workspace.Attributes).HasFlag(FileAttributes.ReparsePoint))
+                throw new LocalError("Preview capture requires the isolated Windows workflow.");
+            return new Previews(Path.Combine(dist.FullName,"verification"));
+        }
+
+        private static bool HasContent(Bitmap image)
+        {
+            if (image.Width<320 || image.Height<240 ||
+                image.RawFormat.Guid!=System.Drawing.Imaging.ImageFormat.Png.Guid) return false;
+            // Sample the interior, not just the header, to reject blank frames.
+            int ink=0,paper=0;
+            for (int y=7;y<42;y++)
+                for (int x=1;x<64;x++)
+                {
+                    var c=image.GetPixel(x*image.Width/64,y*image.Height/48);
+                    if (c.A<200) continue;
+                    int sum=c.R+c.G+c.B;
+                    if (sum<470) ink++;
+                    if (sum>690) paper++;
+                }
+            return ink>=8 && paper>=100;
+        }
+
+        internal async Task Capture(CoreWebView2 browser,string status,CancellationToken stop)
+        {
+            if (images.Count>=Names.Length) throw new LocalError("Unexpected preview.");
+            var name=Names[images.Count];
+            if (status!=$"\"preview-{name}\"" || browser.Source!=Resources.Entry)
+                throw new LocalError("Unexpected preview stage.");
+            Console.WriteLine("OIRP stage "+name+" preview");
+            var json=await browser.ExecuteScriptAsync("window.oirpSmokeFrame");
+            var numbers=System.Text.Json.JsonSerializer.Deserialize<int[]>(json);
+            if (numbers is not [>=320,>=240,>0,>0,>0,>=0,>0,_,_,>0,>0] ||
+                numbers.Any(n=>n is < -16384 or > 16384))
+                throw new LocalError("Invalid preview measurements.");
+            for (int attempt=0;attempt<3;attempt++)
+            {
+                stop.ThrowIfCancellationRequested();
+                if (browser.Source!=Resources.Entry || !browser.Profile.IsInPrivateModeEnabled ||
+                    await browser.ExecuteScriptAsync("self===top && !document.querySelector('iframe,frame,object,embed,video,input[type=password],dialog[open]') && !!document.querySelector('#exam')")!="true")
+                    throw new LocalError("The local test view is unavailable.");
+                using var png=new MemoryStream();
+                await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,png);
+                png.Position=0;
+                using var bitmap=new Bitmap(png);
+                var bytes=png.ToArray();
+                if (bytes.Length>=4096 && HasContent(bitmap) && browser.Source==Resources.Entry &&
+                    !images.Values.Any(previous=>previous.AsSpan().SequenceEqual(bytes)))
+                {
+                    images.Add(name,bytes);
+                    layout.Add(name,new {
+                        viewportCss=numbers[..2],scalePercent=numbers[2],headerCss=numbers[3],footerCss=numbers[4],
+                        paneWidthsCss=numbers[5..7],targetRectCss=numbers[7..],imagePixels=new[]{bitmap.Width,bitmap.Height}
+                    });
+                    await browser.ExecuteScriptAsync("window.oirpSmoke='waiting'");
+                    return;
+                }
+                await Task.Delay(200,stop);
+            }
+            throw new LocalError("WebView2 did not return a distinct, non-empty PNG.");
+        }
+
+        internal void Save()
+        {
+            if (images.Count!=Names.Length) throw new LocalError("Incomplete Windows previews.");
+            var folder=Directory.CreateDirectory(destination);
+            if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new LocalError("Unexpected preview directory.");
+            void Create(string filename,byte[] bytes)
+            {
+                using var file=new FileStream(Path.Combine(folder.FullName,filename),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                file.Write(bytes);
+            }
+            foreach (string name in Names) Create($"windows-{name}.png",images[name]);
+            Create("windows-layout.json",System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(layout));
+        }
     }
 }
