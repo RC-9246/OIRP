@@ -15,7 +15,7 @@ const TRACK = 450000, LISTENING = TRACK * 4 + 120000, HOUR = 3600000;
 
 // Run the shared UI against the original demo paper, synthetic media and a
 // virtual clock. A window focus event is a public way to request catch-up.
-function start(t, skill, {elapsed = 0, play, reduced = false, saved} = {}) {
+function start(t, skill, {elapsed = 0, play, reduced = false, saved, mode = 'strict'} = {}) {
   const {window:w} = new JSDOM('<main></main><dialog id="dialog"></dialog><div id="toast" hidden></div>',
     {runScripts:'outside-only'});
   t.after(() => w.close());
@@ -45,7 +45,7 @@ function start(t, skill, {elapsed = 0, play, reduced = false, saved} = {}) {
     play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
   }));
   const state = {discarded:false, results:[], onSave:null};
-  const session = saved || w.Session.create(skill, 'strict', tracks.map(a => a.duration), epoch);
+  const session = saved || w.Session.create(skill, mode, tracks.map(a => a.duration), epoch);
   w.Exam.start({
     root:find('main'), session, tracks, tr:en => en,
     paper:{listening:w.LISTENING, reading:w.READING, writing:w.WRITING},
@@ -233,6 +233,122 @@ check('a forward audio correction is checkpointed before the next periodic save'
   refresh(3900);
   assert.equal(writes.length, 1);
   assert.equal(state.saved.interruptions.length, 1);
+});
+
+check('ordinary handoffs tolerate clock jitter and a late tick during the silent check', t => {
+  const {tracks, refresh, state, find} = start(t, 'listening');
+  const deadline = state.saved.deadline;
+  for (let i=0;i<4;i++) {
+    tracks[i].currentTime = [448.25,450,449.75,450][i];
+    refresh((i+1)*TRACK+[0,1750,150,45000][i]);
+    assert.equal(tracks[i].paused,true);
+    if(i<3)assert.equal(tracks[i+1].paused,false);
+  }
+  assert.match(find('#soundstatus').textContent,/Check/);
+  assert.equal(state.saved.deadline,deadline);
+  refresh(LISTENING);
+  assert.deepEqual(state.results[0].interruptions,[]);
+});
+
+check('a late next cue records one gap without extending time or replaying audio', t => {
+  const calls=[];
+  const {tracks,refresh,state,find} = start(t,'listening',{play:async i=>{calls.push(i)}});
+  const deadline=state.saved.deadline;
+  tracks[0].currentTime=450;
+  tracks[0].ended=true;
+  refresh(TRACK-150);
+  const writes=[];
+  state.onSave=snapshot=>writes.push(snapshot);
+  refresh(TRACK+1900);
+  assert.deepEqual(writes.map(s=>s.interruptions),[['Audio gap between Part 1 and Part 2.']]);
+  assert.equal(writes[0].deadline,deadline);
+  assert.ok(Math.abs(tracks[1].currentTime-1.9)<.001);
+  assert.equal(tracks[1].volume,0.8);
+  assert.equal(find('#pause,#replay,#submit'),null);
+  refresh(TRACK+2100);
+  assert.equal(writes.length,1);
+  assert.deepEqual(calls,[0,1]);
+});
+
+check('an interruption split across a boundary uses one drift allowance',t=>{
+  const {tracks,refresh,state}=start(t,'listening');
+  tracks[0].currentTime=449;
+  refresh(TRACK+900);
+  assert.deepEqual(state.saved.interruptions,['Audio gap between Part 1 and Part 2.']);
+});
+
+check('a cut-off tail is checkpointed even while browsing another part', t => {
+  const {tracks,refresh,state,find}=start(t,'listening');
+  find('[data-part="2"]').click();
+  tracks[0].currentTime=448;
+  refresh(TRACK-1500);
+  const writes=[];
+  state.onSave=snapshot=>writes.push(snapshot);
+  refresh(TRACK+100);
+  assert.deepEqual(writes.map(s=>s.interruptions),[['Audio gap between Part 1 and Part 2.']]);
+  assert.equal(state.saved.part,2);
+  assert.equal(tracks[1].paused,false);
+  assert.equal(tracks[2].paused,true);
+});
+
+check('a whole skipped part is visible even when the new cue is exactly on time', t => {
+  const {tracks,refresh,state}=start(t,'listening');
+  tracks[0].currentTime=450;
+  refresh(2*TRACK);
+  assert.deepEqual(state.saved.interruptions,['Audio gap between Part 1 and Part 3.']);
+  assert.deepEqual(tracks.map(a=>a.paused),[true,true,false,true]);
+  assert.equal(tracks[2].currentTime,0);
+  tracks[2].currentTime=450;
+  refresh(4*TRACK);
+  assert.deepEqual(state.saved.interruptions,[
+    'Audio gap between Part 1 and Part 3.', 'Audio gap between Part 3 and the answer check.'
+  ]);
+});
+
+check('a missed final tail survives check time, automatic submission and full-test catch-up', t => {
+  for(const at of [4*TRACK+50,LISTENING,LISTENING+2*HOUR+1]){
+    const {tracks,refresh,state}=start(t,'full');
+    for(let i=0;i<3;i++){tracks[i].currentTime=450;refresh((i+1)*TRACK)}
+    tracks[3].currentTime=446;
+    refresh(4*TRACK-3800);
+    refresh(at);
+    const expected=['Audio gap between Part 4 and the answer check.'];
+    if(at<LISTENING)assert.deepEqual(state.saved.interruptions,expected);
+    if(at<=LISTENING){
+      refresh(LISTENING);
+      assert.equal(state.saved.section,'reading');
+      assert.deepEqual(state.saved.interruptions,expected);
+    }
+    refresh(LISTENING+2*HOUR+2);
+    assert.equal(state.results.length,1);
+    assert.deepEqual(state.results[0].interruptions,expected);
+    assert.deepEqual(state.results[0].results.map(s=>s.elapsed),[1920,3600,3600]);
+    assert.ok(state.results[0].results.every(s=>s.expired));
+  }
+});
+
+check('a rejected track and an initial resume do not acquire a second boundary warning', async t=>{
+  const {tracks,refresh,state}=start(t,'listening',{
+    play:i=>i===0?Promise.reject(Error('Playback blocked')):Promise.resolve()
+  });
+  await turn();
+  refresh(TRACK+100);
+  assert.equal(tracks[1].paused,false);
+  assert.deepEqual(state.saved.interruptions,['Audio interrupted. Recording timeline continued.']);
+  const resumed=start(t,'listening',{elapsed:2*TRACK+22000});
+  assert.deepEqual(resumed.state.saved.interruptions,[]);
+  assert.equal(resumed.tracks[2].currentTime,22);
+});
+
+check('practice pause, replay and part jumps are not strict audio gaps', t=>{
+  const {find,refresh,state}=start(t,'listening',{mode:'practice'});
+  find('#pause').click();
+  refresh(TRACK+2000);
+  find('#resume').click();
+  find('[data-part="2"]').click();
+  find('#replay').click();
+  refresh(3*TRACK+2100);
+  assert.deepEqual(state.saved.interruptions,[]);
 });
 
 check('a pending recovery from the previous track cannot stop the new track', async t => {

@@ -97,6 +97,7 @@ for(const profile of [130,210,'mixed'])test('Four full parts, authored silences 
     assert.equal(track.duration,450);
     assert.ok(track.paused&&!track.ended&&!track.seeking);
     await track.play();
+    assert.equal(track.firstVoice,s.active().voice);
     s.advance(450000);
     assert.deepEqual(errors,[]);
     assert.equal(track.currentTime,450);

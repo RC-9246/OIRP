@@ -5,7 +5,7 @@
 <a id="english"></a>
 ## English
 
-You can use an existing chat or a local model that accepts your materials. **OIRP needs no API key, Node.js or connection to that model.** For this workflow the original PDF or text stays with you and the tool you choose. OIRP receives the JSON you import and the media you select locally.
+**Give the original PDF directly to your own AI.** Choose a tool that accepts PDFs and can read scanned pages if needed. OIRP supplies instructions and checks the JSON you choose to import. It does not upload your files, run OCR, call an API or convert pages automatically. No OIRP API key or Node.js is needed.
 
 | Download | How to use it |
 | --- | --- |
@@ -16,12 +16,17 @@ You can use an existing chat or a local model that accepts your materials. **OIR
 
 ### From a document to a reviewed paper
 
-1. **Choose what to share.** Use only material you own or have permission to process with the chosen provider. Remove personal data, credentials and unrelated pages. Check the provider’s retention terms. For private work use a suitable local tool or enter the paper in the editor yourself. Copying the prompt shares no files.
-2. **Choose one paper.** Open **Paper library → Copy AI prompt** or use one of the text downloads above. Paste the prompt and supply the selected material directly to your tool. Include the matching answer pages. For a short trial you can paste plain text and add “General Training, Writing only. Use ID lending-trial and title Lending trial. Keep missing content blank.” For a full paper specify the track, all four skills, the paper ID and the title. Keep audio and illustrations on your device. You can provide the schema alongside the prompt. Examples show structure only.
-3. **Import the reply.** Save the returned JSON object as a UTF-8 `.json` file, without a code fence or surrounding message. Use **Paper library → Import JSON** and select that draft. If the tool truncated the text, request one smaller scope and recheck it. Never substitute plausible answers to clear a warning. A rejected field can be corrected in the JSON or by asking for a corrected export.
-4. **Compare with the original.** Check each text, task, question type and number, option order, limit, key and source location. A question and its answer may be on different pages. For example, `reading.7` locates the question and `reading.7.key` locates its answer. `page` is a string. For unpaged text use `""` and identify a line or paragraph in `note`. An unknown key is `[]`. “NOT GIVEN” is an answer only when explicitly supplied. A valid file can still contain OCR or transcription errors.
-5. **Pair media and review.** Select your local files in the editor. `audio/part1.m4a` through `audio/part4.m4a` identify listening slots in order, even for MP3 and WAV files. Only the `audio` field can contain these markers. Use a note such as `listening.part1 — attach track 1` in `missing`. Match every `image:shortId` to the corresponding PNG. Verify image labels, listen to all four tracks, and check order and duration. Remove each missing entry only after resolving it. Save and confirm the reviewed version.
-6. **Practise before a strict run.** A complete, checked skill can be used on its own for practice. Partial drafts, unpaired media and unresolved issues cannot qualify a paper for a full strict run. Preserve a local backup before editing. A saved export may contain readable keys and recordings. Store it privately.
+1. **Get the instructions.** In **Library**, choose **Copy AI prompt · EN** or **Copy AI prompt · 中文**. Paste the whole prompt into a new conversation. Alternatively, choose **Download prompt pack (.txt)** and attach the file or paste its contents. It contains both the prompt in your interface language and the draft v1 schema. The separate downloads above work too.
+2. **Attach one test in your AI chat.** Include the original PDF (text or scan) and the matching answer key from the same edition. Specify Academic or General Training, the selected skills or full paper, title and ID. Ask the AI to follow the page layout, apply OCR to scans and make a second, independent pass over the original pages. It should flag gaps or contradictions and never solve questions or invent missing answers.
+3. **Bring the draft back to OIRP.** Save the single returned JSON object as a UTF-8 `.json` file, without Markdown or comments. Select **Library → Import JSON → Preview**. Compare the preview with the original, then **Save to library**. Use **Edit paper** to resolve gaps and pair media on your device. If the reply was cut short, request a smaller section and recheck it.
+
+**Before sharing.** Use only material you own or can share for processing with that provider. Remove personal details and credentials. Check the provider’s retention terms. A blank answer sheet is optional and helps locate question numbers. Never use it as an answer key. Attach separate diagrams or recordings only when authorised and supported by the tool. Keep the originals for local pairing. Use authorised screenshots or a checked transcription with page references only if the AI cannot read the PDF. For an entirely local workflow, use the [manual editor](library.md).
+
+### Check the result yourself
+
+- Compare columns, tables, diagrams, word limits, question types, option order and numbers against the source pages. Keep separate references for each question and key, for example `reading.7` and `reading.7.key`. Record `page` as a string. For unpaged text use `""` and a line or paragraph in `note`. An unknown key is `[]`. Only use “NOT GIVEN” if the key explicitly says so.
+- The AI should return placeholders without media bytes. In `audio`, `audio/part1.m4a` through `audio/part4.m4a` identify the four slots even for WAV or MP3. Match each `image:shortId` to a local PNG. Check labels, track order, playback and duration. Keep unresolved entries in `missing` until you verify them.
+- Practise a complete, checked skill on its own. For exam mode, review all four skills, resolve every gap and confirm the full paper. A valid JSON file may still contain OCR or transcription errors. Back up exports privately, as they can include keys and recordings.
 
 ### Format boundaries
 
@@ -32,7 +37,7 @@ You can use an existing chat or a local model that accepts your materials. **OIR
 <a id="zh-cn"></a>
 ## 简体中文
 
-可以使用已有的 AI 对话工具或能读取材料的本地模型。**OIRP 无需配置 API 密钥，也无需安装 Node.js 或连接该模型。** 在这条流程中，原 PDF 或文本由你直接交给所选工具。OIRP 只接收你导入的 JSON 和你在本机选择的媒体。
+**把原始 PDF 直接交给自己的 AI。** 请选择能读 PDF 的工具。若是扫描版，请确认工具能识别扫描页。OIRP 提供编卷提示词，在本机校验你导入的 JSON。它不会上传原件、执行 OCR、调用 API 或自动转换页面。无需在 OIRP 配置 API 密钥或安装 Node.js。
 
 | 下载 | 用法 |
 | --- | --- |
@@ -43,12 +48,17 @@ You can use an existing chat or a local model that accepts your materials. **OIR
 
 ### 从材料到核对完成的试卷
 
-1. **选择可分享的材料。** 仅处理自己原创或已获许可交给所选服务处理的内容。删除个人信息、凭据和无关页面，查看服务商的数据保留条款。敏感材料可以交给合适的本地工具处理，或在编辑器里自行录入。复制提示词不会分享文件。
-2. **指定一套试卷。** 把提示词和材料直接交给选定的工具，附上对应的答案页。单科试用时，可以粘贴纯文本并补充“General Training，只整理写作。id 用 lending-trial，标题用 Lending trial。缺失内容留空。”整卷则写清类别、四科范围、试卷标识和标题。音频和插图留在本机。可另附 Schema，示例只用于说明结构。
-3. **导入回复。** 把返回的 JSON 对象保存为 UTF-8 编码的 `.json` 文件，去掉代码围栏和额外说明。选择**本地题库 → 导入 JSON**，打开这份草稿。若回复被截断，可缩小范围重新整理并核对。遇到校验错误，可修正相应字段或请工具重新导出，不要为了消除提示而猜答案。
-4. **逐项对照原件。** 检查原文、任务、题型、题号、选项顺序、字数限制、答案和来源。题目与答案可能在不同页，例如 `reading.7` 指向题目，`reading.7.key` 指向答案。`page` 用字符串。纯文本无页码时填 `""`，在 `note` 里注明行号或段落。缺答案填 `[]`，只有原答案明确给出时才能填“NOT GIVEN”。文件通过校验后仍可能存在识别或转录错误。
-5. **本机配对并人审。** 在编辑器选择本地文件。`audio/part1.m4a` 至 `audio/part4.m4a` 按顺序标记四个听力位置，即便实际音频是 MP3 或 WAV 也沿用这些标记。标记只能出现在 `audio` 字段。`missing` 中可写 `listening.part1 — 待配对第 1 段音轨`。为每个 `image:shortId` 选择对应 PNG，核实图中文字，逐段试听并检查顺序和时长。每个待补项处理完毕后再删除，保存并确认核对过的版本。
-6. **先练习再严格模拟。** 已核对完整的单科可以独立练习。残卷、未配对的媒体或未处理的待补项都会阻止整卷进入严格考试。编辑前请保留本地备份。导出的文件可能包含可直接读取的答案和录音，请妥善私存。
+1. **取得提示词。** 在**题库**点**复制 AI 编卷提示词 · 中文**或**复制 AI 编卷提示词 · 英文**，把全文粘贴到新对话。也可点**下载提示词包（.txt）**，把文件附给 AI 或粘贴文件内容。包内含当前界面语言的提示词和草稿 v1 格式定义。上表也提供分开的文件。
+2. **直接把一套试卷交给自己的 AI。** 附上文字版或扫描版 PDF 原件、同一版本的对应答案页，注明学术类或培训类、单科或整卷、标题和标识。请 AI 按版面顺序读取，对扫描页做 OCR，再独立重读一遍原页，逐项比对。缺失、模糊或冲突的内容须标记待补，不解题、不猜答案。
+3. **回到 OIRP 导入草稿。** 把返回的单个 JSON 对象保存为 UTF-8 编码的 `.json` 文件，去掉代码围栏和说明。点 **题库 → 导入 JSON → 预览**，对照原稿检查，再点**保存到题库**。点**编辑试卷**核对待补项并在本机配对媒体。若回复被截断，请缩小范围，重新整理并核对。
+
+**分享前先核实授权。** 仅把原创或获准交给该服务处理的内容发给对方，移除个人信息和凭据，查看服务商的数据保留条款。可另附空白答题卡辅助定位题号，不能把它当成答案表。只有获得授权且工具支持时才另附插图或录音，原件留在本机用于配对。仅当 AI 读不了 PDF 时，再提供获准分享的截图或带页码的准确转录稿。如需全程离线，可用[本机编卷器](library.md)。
+
+### 对照原件亲自复核
+
+- 检查分栏、表格、插图、字数限制、题型、选项顺序和题号。题目和答案分别记录来源，例如 `reading.7` 和 `reading.7.key`。`page` 用字符串。纯文本无页码时填 `""`，在 `note` 中注明行号或段落。缺答案填 `[]`，只有答案表明确给出时才能填“NOT GIVEN”。
+- 请 AI 只写媒体占位符。`audio` 字段中的 `audio/part1.m4a` 至 `audio/part4.m4a` 对应四个听力位置，实际文件是 WAV 或 MP3 也沿用这些标记。为每个 `image:shortId` 选择本地 PNG。核实图中文字，逐段试听并检查顺序和时长。每个待补项核实后再从 `missing` 中移除。
+- 核对完整的单科可独立练习。严格考试需四科齐全、解决全部待补项并人工确认整卷。JSON 通过校验后仍可能有识别或转录错误。导出文件可能包含答案和录音，请妥善私存。
 
 ### 格式边界
 

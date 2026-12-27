@@ -1,5 +1,6 @@
 """Build a static Pages site and a relocatable, offline-capable /app/ bundle."""
 from pathlib import Path
+import base64
 import hashlib
 import json
 import re
@@ -41,7 +42,15 @@ def web_shell():
     before_ui = ('web-dialogue.js', 'speech-tracks.js', 'host.js', 'ui.js')
     source = swap(source, '<script src="ui.js"></script>',
                   '\n'.join(f'<script src="{name}"></script>' for name in before_ui))
-    return swap(source, "</body>", '<script src="pwa.js"></script>\n</body>')
+    source = swap(source, "</body>", '<script src="pwa.js"></script>\n</body>')
+    # The Web client has ordered dependencies. Download them concurrently
+    # without changing the desktop loader or running the modules out of order.
+    source = source.replace('<script src="', '<script defer src="')
+    return swap(source, '<div class="opening">OIRP · Opening your local test…</div>',
+                """<div class="opening"><div role="status">OIRP · Opening your local test…
+    <p>Still waiting? Check your connection and <a href="index.html">try again</a>.</p>
+    <p lang="zh-CN">若一直未打开，请检查网络后<a href="index.html">重试</a>。</p>
+    </div></div>""")
 
 
 def application():
@@ -84,10 +93,13 @@ def application():
 
     worker = read_text('browser/sw.js')
     digest = hashlib.sha256(worker.encode('utf-8'))
+    integrity = {}
     for name, data in sorted(assets.items()):
-        digest.update(name.encode('ascii') + b'\0' + hashlib.sha256(data).digest())
+        checksum = hashlib.sha256(data).digest()
+        digest.update(name.encode('ascii') + b'\0' + checksum)
+        integrity[name] = 'sha256-' + base64.b64encode(checksum).decode('ascii')
     worker = swap(worker, '__OIRP_DIGEST__', digest.hexdigest()[:32])
-    worker = swap(worker, '/*OIRP_FILES*/ []', json.dumps(sorted(assets)))
+    worker = swap(worker, '/*OIRP_FILES*/ {}', json.dumps(integrity, sort_keys=True))
     assets['sw.js'] = worker.encode('utf-8')
     return assets
 

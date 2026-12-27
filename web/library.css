@@ -62,3 +62,12 @@
   .lib-q{grid-template-columns:24px 1fr}.lib-q strong{grid-column:2}
   .paperpicker{flex-wrap:wrap;gap:6px}.deskbar .paperpicker #papers{max-width:100%;flex-wrap:wrap}
 }
+
+.lib-convert{gap:14px}
+.lib-convert>div:first-child{flex-basis:100%}
+.lib-convert ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;counter-reset:step;list-style:none;margin:0;width:100%;padding:2px 0}
+.lib-convert li{position:relative;padding-left:32px;counter-increment:step;font-size:15px;line-height:1.5}
+.lib-convert li::before{content:counter(step);position:absolute;left:0;top:0;border-radius:50%;width:23px;height:23px;text-align:center;line-height:23px;font-weight:600;font-size:13px;background:#15635b;color:white}
+.lib-convert li p{margin:3px 0 0}
+@media(max-width:850px){.lib-convert ol{grid-template-columns:minmax(0,1fr);gap:12px}.lib-convert li p{margin-top:0}}
+@media(forced-colors:active){.lib-convert li::before{border:1px solid currentColor}}

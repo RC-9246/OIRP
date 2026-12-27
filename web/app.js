@@ -27,10 +27,13 @@
   const mode=m=>m==='strict'?tr('Exam mode','严格考试'):tr('Practice','练习模式');
   const date=stamp=>new Date(stamp).toLocaleString(prefs.lang==='zh'?'zh-CN':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const paperKey=()=>paper===builtin?'builtin':paper===general?general.id:state.importId;
-  function save(){
+  let latestSave,selecting;
+  function save(snapshot=state){
     // Audio, in-memory credentials and imported paper bytes are never part of a session.
-    const data=JSON.stringify(state,(k,v)=>['key','apiKey','secret','base64','clips'].includes(k)?undefined:v);
-    return nativeCall('save',{data}).catch(()=>{toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),10000);return false});
+    const data=JSON.stringify(snapshot,(k,v)=>['key','apiKey','secret','base64','clips'].includes(k)?undefined:v);
+    const failed=()=>{toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),10000);return false};
+    latestSave=nativeCall('save',{data}).then(ok=>ok===true||failed(),failed);
+    return latestSave;
   }
   const brand=()=>`<button class="brand" id="brand" aria-label="Home">${logo}<b>OIRP</b><span>Open IELTS Replica Project</span></button>`;
   function page(body,section='home',minimal=false){
@@ -41,9 +44,21 @@
         <div class="top-right"><button class="quiet" id="lang">${tr('中文','English')}</button>${minimal?'':`<button class="quiet" id="ai">${icon('adjust',18)} ${tr('AI settings','AI 设置')}</button>`}</div>
       </div></header><div class="stage ${section}">${body}</div>
       <footer class="foot"><span>${tr('Independent, unofficial IELTS practice simulator. Not affiliated with the IELTS owners.','独立非官方雅思模拟器，与雅思考试主办方无隶属关系。')}</span><span>${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
-    $('#brand').onclick=home;
-    if(!minimal){$('#home').onclick=home;$('#library').onclick=()=>library();$('#history').onclick=history;$('#ai').onclick=()=>Review.settings({prefs,save,tr,done:()=>{}})}
-    $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();if(section==='history')history();else if(section==='library')library();else home()};
+    // A confirmed choice owns the desk until storage replies. Remember the
+    // last destination, while still translating the library immediately.
+    const navigate=go=>()=>{if(selecting)selecting.next=go;else go()};
+    $('#brand').onclick=navigate(home);
+    if(!minimal){
+      $('#home').onclick=navigate(home);
+      $('#library').onclick=navigate(()=>library());
+      $('#history').onclick=navigate(history);
+      $('#ai').onclick=navigate(()=>Review.settings({prefs,save,tr,done:()=>{}}));
+    }
+    $('#lang').onclick=()=>{
+      prefs.lang=prefs.lang==='zh'?'en':'zh';
+      if(!selecting)save();
+      if(section==='history')history();else if(section==='library')library();else home();
+    };
   }
   function home(){
     ++version;tracks=[];historySource=null;
@@ -61,6 +76,7 @@
         <button id="import">${icon('upload',16)} ${tr('Import paper','导入试卷')}</button></div>
         <div class="switch" role="group" aria-label="Mode"><button data-mode="strict" aria-pressed="${strict}" ${verified?'':'disabled'}>${mode('strict')}</button><button data-mode="practice" aria-pressed="${!strict}">${mode('practice')}</button></div>
       </div>
+      ${window.oirpWeb&&verified?`<p class="screen-tip">${icon('local',18)} ${tr('A computer works best for the full test. On a phone, try a section in landscape.','全科模拟推荐电脑，手机可横屏试做单科。')}</p>`:''}
       ${verified?`<article class="hero">
         <div class="landscape" aria-hidden="true"></div>
         <div class="hero-body">
@@ -78,7 +94,10 @@
       <div class="tiles">${Object.keys(meta).map((k,i)=>!available(k)?'':`<button class="tile" data-start="${k}"><div><span class="skill-icon">${icon(k,25)}</span><span class="duration">${[chosen?'32':'≈32','60','60','11–14'][i]} ${tr('min','分钟')}</span></div><div class="skname">${label(k)} ${icon('right',19)}</div><small>${meta[k]}</small></button>`).join('')}</div>
       <div class="assistline">${icon('info',16)} ${tr('Independent, unofficial IELTS practice simulator. No account required. AI review needs your permission.','独立非官方雅思模拟器，无需账号。AI 估分可选，发送内容前会单独确认。')}</div>
       <input id="paperFile" type="file" accept=".json,application/json" hidden>`);
-    $$('[data-mode]').forEach(b=>b.onclick=()=>{prefs.mode=b.dataset.mode;save();home()});
+    $$('[data-mode]').forEach(b=>b.onclick=e=>{
+      prefs.mode=b.dataset.mode;save();home();
+      if(window.oirpWeb&&e.detail===0)$('[data-mode][aria-pressed=true]').focus({preventScroll:true});
+    });
     $$('[data-start]').forEach(b=>b.onclick=()=>instructions(b.dataset.start));
     $('#import').onclick=()=>$('#paperFile').click();
     $('#paperFile').onchange=e=>{if(e.target.files[0])library(e.target.files[0])};
@@ -103,11 +122,37 @@
   function library(file,preview,reviewEntry){
     ++version;historySource=null;tracks=[];
     page('<div id="shelf"></div>','library');
+    if(selecting)$('#shelf').inert=true;
     const panel=PaperLibrary.open({root:$('#shelf'),shelf,tr,file,notice:warning(),migrationPending,selected:prefs.custom?currentEntry()?.key:null,
       onSelect:async(entry,value)=>{
-        imported=paper=value;prefs.custom=true;state.importId=entry.key;
-        prefs.mode=entry.approved?'strict':'practice';
-        home();await save();
+        if(selecting)return;
+        selecting={};$('#shelf').inert=true;
+        const choice={custom:true,mode:entry.approved?'strict':'practice'},initialLang=prefs.lang;
+        let timer,committed=false;
+        const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),15000)});
+        try{
+          for(;;){
+            const lang=prefs.lang;
+            const pending=save({...state,importId:entry.key,prefs:{...prefs,...choice}});
+            const ok=await Promise.race([pending,deadline]);
+            if(ok===null){
+              // Queue the last confirmed state after an unacknowledged write.
+              save();toast(tr('Save timed out. Check the selected paper before starting.','保存超时。开始前请核对已选试卷。'),10000);
+              break;
+            }
+            if(!ok){if(!committed&&initialLang!==prefs.lang)save();break}
+            // Rebase on concurrent saves. A language change must never write
+            // the previous paper over an already committed selection.
+            if(pending!==latestSave)continue;
+            imported=paper=value;state.importId=entry.key;Object.assign(prefs,choice);
+            committed=true;
+            if(lang===prefs.lang)break;
+          }
+        }finally{
+          clearTimeout(timer);
+          const {next}=selecting;selecting=null;$('#shelf').inert=false;
+          if(next)next();else if(committed)home();
+        }
       },
       onRemove:async keys=>{
         if(!keys.includes(state.importId))return;
@@ -224,7 +269,8 @@
       speaking:tr('An offline scripted examiner leads a three-part interview. Use a made-up name. Prepare for one minute, then speak for up to two minutes in Part 2.','本地合成考官主持三阶段口试，请用化名。第二部分有 1 分钟准备时间，随后可陈述 1 至 2 分钟。')
     };
     const needsVoice=window.oirpWeb&&listening&&(source===builtin||source===general);
-    let ready=!listening,heard=!listening,voiceFailed=false;
+    const webSound=window.oirpWeb&&listening;
+    let ready=!listening,heard=!listening;
     page(`<div class="intro card">
       <button id="cancel" class="inline">${icon('left',16)} ${tr('Back','返回')}</button>
       <div class="introinfo">${h(source.track)} &nbsp; / &nbsp; ${h(source.title)} &nbsp; / &nbsp; ${mode(m)}</div>
@@ -234,39 +280,88 @@
         strict?tr('The timer continues if you leave. At zero your answers lock automatically. No pause, replay or external paste.','离开窗口或退出后计时继续。到时自动锁卷，不允许暂停、重播或从外部粘贴。'):tr('Practice mode allows pausing and early submission. Listening can be replayed.','练习模式可以暂停、提前提交和回放听力。')}
         ${skill==='full'?tr(' There are no breaks between these sections. Speaking is a separate session.',' 笔试三科连续进行，口语单独安排。'):''}</div>
       ${needsVoice?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
-      ${listening?`<div class="audio-test"><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
-        <span id="soundlabel" role="status">${tr('Checking the four audio files…','正在检查四段音轨…')}</span></div>`:''}
+      ${webSound?`<label class="audio-test" style="flex-wrap:wrap;gap:8px"><span>${tr('Test volume','考试音量')}</span>
+        <input id="sound-volume" type="range" min="0" max="100" value="${Math.round((prefs.volume??.8)*100)}"></label>`:''}
+      ${listening?`<div class="audio-test" ${webSound?'style="flex-wrap:wrap;gap:10px"':''}><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
+        <span id="soundlabel" role="status"></span></div>`:''}
       <div class="actions"><button id="begin" class="primary" ${listening?'disabled':''}>${speaking?tr('Allow microphone & check audio','允许使用麦克风并试音'):tr('Start test','开始考试')} ${icon('right',18)}</button></div>
     </div>`,'instructions',true);
     const cancel=()=>{nativeCall('stopSpeech').catch(()=>{});previous?showResult(previous):home()};
     $('#cancel').onclick=cancel;$('#brand').onclick=cancel;
-    $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();instructions(skill,previous,true)};
+    $('#lang').onclick=()=>{
+      if(webSound)nativeCall('stopSpeech').catch(()=>{});
+      prefs.lang=prefs.lang==='zh'?'en':'zh';save();instructions(skill,previous,true);
+    };
     if(listening){
+      const volume=$('#sound-volume'),button=$('#soundcheck'),status=$('#soundlabel');
+      const voiceHelp=tr('Could not use a local English voice. Install one or check audio access, then retry. You can also import recordings.',
+        '浏览器无法使用本地英语语音。请安装英语语音或检查声音权限，再次试音。也可导入含录音的试卷。');
+      const audioHelp=tr('Sound check failed. Allow audio in this tab, check your headphones and retry.',
+        '试音未完成。请允许此标签页播放声音，检查耳机后重试。');
+      let loading,problem='';
       const update=()=>{
         if(stamp!==version)return;
         $('#begin').disabled=!(ready&&heard);
-        if(voiceFailed){
-          $('#soundlabel').textContent=tr('Install a local English voice, or import a paper with audio.','请安装本地英语语音，或导入含录音的试卷。');return;
-        }
-        if(ready)$('#soundlabel').textContent=heard?tr('Ready. The test audio will play when you start.','试音完成，开始考试后播放正式音轨。'):tr('Play the sample to check your sound.','请先播放试音材料。');
+        if(volume?.value==='0')status.textContent=tr('OIRP is muted. Raise the test volume, then check again.','考试声音已静音。请提高上方考试音量后重新试音。');
+        else if(problem)status.textContent=problem;
+        else if(!ready)status.textContent=needsVoice?tr('Checking for a local English voice…','正在检查本地英语语音…'):tr('Checking the four audio files…','正在检查四段音轨…');
+        else if(button.disabled)status.textContent=tr('Playing the sample…','正在播放试音材料…');
+        else if(heard)status.textContent=webSound?tr('Start only if you heard the sample clearly. Otherwise check your headphones and retry.','听清试音后再开始。若未听清，请检查耳机后重新试音。'):tr('Ready. The test audio will play when you start.','试音完成，开始考试后播放正式音轨。');
+        else status.textContent=tr('Play the sample to check your sound.','请先播放试音材料。');
       };
-      Exam.loadTracks(source).then(list=>{
-        if(stamp!==version)return;
-        tracks=list;Session.create(skill,m,tracks.map(t=>t.duration));ready=true;update();
-      }).catch(e=>{if(stamp===version)$('#soundlabel').textContent=LocalText.error(e,tr)});
-      $('#soundcheck').onclick=async e=>{
-        const b=e.currentTarget;b.disabled=true;
+      const load=()=>{
+        if(loading)return loading;
+        problem='';update();
+        loading=Exam.loadTracks(source).then(list=>{
+          if(stamp!==version)return;
+          Session.create(skill,m,list.map(t=>t.duration));tracks=list;ready=true;
+        }).catch(e=>{
+          problem=needsVoice?voiceHelp:LocalText.error(e,tr);
+        }).finally(()=>{loading=null;update()});
+        return loading;
+      };
+      load();
+      if(volume)volume.oninput=()=>{prefs.volume=+volume.value/100;heard=false;update()};
+      button.onclick=async()=>{
+        if(button.disabled||stamp!==version)return;
+        heard=false;button.disabled=true;problem='';
+        if(volume)volume.disabled=true;
+        update();
         try{
-          const success=await nativeCall('speak',{text:'This is the headphone check. Adjust your volume until you hear these words clearly.'});
-          if(success===false)throw Error('Sound check failed.');
-          voiceFailed=false;heard=true;update();
+          if(volume?.value==='0')return;
+          if(!ready)await load();
+          if(!ready||stamp!==version)return;
+          const level=prefs.volume??.8;
+          if(webSound&&!needsVoice){
+            heard=await nativeCall('checkTone',{volume:level})===true;
+            if(!heard)problem=audioHelp;
+          }else{
+            const params={text:'This is the headphone check. Adjust your volume until you hear these words clearly.'};
+            if(needsVoice)params.sample={voice:tracks[0].firstVoice,volume:level};
+            const success=await nativeCall('speak',params);
+            if(success===false||(needsVoice&&success!==true))throw Error('Sound check failed.');
+            heard=true;
+          }
         }catch{
           if(stamp!==version)return;
-          if(needsVoice){voiceFailed=true;heard=false;update();return}
-          const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();
-          gain.gain.value=0.075;osc.frequency.value=520;osc.connect(gain).connect(ac.destination);osc.start();
-          osc.stop(ac.currentTime+0.7);osc.onended=()=>ac.close();heard=true;update();
-        }finally{b.disabled=false}
+          if(webSound){
+            problem=needsVoice?voiceHelp:audioHelp;
+            if(needsVoice)ready=false; // Rebuild the cast on the next user gesture.
+          }else{
+            try{
+              const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();
+              gain.gain.value=0.075;osc.frequency.value=520;osc.connect(gain).connect(ac.destination);osc.start();
+              osc.stop(ac.currentTime+0.7);osc.onended=()=>ac.close();heard=true;
+            }catch{problem=audioHelp}
+          }
+        }finally{
+          if(stamp===version){
+            button.disabled=false;
+            if(volume)volume.disabled=false;
+            update();
+            if(!heard&&document.activeElement===document.body)button.focus({preventScroll:true});
+          }
+        }
       };
     }
     $('#begin').onclick=async e=>{

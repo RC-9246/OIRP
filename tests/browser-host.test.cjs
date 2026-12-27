@@ -531,3 +531,56 @@ test('Committed full-test snapshots resume at elapsed time and expire across mul
   assert.equal(finished.results[0].marks[1].note,'Review this answer.');
   assert.equal(finished.results[2].completedAt,start+9120000);
 });
+
+test('a Web listening sample requires the selected local narrator, app volume and real elapsed time',async()=>{
+  const narrator={name:'Local IE',voiceURI:'device-ie',lang:'en-IE',localService:true};
+  let now=0,utterance;
+  const {call}=browser({Date:{now:()=>now},speechSynthesis:{
+    getVoices:()=>[{lang:'en-US',localService:true},{...narrator,localService:false},{...narrator}],
+    speak:u=>{utterance=u},cancel(){}
+  },SpeechSynthesisUtterance:class{constructor(text){this.text=text}}});
+  const params={text:'This is the headphone check.',sample:{voice:narrator,volume:.32}};
+  const first=call('speak',params);
+  assert.equal(utterance.voice.voiceURI,'device-ie');
+  assert.equal(utterance.voice.localService,true);
+  assert.equal(utterance.volume,.32);
+  utterance.onend();
+  await assert.rejects(first);
+  const again=call('speak',params);
+  now+=1800;utterance.onend();
+  assert.equal(await again,true);
+  await assert.rejects(call('speak',{...params,sample:{voice:narrator,volume:0}}));
+});
+
+test('an imported Web paper requires a completed audio check, including after a suspended context',async()=>{
+  let context,osc;
+  class AudioContext{
+    constructor(){this.state='suspended';this.currentTime=0;context=this}
+    async resume(){this.state='running'}
+    createGain(){return {gain:{},connect(){}}}
+    createOscillator(){return osc={frequency:{},connect:v=>v,start(){},stop(){}}}
+    async close(){this.state='closed'}
+  }
+  const {call}=browser({AudioContext});
+  const test=async(status,elapsed)=>{
+    const request=call('checkTone',{volume:.6});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(context.state,'running');
+    context.state=status;context.currentTime=elapsed;
+    osc.onended();
+    const result=await request;
+    assert.equal(context.state,'closed');
+    return result;
+  };
+  assert.equal(await test('suspended',.7),false);
+  assert.equal(await test('running',0),false);
+  assert.equal(await test('running',.7),true);
+  const cancelled=call('checkTone',{volume:.7});
+  await call('stopSpeech');
+  assert.equal(await cancelled,false);
+  const denied=browser({AudioContext:class{constructor(){throw Error('audio unavailable')}}});
+  assert.equal(await denied.call('checkTone',{volume:.7}),false);
+  const blocked=browser({AudioContext:class extends AudioContext{async resume(){throw Error('blocked')}}});
+  assert.equal(await blocked.call('checkTone',{volume:.7}),false);
+  assert.equal(context.state,'closed');
+});

@@ -15,7 +15,9 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ../oirp-web
 
 On Windows, use `py -3` in place of `python3`. Open [the local application](http://127.0.0.1:8765/app/) in a recent desktop browser. Opening the source HTML directly skips Web packaging. Keep the same browser profile, address and port on later visits.
 
-1. Wait for **App cached** in the footer. Only static application files enter the offline cache. Save this exact app URL as a bookmark.
+For a quick visit on a phone, rotate to landscape and try an individual section. For a full sitting, use a computer. If a messaging app limits storage or audio, open the link in your regular browser. Use the same browser for each visit.
+
+1. Wait for **App cached** in the footer. Only static application files enter the offline cache. Bookmark the app. If you see **Retry caching**, stay online, check free space and site permissions, then retry. A failed update keeps the previous offline copy.
 2. Before starting an exam, disconnect or stop the local server, then reload the bookmark. Verify that the test desk opens and your headphones work. If it fails, reconnect and check that the browser allows service workers and site storage.
 3. Use one tab and keep the device awake. With Web Locks, a second tab sharing the same browser storage shows Retry until the first releases the local database. Browsers without Web Locks cannot enforce this restriction. To update a local build, close its tabs, serve a fresh build on the same port and reopen it. Public hosts and browsers may check for updated static files. AI is off by default.
 
@@ -32,6 +34,8 @@ Private browsing, a full disk, site eviction or clearing site data can remove pr
 Keep [paper exports](library.md) outside browser storage. The previous single document can migrate. Older builds cannot open the new library. Large records normally use UTF-8 blobs. A specific WebKit blob preparation error causes one retry as text. Storage quotas, memory and codec support still apply. A 160 MiB format limit does not guarantee browser capacity.
 
 ## Listening and speaking
+
+Set **Test volume** and use **Check headphones** before starting. Listen for a short English sentence on a built-in test, or a tone with imported recordings. If you hear nothing, check the tab, system output and local English voices, then retry on the same page. Start only after you hear the sample clearly. A playback callback cannot tell whether your headphones are connected.
 
 Install a local English voice before going offline. Built-in listening and examiner prompts use only voices the browser identifies as [local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). The original dialogue targets four 7½-minute parts. Voices, pause lengths, resumed word position and playback reliability vary by engine. Use an [authorized paper with embedded recordings](papers.md) for fixed listening audio. Browsers may require another user action to resume playback.
 
@@ -59,7 +63,9 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 
 在源码根目录运行上方两条命令，输出到一个新目录。Windows 可将 `python3` 改为 `py -3`。本地服务只提供生成的网站文件，仅在本机监听。通过近期的桌面浏览器打开[本机应用](http://127.0.0.1:8765/app/)，直接双击源码 HTML 会缺少网页端组件。
 
-1. 等待页脚显示“应用已缓存”，将该应用地址加入书签。离线缓存只保存应用静态文件。
+手机上建议横屏试做单科，全程模拟建议用电脑。若聊天应用内置的浏览器限制声音或存储，请在常用浏览器中打开链接。续考时使用同一浏览器。
+
+1. 等待页脚显示“应用已缓存”，将该应用地址加入书签。离线缓存只保存应用静态文件。如出现“重试缓存”，请保持联网，核对可用空间和网站权限后重试。更新未完成时，原有离线副本仍可使用。
 2. 考试前先断网或停止本机服务，再重新加载书签，检查首页和声音。失败时请重新连接，确认浏览器允许服务工作线程和网站存储。
 3. 只开一个标签页，保持设备唤醒。支持 Web Locks 时，共享同一浏览器存储的第二个标签页会提示重试。先关闭原页面再重试。旧版浏览器可能无法强制阻止多个标签页同时写入。更新本机版本时，关闭旧页面，在同一端口提供新构建并重新打开。浏览器可能检查静态文件更新，AI 默认关闭。
 
@@ -74,6 +80,8 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 请在浏览器外另存[试卷](library.md)。旧版单卷支持迁移，旧版客户端无法读取新题库。大文件通常使用 UTF-8 文件对象，遇到特定的 WebKit 文件对象准备错误会以文本重试一次。即使未超出 160 MiB 格式上限，容量、内存或编解码能力也可能限制导入。
 
 ## 听力和口语
+
+先调整“考试音量”，再点“耳机试音”。内置卷播放英文短句，自带录音的导入卷播放提示音。未听清时，请核对标签页静音、系统输出设备和本地英语语音，在原页面重试。浏览器无法判断耳机是否佩戴，听清后再开始。
 
 离线前请安装英语语音。内置听力和口语考官只使用浏览器标记为[本地](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)的英语声音。原创听力四段各以 7 分 30 秒为目标，音色、停顿、恢复时的单词位置和播放稳定性会随语音引擎变化。需要固定音轨时，请[导入有授权录音的试卷](papers.md)。恢复播放时浏览器可能要求再次点击。
 

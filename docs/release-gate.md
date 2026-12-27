@@ -10,7 +10,7 @@ The table lists the strongest evidence for each platform and the next check need
 |---|---|---|---|---|---|
 | E01 | Instructions and continuous LRW | PART | AUTO | AUTO | Native launch and timed sequence in [WebKit](../tests/mac-flow.js) and [WebView2](../windows/WindowsSmoke.cs). Complete one uninterrupted real-time human sitting per target. |
 | E02 | Sound and volume | PART | PART | PART | The headphone check completed on Mac and on one Windows PC with alpha.1. Hosted playback is muted. Test actual output and route changes. |
-| L01 | Four parts, single pass | FAIL | AUTO | PART | A [hidden Mac window](validation.md#alpha2-evidence) required forward resynchronisation during muted playback. Verify an uninterrupted run, intelligibility and device changes by ear. |
+| L01 | Four parts, single pass | FAIL | FAIL | PART | [Muted Mac and Windows checks](validation.md#listening-continuity) recorded forward resynchronisation. Verify an uninterrupted run, intelligibility and device changes by ear. |
 | L02 | Listening review and expiry | PART | AUTO | AUTO | Four timed parts plus 120 seconds. Compare elapsed time with an independent clock on each installed build. |
 | R01 | Three passages, 40 answers | AUTO | PART | AUTO | Whole paper and individual omissions in [paper tests](../tests/core.paper.test.cjs). Test uninterrupted 60 minutes with editing. |
 | W01 | Two tasks in one hour | PART | PART | PART | Two separate counts, answers retained and shared deadline. Check a complete hour with large responses and IME input. |
@@ -50,7 +50,7 @@ The table lists the strongest evidence for each platform and the next check need
 | P09 | Assistive technology and motion | PART | AUTO | PART | [Frame comparison](motion.md), scripted reduced motion and keyboard tests. Real VoiceOver and Narrator sessions remain open. |
 | P10 | Local library, migration and versioned history | PART | AUTO | PART | [Library checks](../tests/shelf.test.cjs) and [offline UI](../.github/scripts/web-library.cjs). Repeat a real upgrade, interrupted import and removable backup on each target. |
 | P11 | Visual editor, source pages and media | PART | AUTO | PART | [Original PDF fixtures](../tests/paper-pdf-flow.js), [source review](../tests/source-desk.test.cjs) and [media](../tests/paper-media.test.cjs). Check file dialogs and keyboard controls in installed packages. |
-| P12 | Manual review and automatic review parity | PART | AUTO | PART | [Bound grading](../tests/manual-grades.test.cjs) and [UI](../tests/manual-review.test.cjs). Verify the chosen third-party service, real audio and a complete no-key round trip before release. |
+| P12 | Manual review and automatic review parity | PART | AUTO | PART | [Bound grading](../tests/manual-grades.test.cjs) and [UI](../tests/manual-review.test.cjs). One [manual writing round trip](validation.md#pdf-conversion-and-offline-feedback) passed with synthetic answers. Verify the chosen service, real audio and each desktop entry. |
 | P13 | Application icons and shortcuts | PART | AUTO | PART | [Artwork and checks](library.md#original-icons). Verify an installed Finder, Dock, Windows shortcut and fresh browser icon at normal and high scaling. |
 
 ## How the gate works
@@ -63,4 +63,4 @@ For a dedicated local Mac run, set `OIRP_AUDIO_DIR` to four local 450-second WAV
 
 ## 中文说明
 
-当前仅适合 Alpha 预览。上表对应 31 个官方功能条目和 9 项发布专项检查。AUTO 表示自动化覆盖，PART 表示部分平台实测，OPEN 表示待验证，FAIL 表示已确认失败。只有 PASS 代表在该行定义的范围内通过。自动化通过、静音播放、合成输入和托管机运行均不能替代真人设备或真实模型验收。安装、数据清理、回滚和隐私说明见[分发指南](distribution.md)。
+当前仅适合 Alpha 预览。上表对应 31 个功能条目和 13 项发布专项检查。AUTO 表示自动化覆盖，PART 表示部分平台实测，OPEN 表示待验证，FAIL 表示已确认失败。只有 PASS 代表在该行定义的范围内通过。自动化通过、静音播放、合成输入和托管机运行均不能替代真人设备或真实模型验收。安装、数据清理、回滚和隐私说明见[分发指南](distribution.md)。
