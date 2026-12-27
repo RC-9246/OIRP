@@ -1,0 +1,920 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OIRP draft v1 · external authoring",
+  "description": "Media-free conversion draft. An omitted or empty field requires human review. Check sources, original numbering, keys, timing and files locally before use.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "oirp-draft"
+    },
+    "version": {
+      "const": 1
+    },
+    "paper": {
+      "$ref": "#/$defs/paper"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source"
+      },
+      "maxItems": 512
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "$ref": "#/$defs/text",
+        "maxLength": 500
+      },
+      "maxItems": 512
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "paper",
+    "sources",
+    "missing"
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "not": {
+        "pattern": "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]|<\\s*(?:[!/?]\\s*)?[A-Za-z]|<!--|<\\?|://|\\b[Ww][Ww][Ww]\\.|//[^\\s/]|\\\\|(?:^|[\\s\"'(])(?:(?:[A-Za-z]:|~|\\.\\.?)/|/(?![A-Za-z](?:\\s|$|[,.;!?])|[A-Za-z\\u00c0-\\u02ff\\u0300-\\u036fˈˌː.]+/(?=\\s|$|[,.;!?])))[^\\s/]|/\\.\\.(?:/|$)|/[^\\s/]+\\.[A-Za-z][A-Za-z0-9]{0,8}(?:$|[?&#\\s\"'])|\\b(?:[Hh][Tt][Tt][Pp][Ss]?|[Ff][Tt][Pp]|[Jj][Aa][Vv][Aa][Ss][Cc][Rr][Ii][Pp][Tt]|[Vv][Bb][Ss][Cc][Rr][Ii][Pp][Tt]|[Bb][Ll][Oo][Bb]|[Mm][Aa][Ii][Ll][Tt][Oo]):|\\b(?:[Dd][Aa][Tt][Aa]|[Ff][Ii][Ll][Ee]):\\S|[Bb][Aa][Ss][Ee]64,"
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 120
+        },
+        "page": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 1200
+        }
+      },
+      "required": [
+        "ref",
+        "page",
+        "note"
+      ]
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "$ref": "#/$defs/text",
+        "maxLength": 1000
+      },
+      "maxItems": 26,
+      "uniqueItems": true
+    },
+    "figure": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^image:[A-Za-z0-9_-]{1,64}$"
+        },
+        {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 24000,
+          "not": {
+            "pattern": "^(?:\\s*[Ii][Mm][Aa][Gg][Ee]:|[\\\\/])"
+          }
+        }
+      ]
+    },
+    "paragraph": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 20000
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "",
+            "form",
+            "note",
+            "table",
+            "flow",
+            "summary",
+            "sentence",
+            "short",
+            "diagram",
+            "map",
+            "single",
+            "multi",
+            "tfng",
+            "ynng",
+            "headings",
+            "information",
+            "features",
+            "endings",
+            "matching",
+            "select"
+          ]
+        },
+        "instruction": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 2000
+        },
+        "title": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 2000
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "maxItems": 40
+        },
+        "figure": {
+          "$ref": "#/$defs/figure"
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 100
+        },
+        "pick": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 2,
+          "maximum": 26
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "$ref": "#/$defs/text",
+            "maxLength": 250
+          },
+          "maxItems": 10
+        },
+        "options": {
+          "$ref": "#/$defs/options"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tfng"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "options": false,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "TRUE",
+                          "FALSE",
+                          "NOT GIVEN"
+                        ]
+                      },
+                      "maxItems": 1
+                    },
+                    "options": false
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ynng"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "options": false,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "YES",
+                          "NO",
+                          "NOT GIVEN"
+                        ]
+                      },
+                      "maxItems": 1
+                    },
+                    "options": false
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "headings"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "i",
+                          "ii",
+                          "iii",
+                          "iv",
+                          "v",
+                          "vi",
+                          "vii",
+                          "viii",
+                          "ix",
+                          "x",
+                          "xi",
+                          "xii",
+                          "xiii",
+                          "xiv",
+                          "xv",
+                          "xvi",
+                          "xvii",
+                          "xviii",
+                          "xix",
+                          "xx",
+                          "xxi",
+                          "xxii",
+                          "xxiii",
+                          "xxiv",
+                          "xxv",
+                          "xxvi"
+                        ]
+                      },
+                      "maxItems": 1
+                    }
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "single",
+                  "multi",
+                  "information",
+                  "features",
+                  "endings",
+                  "matching",
+                  "select"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]$"
+                      },
+                      "maxItems": 1
+                    }
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "form",
+                  "note",
+                  "table",
+                  "flow",
+                  "summary",
+                  "sentence",
+                  "short",
+                  "diagram",
+                  "map",
+                  "single",
+                  "tfng",
+                  "ynng",
+                  "headings",
+                  "information",
+                  "features",
+                  "endings",
+                  "matching",
+                  "select"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "pick": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "form",
+                  "note",
+                  "flow",
+                  "summary",
+                  "sentence",
+                  "short",
+                  "diagram",
+                  "map",
+                  "single",
+                  "multi",
+                  "tfng",
+                  "ynng",
+                  "headings",
+                  "information",
+                  "features",
+                  "endings",
+                  "matching",
+                  "select"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "columns": false,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "row": false
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "multi"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "options": false
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "options"
+            ]
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "options": false
+                  }
+                },
+                "maxItems": 40
+              }
+            }
+          }
+        }
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 40
+        },
+        "prompt": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 3000,
+          "not": {
+            "pattern": "___[\\s\\S]*___"
+          }
+        },
+        "key": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "$ref": "#/$defs/text",
+            "maxLength": 300
+          },
+          "maxItems": 32
+        },
+        "options": {
+          "$ref": "#/$defs/options"
+        },
+        "row": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "$ref": "#/$defs/text",
+            "maxLength": 2000
+          },
+          "maxItems": 10
+        },
+        "explanation": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 4000
+        }
+      }
+    },
+    "chart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        },
+        "unit": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 100
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "$ref": "#/$defs/text",
+            "maxLength": 120
+          },
+          "maxItems": 40
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "$ref": "#/$defs/text",
+                "maxLength": 120
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": -1000000000000000,
+                  "maximum": 1000000000000000
+                },
+                "maxItems": 40
+              }
+            }
+          },
+          "maxItems": 12
+        }
+      }
+    },
+    "paper": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
+          "not": {
+            "enum": [
+              "constructor",
+              "hasOwnProperty",
+              "isPrototypeOf",
+              "propertyIsEnumerable",
+              "toLocaleString",
+              "toString",
+              "valueOf"
+            ]
+          }
+        },
+        "title": {
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        },
+        "track": {
+          "enum": [
+            "Academic",
+            "General Training"
+          ]
+        },
+        "listening": {
+          "type": "array",
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 300
+                },
+                "paragraphs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/paragraph"
+                  },
+                  "maxItems": 120
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/group"
+                  },
+                  "maxItems": 40
+                },
+                "audio": {
+                  "enum": [
+                    "audio/part1.m4a",
+                    "",
+                    null
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 300
+                },
+                "paragraphs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/paragraph"
+                  },
+                  "maxItems": 120
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/group"
+                  },
+                  "maxItems": 40
+                },
+                "audio": {
+                  "enum": [
+                    "audio/part2.m4a",
+                    "",
+                    null
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 300
+                },
+                "paragraphs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/paragraph"
+                  },
+                  "maxItems": 120
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/group"
+                  },
+                  "maxItems": 40
+                },
+                "audio": {
+                  "enum": [
+                    "audio/part3.m4a",
+                    "",
+                    null
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 300
+                },
+                "paragraphs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/paragraph"
+                  },
+                  "maxItems": 120
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/group"
+                  },
+                  "maxItems": 40
+                },
+                "audio": {
+                  "enum": [
+                    "audio/part4.m4a",
+                    "",
+                    null
+                  ]
+                }
+              }
+            }
+          ],
+          "items": false
+        },
+        "reading": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "$ref": "#/$defs/text",
+                "maxLength": 300
+              },
+              "paragraphs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/paragraph"
+                },
+                "maxItems": 120
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/group"
+                },
+                "maxItems": 40
+              }
+            }
+          },
+          "maxItems": 3
+        },
+        "writing": {
+          "type": "array",
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 10000
+                },
+                "min": {
+                  "enum": [
+                    150,
+                    null
+                  ]
+                },
+                "figure": {
+                  "$ref": "#/$defs/figure"
+                },
+                "chart": {
+                  "$ref": "#/$defs/chart"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 10000
+                },
+                "min": {
+                  "enum": [
+                    250,
+                    null
+                  ]
+                },
+                "figure": {
+                  "$ref": "#/$defs/figure"
+                },
+                "chart": {
+                  "$ref": "#/$defs/chart"
+                }
+              }
+            }
+          ],
+          "items": false
+        },
+        "speaking": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intro": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "$ref": "#/$defs/text",
+                "maxLength": 1200
+              },
+              "maxItems": 40
+            },
+            "card": {
+              "type": "string",
+              "$ref": "#/$defs/text",
+              "maxLength": 4000
+            },
+            "follow": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "$ref": "#/$defs/text",
+                "maxLength": 1200
+              },
+              "maxItems": 40
+            },
+            "discussion": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "$ref": "#/$defs/text",
+                "maxLength": 1200
+              },
+              "maxItems": 40
+            }
+          }
+        }
+      },
+      "required": [
+        "version",
+        "id",
+        "title",
+        "track"
+      ]
+    }
+  }
+}

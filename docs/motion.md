@@ -4,6 +4,12 @@
 
 OIRP uses the newer public practice layout. The [IELTS Academic samples](https://ielts.org/take-a-test/preparation-resources/sample-test-questions/academic-test) identify differences in time limits, highlighting and notes. Only the demo was measured. Timed centres and different test vendors may behave differently.
 
+## Additional observations for alpha.4
+
+See [the four window sizes and regional film](visual-variants.md). The context-menu hover, commit and dismissal were visible in 40 ms samples. We could not isolate an easing curve and added no artificial delay. The selection toolbar remains available for underlining. Changes to a writing task's completion state are immediate. The public sample sometimes redrew at navigation.
+
+A fractional first-line offset of 12.2 px on a resized field exposed a jump to the top of the row instead of the input. Alignment now uses the rendered field height to distinguish a wrapped prompt. [The regression](../tests/questions-motion.test.cjs) covers both destinations. WebKit and Chromium both verified a jump back to the 2 px inset and a stationary passage. With reduced motion, a single final position was observed in Chromium.
+
 ## Live public demo
 
 The reference session used a 1280 × 800 CSS pixel viewport, desktop Chromium and default zoom. We sampled rendered rectangles and computed colours while triggering visible controls. Repeated values are omitted in the [trace and curve fit](../tools/motion-fit.py). No official exam text, screenshots, audio or program code is included.

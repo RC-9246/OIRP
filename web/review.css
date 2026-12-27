@@ -119,3 +119,4 @@ dialog.rv-dialog { width:min(626px,94vw); max-width:94vw; padding:0; max-height:
   .rv-part { overflow:auto; }
   .rv-part table { min-width:590px; }
 }
+.rv-essay .rv-figure{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}

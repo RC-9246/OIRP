@@ -186,3 +186,12 @@ test('PNG dimensions, base64 padding and audio type are checked before playback'
   p.listening[0].audio=wave().replace(/A==$/,'B==');
   assert.throws(()=>validate(p),/audio/);
 });
+
+test('writing display follows whitespace boundaries independently of answer limits',()=>{
+  const cases=[['part-time jobs',2],['I’m a co-worker.',3],['… ! ?',3],['10.4% 21 100,200',3],
+    ['red/blue grey',2],['城市 一二三',2],['1\t2\n3',3],['three—four five–six',2],['Word.\n\n',1],['  ',0]];
+  for(const [sample,expected] of cases)assert.equal(Core.writingCount(sample),expected,sample);
+  assert.equal(Core.writingCount(undefined),0);
+  assert.equal(words('… ! ?'),0);
+  assert.equal(words('red/blue grey'),3);
+});

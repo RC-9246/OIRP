@@ -27,7 +27,7 @@ function wav(sec=12,silent=false) {
 const speech={type:'speaking',prompts:{card:'Give a talk',intro:['Why?'],follow:['And?'],discussion:['How?']},
   transcript:'I took my bike.',clips:[1,2,3].map(part=>({part,prompt:'What happened?',base64:wav()}))};
 function spoken() {
-  return {tasks:[{criteria:Object.fromEntries(['FC','LR','GRA','P'].map(k=>[k,{band:7,evidence:'I took my bike',reason:'I hear clear phrasing.',next:'Vary the phrasing.',clip:1,start:1,end:3}]))}]};
+  return {tasks:[{criteria:Object.fromEntries(['FC','LR','GRA','P'].map((k,i)=>[k,{band:7,evidence:'I took my bike',reason:'I hear clear phrasing.',next:'Vary the phrasing.',clip:i%3+1,part:i%3+1,start:1,end:3}]))}]};
 }
 
 test('credentials stay out of model, results and unrelated fields',async()=>{
@@ -74,7 +74,7 @@ test('incomplete or fabricated criterion evidence and invalid bands are withheld
   assert.equal(unverified.estimate,null);
 });
 test('renderer escapes markup, drops invented corrections and model-supplied fields',async()=>{
-  const d=model();d.tasks[0].criteria.LR.reason='<img src=x onerror=fail()>';d.tasks[1].errors.push({original:'invented',revision:'badfix',why:'Because.'});
+  const d=model();d.tasks[0].criteria.LR.reason='Check the meaning. <img src=x onerror=fail()>';d.tasks[1].errors.push({original:'invented',revision:'badfix',why:'Because.'});
   d.apiKey='should-not-be-copied';d.overall=9;
   const r=await run(d);const html=G.render(r);assert.doesNotMatch(html,/<img|badfix|should-not-be-copied/);assert.match(html,/&lt;img/);
   assert.equal(r.estimate,7.5);

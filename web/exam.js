@@ -20,6 +20,7 @@
     })));
   }
   function illustration(task){
+    if(task.chart && task.figure)return illustration({chart:task.chart})+illustration({figure:task.figure});
     if(task.chart){
       const columns=globalThis.WritingChart?.(task.chart);
       if(columns)return columns;
@@ -115,7 +116,10 @@
       const done=answered();
       const html=sequence().map((p,i)=>{
         const ns=numbers(i),selected=s.part===i;
-        const label=`<button data-part="${i}" class="tablabel" aria-current="${selected}">Part ${i+1}${selected||writing()?'':`<span>${ns.filter(n=>done.has(n)).length} of ${ns.length}</span>`}${!selected&&ns.some(n=>s.flags.includes(n))?icon('flag',13):''}</button>`;
+        const written=writing()&&done.has(i+1),flagged=ns.some(n=>s.flags.includes(n));
+        const progress=selected||written?'':`<span>${ns.filter(n=>done.has(n)).length} of ${ns.length}</span>`;
+        const status=writing()?` aria-label="Part ${i+1}, ${written?'answered':'unanswered'}${flagged?', flagged':''}"`:'';
+        const label=`<button data-part="${i}" class="tablabel${written?' written':''}" aria-current="${selected}"${status}>${written?icon('tick',16):''}Part ${i+1}${progress}${!selected&&flagged?icon('flag',13):''}</button>`;
         return `<div class="parttab ${selected?'expanded':''}">${label}${selected&&!writing()?`<div class="navcells">${ns.map(n=>`<button data-nav="${n}" class="number ${s.focus===n?'here':''} ${s.flags.includes(n)?'flagged':''} ${done.has(n)?'answered':''}" aria-current="${s.focus===n}" aria-label="${writing()?'Task':'Question'} ${n}${done.has(n)?', answered':''}${s.flags.includes(n)?', flagged':''}">${n}</button>`).join('')}</div>`:''}</div>`;
       }).join('');
       const container=$('#sections');
@@ -192,7 +196,7 @@
           <div id="right" class="pane essaybox"><textarea id="essay" aria-label="Task ${t} answer" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" maxlength="60000"></textarea><div id="count"></div></div>`;
         const input=$('#essay');input.value=s.answers[t]||'';
         const count=()=>{
-          $('#count').textContent='Words: '+Core.words(input.value);
+          $('#count').textContent='Words: '+Core.writingCount(input.value);
           const top=input.scrollTop;
           input.style.height='auto';
           input.style.height=Math.max(193,input.scrollHeight+2)+'px';

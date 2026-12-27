@@ -26,7 +26,9 @@
     divider:'M2 12h20M7 7l-5 5 5 5M17 7l5 5-5 5',down:'M5 9l7 7 7-7'
   };
   const icon=(name,size=20)=>`<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
-  const logo=`<svg width="35" height="35" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0e5752"/><path fill="#e4fcf5" fill-rule="evenodd" d="M20 6a14 14 0 1 0 14 14h-6a8 8 0 1 1-8-8z"/><path fill="#ffcb75" d="M23 6v11h11A14 14 0 0 0 23 6Z"/></svg>`;
+  // Compact native lettermark, used only in the practice launcher.
+  const logo=`<svg width="35" height="35" viewBox="0 0 16 16" aria-hidden="true"><rect x=".2" y=".2" width="15.6" height="15.6" rx="3.5" stroke="#dededf" stroke-width=".35" fill="#ffffff"/><g fill="#c91830" fill-rule="evenodd"><path d="M4.5 1.7C6.2 1.7 7.2 2.7 7.2 4.45C7.2 6.2 6.2 7.2 4.5 7.2C2.8 7.2 1.8 6.2 1.8 4.45C1.8 2.7 2.8 1.7 4.5 1.7Z M4.5 3C3.67 3 3.35 3.53 3.35 4.45C3.35 5.38 3.67 5.9 4.5 5.9C5.33 5.9 5.65 5.38 5.65 4.45C5.65 3.53 5.33 3 4.5 3Z"/><path d="M9.25 2H13.75V3.25H12.25V5.75H13.75V7H9.25V5.75H10.75V3.25H9.25Z"/><path d="M2.1 9H4.9C6.2 9 6.95 9.62 6.95 10.7C6.95 11.5 6.6 12 5.95 12.22L7.2 14H5.4L4.36 12.45H3.6V14H2.1Z M3.6 10.17V11.32H4.75Q5.42 11.32 5.42 10.73Q5.42 10.17 4.75 10.17Z"/><path d="M9.25 9H11.9C13.3 9 14.05 9.7 14.05 10.85C14.05 12 13.3 12.7 11.9 12.7H10.75V14H9.25Z M10.75 10.17V11.55H11.75Q12.52 11.55 12.52 10.86Q12.52 10.17 11.75 10.17Z"/></g>
+</svg>`;
   const clock=sec=>[Math.floor(Math.max(0,Math.ceil(sec))/60),Math.max(0,Math.ceil(sec))%60].map(n=>String(n).padStart(2,'0')).join(':');
   let timeout;
   const toast=(message,delay=4500)=>{

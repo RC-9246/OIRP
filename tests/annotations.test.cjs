@@ -129,3 +129,35 @@ check('whitespace-boundary selection uses only intersecting words and stale note
   const sel=w.getSelection();sel.removeAllRanges();sel.addRange(r);fire(word(2),'mouseup');action('highlight');
   assert.equal(marks.highlights[0].start,1); assert.equal(marks.highlights[0].end,2);
 });
+
+check('Clear all is scoped, confirmed, and cannot change notes, responses or a part left during confirmation',async t=>{
+  const {w,marks,select,action,originalInput,ui,saves}=setup(t,{scratch:'keep',notes:[{start:0,end:1,text:'keep this'}]});
+  select(0);action('highlight');select(2);action('underline');
+  const before=saves();
+  w.UI.ask=async()=>false;
+  select(5);action('clear-all');await Promise.resolve();
+  assert.equal(saves(),before);assert.equal(marks.highlights.length,1);assert.equal(marks.underlines.length,1);
+  w.UI.ask=async()=>true;
+  select(3);action('clear-all');await new Promise(r=>setImmediate(r));
+  assert.equal(marks.highlights.length+marks.underlines.length,0);assert.equal(saves(),before+1);
+  assert.equal(marks.notes[0].text,'keep this');assert.equal(marks.scratch,'keep');assert.equal(originalInput.value,'answer');
+  select(1);action('highlight');select(2);action('clear-all');ui.destroy();await new Promise(r=>setImmediate(r));
+  assert.equal(marks.highlights.length,1);
+});
+
+check('right click anchors four actions and disables unavailable clearing without changing the inline toolbar',t=>{
+  const {word,$,fire,select,action,marks}=setup(t);
+  select(1);assert.ok($('[data-annotation="underline"]'));
+  const open=(i,x=98,y=120)=>fire(word(i),'contextmenu',{button:2,clientX:x,clientY:y});
+  assert.equal(open(1),false);
+  fire(word(1),'mouseup',{button:2});
+  const box=$('.an-context');
+  assert.equal(box.style.left,'98px');assert.equal(box.style.top,'120px');
+  assert.deepEqual([...box.children].map(e=>e.textContent),['Highlight','Notes','Clear','Clear all']);
+  assert.ok(box.children[2].disabled&&box.children[3].disabled);
+  action('highlight');
+  open(2);assert.ok($('[data-annotation="clear"]').disabled);assert.equal($('[data-annotation="clear-all"]').disabled,false);
+  open(1,9999,9999);assert.equal($('[data-annotation="clear"]').disabled,false);
+  assert.ok(parseInt($('.an-context').style.left)<1024&&parseInt($('.an-context').style.top)<768);
+  action('clear');assert.equal(marks.highlights.length,0);
+});

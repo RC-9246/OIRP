@@ -11,6 +11,8 @@
     <Compile Include="../Policy.cs" Link="Policy.cs" />
     <Compile Include="../AudioMath.cs" Link="AudioMath.cs" />
     <Compile Include="../LocalFiles.cs" Link="LocalFiles.cs" />
+    <Compile Include="../DesktopRequest.cs" Link="DesktopRequest.cs" />
+    <Compile Include="../SmokeDiagnostics.cs" Link="SmokeDiagnostics.cs" />
     <Content Include="../../tools/listening.json" Link="listening.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

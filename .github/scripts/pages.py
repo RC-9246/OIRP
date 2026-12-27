@@ -30,7 +30,7 @@ def web_shell():
     source = read_text("web/index.html")
     source = swap(source, "connect-src 'none'",
                   "connect-src 'self' https: http://localhost:* http://127.0.0.1:*; "
-                  "worker-src 'self'; manifest-src 'self'")
+                  "manifest-src 'self'")
     source = swap(source, "</head>", """<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0e5752">
 <link rel="manifest" href="manifest.webmanifest">

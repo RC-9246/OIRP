@@ -30,4 +30,4 @@ These public IDP Japan PNGs remained available after their referring article wen
 | Finish | [IDP Indonesia](https://ielts.idp.com/indonesia/about/which-test-do-i-take/computer-based-ielts/en-gb) describes warnings at 10 and 5 minutes and automatic stop. [IDP UAE](https://ielts.idp.com/uae/about/which-test-do-i-take/computer-delivered-ielts) describes the two-minute check. | Centre end screen and animation |
 | Writing | [IDP Malaysia](https://ielts.idp.com/malaysia/about/news-and-articles/article-ielts-on-computer-writing-on-paper-vs-writing-on-computer) describes switching, word count and automatic saves. | Exact editor resizing and word segmentation |
 
-See the [full acceptance matrix](official-matrix.md) and [measured results](validation.md).
+See the [multi-size comparison and regional variants](visual-variants.md), [full acceptance matrix](official-matrix.md) and [measured results](validation.md).

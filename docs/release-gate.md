@@ -48,6 +48,10 @@ The table lists the strongest evidence for each platform and the next check need
 | P07 | Independent scoring calibration | OPEN | OPEN | OPEN | No real scoring credentials were used. Require a consented blind benchmark, independent reviewer and reported errors for both productive skills. |
 | P08 | Distribution integrity | PART | PART | PART | Verify downloaded ZIP and checksum against the exact hosted release, required notices and clean entry point. Repeated packing alone cannot prove identical rebuilds. |
 | P09 | Assistive technology and motion | PART | AUTO | PART | [Frame comparison](motion.md), scripted reduced motion and keyboard tests. Real VoiceOver and Narrator sessions remain open. |
+| P10 | Local library, migration and versioned history | PART | AUTO | PART | [Library checks](../tests/shelf.test.cjs) and [offline UI](../.github/scripts/web-library.cjs). Repeat a real upgrade, interrupted import and removable backup on each target. |
+| P11 | Visual editor, source pages and media | PART | AUTO | PART | [Original PDF fixtures](../tests/paper-pdf-flow.js), [source review](../tests/source-desk.test.cjs) and [media](../tests/paper-media.test.cjs). Check file dialogs and keyboard controls in installed packages. |
+| P12 | Manual review and automatic review parity | PART | AUTO | PART | [Bound grading](../tests/manual-grades.test.cjs) and [UI](../tests/manual-review.test.cjs). Verify the chosen third-party service, real audio and a complete no-key round trip before release. |
+| P13 | Application icons and shortcuts | PART | AUTO | PART | [Artwork and checks](library.md#original-icons). Verify an installed Finder, Dock, Windows shortcut and fresh browser icon at normal and high scaling. |
 
 ## How the gate works
 

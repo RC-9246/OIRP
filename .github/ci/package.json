@@ -3,6 +3,7 @@
   "private": true,
   "description": "Optional test dependencies only. The application does not load this package.",
   "devDependencies": {
+    "ajv": "8.20.0",
     "jsdom": "26.1.0",
     "playwright-core": "1.65.2"
   }

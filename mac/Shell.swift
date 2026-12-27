@@ -228,8 +228,12 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.allowedContentTypes = [.json, .wav, .mp3, .mpeg4Audio, .plainText]
-        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+        panel.allowedContentTypes = [.json, .plainText, .pdf, .wav, .mp3, .mpeg4Audio, .mpeg4Movie, .png]
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, !self.strict, self.matchesEntry(webView.url),
+                  panel.urls.allSatisfy({ $0.isFileURL }) else { completionHandler(nil); return }
+            completionHandler(panel.urls)
+        }
     }
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
@@ -272,22 +276,28 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
             return
         }
         do {
-            if strict && ["ai", "keySet", "keyHas", "savePaper", "export"].contains(op) {
+            if strict && ["ai", "keySet", "keyHas", "savePaper", "export",
+                          "loadLibrary", "saveLibrary", "exportPaper"].contains(op) {
                 throw BridgeError("Unavailable during a timed test.")
             }
             switch op {
-            case "load", "loadPaper", "save", "savePaper":
+            case "load", "loadPaper", "save", "savePaper", "loadLibrary", "saveLibrary":
+                let record = op.hasSuffix("Library") ? try LibraryRecord(input["id"] as? String) : nil
                 let file: Store.File = op.hasSuffix("Paper") ? .paper : .session
                 let store = self.store!
                 let contents = input["data"] as? String
                 files.async {
                     do {
                         if op.hasPrefix("load") {
-                            let text = try store.read(file)
+                            let text = try record?.read(from: store.directory) ?? store.read(file)
                             DispatchQueue.main.async { reply(text, nil) }
                         } else {
                             guard let data = contents else { throw BridgeError("Document is missing.") }
-                            try store.write(file, text: data)
+                            if let record {
+                                try record.write(data, in: store.directory)
+                            } else {
+                                try store.write(file, text: data)
+                            }
                             DispatchQueue.main.async { reply(true, nil) }
                         }
                     } catch {
@@ -299,7 +309,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 guard let value = input["value"] as? Bool else { throw BridgeError("Missing test mode.") }
                 setStrict(value)
                 reply(true, nil)
-            case "export": try export(input, reply)
+            case "export", "exportPaper": try export(input, paper: op == "exportPaper", reply)
             case "speak": try media.speak(input["text"] as? String ?? "", reply: reply)
             case "stopSpeech": media.stopSpeech(); reply(true, nil)
             case "record": media.record(reply)
@@ -328,22 +338,49 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         }
     }
 
-    private func export(_ input: [String: Any], _ reply: @escaping Reply) throws {
-        guard let name = input["name"] as? String, Policy.safeName(name),
+    private func export(_ input: [String: Any], paper: Bool, _ reply: @escaping Reply) throws {
+        guard let name = input["name"] as? String,
+              paper ? Policy.safePaperName(name) : Policy.safeName(name),
               let text = input["data"] as? String, text.utf8.count <= Policy.maxFile,
-              let bytes = (input["base64"] as? Bool == true) ? Data(base64Encoded: text) : Data(text.utf8) else {
+              !paper || input["base64"] == nil || input["base64"] as? Bool == false else {
             throw BridgeError("Invalid file name or content.")
         }
+        let base64 = input["base64"] as? Bool == true
+        files.async {
+            guard let bytes = base64 ? Data(base64Encoded: text) : Data(text.utf8),
+                  !paper || !name.hasSuffix(".json") || (try? JSONSerialization.jsonObject(with: bytes)) != nil else {
+                DispatchQueue.main.async { reply(nil, "Invalid file content.") }
+                return
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.strict else { reply(false, nil); return }
+                self.saveDialog(name, bytes: bytes, paper: paper, reply)
+            }
+        }
+    }
+
+    private func saveDialog(_ name: String, bytes: Data, paper: Bool, _ reply: @escaping Reply) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
         if let type = UTType(filenameExtension: (name as NSString).pathExtension) { panel.allowedContentTypes = [type] }
-        panel.beginSheetModal(for: window) { result in
-            guard result == .OK, let url = panel.url else { reply(false, nil); return }
-            do {
-                try bytes.write(to: url, options: .atomic)
-                reply(true, nil)
-            } catch { reply(nil, "Could not export to this location.") }
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, !self.strict, let url = panel.url, url.isFileURL else {
+                reply(false, nil)
+                return
+            }
+            guard !paper || url.pathExtension.lowercased() == (name as NSString).pathExtension else {
+                reply(nil, "Please keep the original file extension.")
+                return
+            }
+            self.files.async {
+                do {
+                    try bytes.write(to: url, options: .atomic)
+                    DispatchQueue.main.async { reply(true, nil) }
+                } catch {
+                    DispatchQueue.main.async { reply(nil, "Could not export to this location.") }
+                }
+            }
         }
     }
 }

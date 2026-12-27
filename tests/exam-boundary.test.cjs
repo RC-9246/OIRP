@@ -74,6 +74,26 @@ function askToDiscard({find}) {
   return find('#affirm');
 }
 
+check('writing tabs distinguish blank, attempted and flagged tasks without losing answers', t => {
+  const {find,send} = start(t, 'writing');
+  const enter = text => { const field=find('#essay'); field.value=text; send(field,'input'); };
+  assert.equal(find('[data-part="1"] span').textContent,'0 of 1');
+  enter('An original response.');
+  find('#flag').click();
+  find('[data-part="1"]').click();
+  assert.equal(find('[data-part="0"].written').getAttribute('aria-label'),'Part 1, answered, flagged');
+  assert.equal(find('[data-part="0"] span'),null);
+  enter('Second response.');
+  find('[data-part="0"]').click();
+  assert.equal(find('#essay').value,'An original response.');
+  assert.equal(find('[data-part="1"].written').getAttribute('aria-label'),'Part 2, answered');
+  enter('   ');
+  find('[data-part="1"]').click();
+  assert.equal(find('[data-part="0"].written'),null);
+  assert.equal(find('[data-part="0"] span').textContent,'0 of 1');
+  assert.equal(find('#essay').value,'Second response.');
+});
+
 check('a confirmed discard before the deadline still exits normally', async t => {
   const ui = start(t, 'writing');
   askToDiscard(ui).click();

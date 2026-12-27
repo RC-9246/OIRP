@@ -49,16 +49,16 @@
 .review-cells .number:hover{background:#dcedff}
 /* Measured against the 1280 × 800 public practice viewport. */
 #exam{position:fixed;inset:0;overflow:clip;--ink:#101010;--line:#c7c8c6;--active:#0669c6}
-#exam[data-contrast=normal]{--lightbg:#f1f2ec}
+#exam[data-contrast=normal]{--ink:#000;--lightbg:#f1f2ec}
 .examhead{height:round(down,calc(var(--size)*3.5),1px);min-height:56px;border-bottom:1px solid var(--line);padding:0 16px;justify-content:space-between}
 .taker{gap:31px;line-height:20px}.taker b{width:94px;font:900 34px/1 Arial;letter-spacing:-1.1px;color:#c51532}
 #exam:not([data-contrast=normal]) .taker b{color:inherit}
 .timer{font-variant-numeric:tabular-nums;gap:4px;font-size:13px;line-height:18px}
 .topcontrols{gap:0}.topcontrols button,.device{justify-content:center;border-radius:3px;width:56px;height:55px}
 .device{display:grid;place-items:center}.topcontrols #options{width:53px}
-#exam[data-contrast=normal] .topcontrols{color:#525353}
+#exam[data-contrast=normal] .topcontrols{color:#333}
 .instruction{margin:1em 17px 1em 1em;padding:.75em 1em;border:1px solid var(--line);border-radius:4px;gap:1em;font-size:var(--size);background:var(--lightbg)}
-#exam[data-contrast=normal] .instruction{border-color:#d4d5d0}
+#exam[data-contrast=normal] .instruction{border-color:#d5d5d5}
 .instruction>div:first-child{align-items:flex-start;flex-direction:column;gap:.25em}
 #section-name{line-height:1.1875}
 #flag span{display:none}#flag{color:inherit;padding:5px}
@@ -78,11 +78,14 @@
 .solo .pane.answers{padding:0 8em 9em 1em}
 #divider{background:color-mix(in srgb,var(--ink) 46%,var(--paper))}
 #divider span{width:36px;height:36px;position:absolute;left:1px;top:calc(50% + 1px);transform:translate(-50%,-50%);background:var(--paper);border:2px solid var(--line);display:grid;place-items:center;border-radius:3px}
-#exam[data-contrast=normal] #divider span{background:#f9f9f9;border-color:#909090}
+#exam[data-contrast=normal] #divider{background:rgb(0 0 0 / 50%)}
+#exam[data-contrast=normal] #divider span{background:#f9f9f9;color:#535353;border-color:currentColor;border-radius:0}
 #exam[data-contrast=normal] #divider:hover span{background:#e1e1e1}
 .writing-task p{font-weight:700;margin-bottom:1.5em}.writing-task pre{white-space:pre-wrap}
 .essaybox{display:flex;flex-direction:column;gap:6px;overflow:auto;padding-top:3.5em;padding-bottom:5em;padding-right:calc(3.5em + 17px)}
-#essay{min-height:100px;max-height:calc(100% - 1.5em - 6px);flex:0 0 auto;resize:none;border:1px solid color-mix(in srgb,var(--ink) 70%,var(--paper));border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;padding:10px;outline:0}
+#essay{min-height:100px;max-height:calc(100% - 1.5em - 6px);flex:0 0 auto;resize:none;border:1px solid color-mix(in srgb,var(--ink) 70%,var(--paper));border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;line-height:normal;padding:12px;outline:0}
+#exam[data-contrast=normal] #essay{border-color:#595959}
+#exam[data-contrast=normal] #essay:focus{border-color:#007af5;box-shadow:inset 0 0 0 1px #007af5}
 .arrows{position:absolute;right:32px;bottom:88px;gap:2px;z-index:3}
 #exam[data-skill=listening] .arrows{bottom:144px}
 .arrows button{justify-content:center;width:56px;height:55px;background:var(--ink);color:var(--paper);border-radius:3px}
@@ -90,29 +93,44 @@
 #exam[data-contrast=normal] .arrows button:disabled{background:#ddd}
 .examfoot{height:53px;align-items:stretch;background:var(--paper)}
 .parttab{justify-content:center;flex:1;min-width:0;position:relative}
-.parttab.expanded{flex:0 1 clamp(417px,32.5%,52%);justify-content:flex-start}
+.parttab.expanded{flex:0 1 clamp(417px,33.333333%,52%);justify-content:flex-start}
 #exam[data-skill=listening] .parttab.expanded{flex:0 1 clamp(319px,25%,46%)}
 /* A 14-question imported opening part and later two-digit groups need
    their natural width. Retain horizontal scrolling for much longer groups. */
 #exam[data-skill=reading] .parttab.expanded:is(:not(:first-child),:has(.number:nth-child(14))),
 #exam[data-skill=listening] .parttab.expanded:not(:first-child){flex-basis:max-content;max-width:min(540px,56vw)}
 #exam[data-skill=writing] .parttab{flex:1;justify-content:center}
-.tablabel{height:100%;justify-content:center;gap:15px;flex:1;white-space:nowrap;font-size:16px;position:relative;padding:0 7px}
+.tablabel{height:100%;justify-content:center;gap:16px;flex:1;white-space:nowrap;font-size:16px;position:relative;padding:0 7px}
 .tablabel span{font-size:16px;color:color-mix(in srgb,var(--ink) 70%,var(--paper))}
-.expanded .tablabel{font-weight:bold;flex:0 0 101px;justify-content:flex-start;padding-left:20px}
+.expanded .tablabel{font-weight:bold;flex:0 0 101px;justify-content:flex-start;padding-left:21px}
 #exam[data-skill=writing] .tablabel{flex:1;justify-content:center;padding:0}
+@media(min-width:1101px){
+  #exam[data-skill=writing] .tablabel{justify-content:flex-start;padding-left:21px}
+}
+#sections .tablabel{padding-top:2px}
+#exam[data-contrast=normal] .examfoot{color:#333}
+#exam[data-contrast=normal] .tablabel span{color:#757575}
 .navcells{min-width:0;overflow-x:auto;position:relative;gap:0;height:100%;padding-top:2px;scrollbar-width:thin}
 .number{flex-shrink:0;position:relative;font:16px/1 Arial;height:27px;padding:0 4px;border:2px solid transparent;border-radius:4px}
 .tablabel:before,.navcells .number:before{content:"";position:absolute;top:0;left:1px;right:1px;height:3px;background:var(--line)}
 .navcells .number:before{top:-16px;left:-1px;right:-1px}
-.number.here{border-color:var(--active)}
+#exam[data-contrast=normal] .parttab:not(.expanded) .tablabel:not(.written):before{background:transparent}
+#exam[data-contrast=normal] .expanded .tablabel:not(.written):before,#exam[data-contrast=normal] .number:not(.answered):before{background:#d7d7d7}
+#exam[data-contrast=normal] .written{--answer-mark:#358e14}
+.tablabel.written{gap:clamp(2px,1vw,8px)}
+.tablabel.written:before{background:var(--answer-mark,currentColor)}
+.tablabel.written>.ico:first-child{color:var(--answer-mark,currentColor);stroke-width:4}
+@media(min-width:550px){#exam[data-skill=writing] .tablabel span{display:inline}}
+.number.here{border-color:var(--active);font-weight:bold}
+#exam[data-contrast=normal] .number.here:not(.flagged){border-color:#418fc6;border-radius:3px}
 .navcells .number.answered:before{background:var(--active)}
 #check{justify-content:center;width:77px;background:var(--lightbg)}
-#exam[data-contrast=normal] #check{background:#e6e6e6;color:#4d4d4d}
+#exam[data-contrast=normal] #check{background:#efefef;color:#535353}
+#exam[data-contrast=normal][data-skill=writing] #sections:has(.written):not(:has(.tablabel:not(.written))) + #check{background:#333;color:#fff}
 #exam:has(#side:not([hidden])){width:calc(100vw - 300px)}
 #side:not([hidden]){width:300px;position:fixed;right:0;top:0;bottom:0;z-index:4;background:var(--lightbg)}
 #side .an-head{height:56px;background:var(--paper);box-shadow:0 2px 8px #0001}
-dialog.exam-options,dialog.exam-play{font:16px/1.5 Arial,sans-serif;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;box-shadow:none;padding:0;color:#141414}
+dialog.exam-options,dialog.exam-play{font:16px/1.5 Arial,sans-serif;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;box-shadow:none;padding:0;color:#000}
 dialog.exam-play[open]{display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;background:transparent;color:white}
 dialog.exam-play::backdrop{background:#000b}
 dialog.exam-play p{font:16px/1.5 Arial;color:white;margin:16px 12px 0}
@@ -122,17 +140,21 @@ dialog.exam-play p{font:16px/1.5 Arial;color:white;margin:16px 12px 0}
 dialog.exam-options[data-contrast=inverse]{background:black;color:white}
 dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
 .optbar{display:flex;height:67px;align-items:center;justify-content:center}
-.optbar h1{font:400 27.2px/1.2 Arial;letter-spacing:0;outline:0}
+.optbar h1{padding-top:7px;font:400 27.2px/normal Arial;letter-spacing:0;outline:0}
 .optbar button{position:absolute;right:13px;top:0;height:67px;width:67px}
 .optbar #optBack{left:16px;width:auto}
 .optlist{margin:13px auto;width:min(700px,92vw)}
 .optlist.submenu{margin-top:30px}
-.optlist button{width:100%;text-align:left;border:1px solid #aaa;display:flex;align-items:center;padding:0 25px;gap:22px;height:75px;font-size:17.6px}
+.optlist button{width:100%;text-align:left;border:1px solid #c1c1c1;display:flex;align-items:center;padding:0 25px;gap:22px;height:75px;font-size:17.6px}
 .optlist button+button{border-top-width:0}
+@media(min-width:550px){
+  .optlist:not(.submenu) button{padding:0 32px 0 36px}
+  .optlist:not(.submenu) button>:first-child{width:26px}
+}
 .optlist button:hover{background:#80808028}
 .optlist button>*:nth-child(2){margin-left:auto}
 .optlist [aria-pressed=false] svg{visibility:hidden}
-.optlist #submission{background:#d91937;color:white;border:none;margin-bottom:19px;border-radius:3px}
+.optlist #submission{background:#e31837;color:white;border:none;margin-bottom:19px;border-radius:3px}
 .optlist #contrast{border-top-width:1px}
 .optlist #leave{border:0;font-size:15px;justify-content:center}
 @media(max-width:1100px){.tablabel{gap:6px}.tablabel span{font-size:14px}.expanded .tablabel{flex-basis:78px;padding-left:14px}.volume input{width:78px}.pane.answers,.essaybox{--answer-gutter:1.9em;padding-right:var(--answer-gutter)}}
@@ -182,4 +204,16 @@ dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
   .examhead{position:sticky;top:0;background:var(--paper);z-index:3}
   .workarea{flex:1 0 124px}
   .pane{overscroll-behavior-y:auto}
+}
+/* Match overlay and classic browser scrollbars. The macOS host keeps its
+   reserved 17px rail because WKWebView can collapse the empty lower bar
+   even with a space-reserving vertical scrollbar. */
+@media(min-width:1101px) and (min-height:681px){
+  :root:not(.native-mac) #exam:is([data-skill=reading],[data-skill=writing]) :is(#section-name,.q-range){line-height:normal}
+  :root:not(.native-mac) #exam:is([data-skill=reading],[data-skill=writing]) .workarea{margin-bottom:0}
+  :root:not(.native-mac) #area:not(.solo){overflow-x:scroll;overflow-y:hidden}
+  :root:not(.native-mac) #area:not(.solo)::-webkit-scrollbar{height:17px}
+  :root:not(.native-mac) #divider span{top:calc(50% + 2px)}
+  :root:not(.native-mac) .essaybox{overflow-y:scroll;padding-right:3.5em}
+  :root:not(.native-mac) .essaybox::-webkit-scrollbar-track{background:transparent}
 }

@@ -1,5 +1,7 @@
 # What a practice estimate means
 
+[Shared evidence and signal checks for manual and API assessment](../docs/manual-grades.md#evidence-checks-shared-with-api-reviews)
+
 OIRP offers feedback for independent study. No examiner, test provider or score-reporting service is involved. The bundled exercise has no measured predictive accuracy for any cloud or local model.
 
 ## Reproduce the checks

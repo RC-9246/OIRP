@@ -1,0 +1,51 @@
+/* Results dialog only. The timed test has no dependency on these styles. */
+dialog.rv-dialog.mr-dialog { width:min(660px,94vw); }
+.rv-config.mr { padding:22px 26px 6px; }
+.mr .rv-flex>h2 { flex:1; min-width:0; }
+.mr>section { margin:16px 0 0; padding-bottom:16px; }
+.mr>section:last-child { border:0; }
+.mr>section>.rv-flex { margin-top:0; }
+.mr h3 { display:flex; align-items:center; gap:9px; }
+.mr h3>span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%;
+  background:#e4f1ec; color:var(--rv-main); font-size:14px; flex-shrink:0; }
+.mr .rv-note { padding:10px 13px; margin-top:10px; line-height:1.45; }
+.mr button:is(.light,.primary) { min-height:37px; font-size:14px; padding:8px 14px; }
+.mr button[data-close] { display:grid; place-items:center; width:36px; height:36px; }
+.mr [data-mr-options] { margin-top:11px; }
+.mr [data-mr-options] .rv-flex { margin:6px 0; }
+.mr [data-mr-options] label { margin:0; }
+.mr [data-mr-audio] { margin-top:12px; padding:10px 12px; border:1px solid var(--rv-edge); border-radius:8px; }
+.mr [data-mr-audio] details .rv-group { margin-top:10px; gap:6px; }
+.mr [data-mr-audio] details button { padding:6px 9px; font-size:13px; }
+.mr .mr-copy { margin-top:12px; }
+.mr .mr-modes { display:flex; width:fit-content; max-width:100%; gap:3px; margin:11px 0;
+  padding:3px; border-radius:9px; background:#f1f4f4; }
+.mr .mr-modes button[data-mr-mode] { padding:7px 12px; color:var(--rv-muted); }
+.mr .mr-modes button[aria-pressed=true] { background:white; box-shadow:0 1px 3px #1739332b; color:var(--rv-main); }
+.mr .rv-check { margin-top:9px; }
+.mr textarea,.mr select { border-radius:7px; border:1px solid #9fafa9; background:white; color:var(--rv-ink);
+  font-size:14px; font-weight:400; }
+.mr textarea { display:block; padding:9px 11px; resize:vertical; min-height:78px; max-height:45vh;
+  width:100%; margin:7px 0; font-family:inherit; line-height:1.45; }
+.mr textarea[data-mr-preview],.mr textarea[data-mr-result] { font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; }
+.mr textarea[data-mr-preview] { background:#f6f9f8; }
+.mr textarea[aria-invalid=true] { border-color:#a1382b; }
+.mr select { margin-left:6px; padding:5px 6px; }
+.mr :is(select,textarea):focus { outline:2px solid #167b71; outline-offset:1px; }
+.mr [data-mr-summary] { margin:13px 0; padding:12px 15px; border-radius:8px; background:#f1f8f6; }
+.mr [data-mr-summary] p { font-size:14px; }
+.mr [data-mr-summary] .report { padding:4px 0; }
+.mr [data-mr-summary] .report blockquote { margin:7px 0; }
+.mr [data-mr-summary] .card { padding:12px; }
+.mr [data-mr-summary] h3 { display:block; }
+.mr [data-mr-status],.mr [data-mr-error] { margin:8px 0 0; }
+.mr>section>.mr-bottom { margin:11px 0 0; }
+.mr .mr-bottom button { scroll-margin-block:14px; }
+@media(max-width:520px) {
+  .rv-config.mr { padding:16px 15px 4px; }
+  .mr h2 { font-size:19px; }
+  .mr .mr-copy button { flex:1 1 135px; font-size:13px; padding-inline:8px; }
+  .mr .rv-flex,.mr .rv-group { gap:7px; }
+  .mr .mr-modes button[data-mr-mode] { padding:7px; }
+  .mr .mr-bottom .rv-group { justify-content:flex-end; flex:1 1 auto; }
+}

@@ -27,6 +27,10 @@ enum Policy {
         key.utf8.count <= 8192 && key.unicodeScalars.allSatisfy { (33...126).contains($0.value) }
     }
 
+    static func safePaperName(_ name: String) -> Bool {
+        name.utf8.count <= 155 && name.range(of: #"^[A-Za-z0-9_-]{1,150}\.(?:json|txt)\z"#, options: .regularExpression) != nil
+    }
+
     static func safeName(_ name: String) -> Bool {
         !name.hasPrefix(".") && (1...160).contains(name.utf8.count)
             && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)) == nil
@@ -57,7 +61,7 @@ final class ProfileLease {
     deinit { close(descriptor) }
 }
 
-/// All IO is serialized by the native bridge. Only these two names are addressable by JS.
+/// The legacy profile files remain separate from the versioned paper library.
 struct Store {
     enum File: String { case session = "session.json", paper = "paper.json" }
     let directory: URL

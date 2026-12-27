@@ -317,3 +317,17 @@ domTest('a saved setting updates the result before a delayed dialog close event'
   assert.match(el('[data-rv-grade]').textContent,/Set up AI/);
   assert.equal(calls.length,0);
 });
+
+domTest('an API reply without usable criteria leaves manually imported feedback in place',async t=>{
+  const {w,el,d,options,record,prefs}=fixture();t.after(()=>w.close());
+  Object.assign(prefs,{aiEnabled:true,profiles:[first]});
+  record.reviews={writing:{type:'writing',source:'external',lang:'en',estimate:5.5,flags:[],
+    reviews:[{estimate:5.5,mode:'text',flags:[],tasks:[]}]}};
+  w.nativeCall=async()=>JSON.stringify({choices:[{message:{content:JSON.stringify({tasks:[{criteria:{}},{criteria:{}}]})}}]});
+  w.Review.show(options);el('[data-rv-grade]').click();
+  assert.match(d.textContent,/replace your current feedback/);
+  el('[data-rv-send]').click();await tick();
+  assert.equal(record.reviews.writing.estimate,5.5);
+  assert.equal(record.reviews.writing.source,'external');
+  assert.match(el('main').textContent,/previous review/i);
+});

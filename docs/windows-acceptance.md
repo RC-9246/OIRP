@@ -39,7 +39,7 @@ node tools/paper.cjs pack "../my-paper/draft.json" "../my-paper/audio" "../my-pa
 node tools/paper.cjs validate "../my-paper/ready.json"
 ```
 
-先取消 **Import paper**，再确认导入 `ready.json`。核对标题、重新打开后的选卷、四段播放顺序与下拉题。另用空文件、截断 JSON、未打包模板及超过 160 MiB 的合成文件检查拒绝后原卷仍可用。无合规 WAV 时导入实测待验，仍可测试内置卷。GT 扩展另用有授权的完整 General Training 卷验证三段阅读、信件、议论文和换分，不能仅改 Academic 的卷别。切换导入卷会替换旧卷，先保留原文件。做 T 组前切回 **Harbour**。
+先取消 **Import paper**，再确认导入 `ready.json`。核对标题、重新打开后的选卷、四段播放顺序与下拉题。另用空文件、截断 JSON、超过 160 MiB 的合成文件检查拒绝后原卷仍可用。未打包模板只能存为草稿，配对四段音轨、解决待补项并经本人核对后才能进入严格考试。无合规 WAV 时导入实测待验，仍可测试内置卷。GT 扩展另用有授权的完整 General Training 卷验证三段阅读、信件、议论文和换分，不能仅改 Academic 的卷别。切换试卷只改变当前选择。删除会移除该条目的全部版本，请先导出需保留的版本。做 T 组前切回 **Harbour**。
 
 ## 3 · 一次连续 152 分钟 / T — One uninterrupted sitting
 
@@ -79,3 +79,12 @@ node -e "let n=0; require('node:http').createServer((q,r)=>{q.resume(); q.on('en
 - 依[备份、升级和卸载步骤](distribution.md)先导出，再关软件并备份测试状态。新目录升级验证历史、导入卷、音频和新答卷。另用隔离的测试副本和对应旧版备份检查回滚，保留升级后的副本。两个版本勿并行运行。最后分别 **Clear key → Save settings**、移除测试卷和记录、退出并清理本次的应用副本。仅在专用测试配置中清理残留，保留共享运行库和其他应用数据。
 
 **交付 / Sign-off.** `PASS` 必须有实测现象和证据编号，`FAIL` 关联缺陷，`BLOCKED` 说明依赖，未测保持 `PENDING`。修复后另留复测记录，请第二位审阅者对照证据复核。只提交匿名统计、相对时间和已裁剪的合成界面。禁止附设备名、账号、路径、凭据、原始日志、答卷 JSON、题库或录音。Keep sensitive files private. A pending, blocked or failed required check leaves Windows acceptance open.
+
+## Alpha.4 新增检查 / Additional checks
+
+- **P10 题库**　在隔离账户里用旧版本保存一套原创卷和一份作答，退出后备份。启动新版两次，确认只迁移一份，历史成绩仍能查看原题。再导入单科，重命名，修订题目，导出、再导入。取消一次删除，核对两份内容。删除新副本前核对范围。检查历史成绩对应原版本。
+- **P11 编卷**　通过真实系统文件选择器逐一打开原创文本、两页 PDF、扫描图、错误文件、静态 PNG 和四段合规音频。预览、取消、修正、试听、重排、保存，重启后核对。下载两种示例与格式，分别复制两种语言的提示词。确认有缺项的草稿不能进入严格考试。
+- **P12 外部评分**　用两份合成作文验证复制、保存文件和导入。将 A 的反馈导给 B，确认拒绝。故意使用错误引用、空反馈、极短音频证据及只有转写稿的发音分，核对缺项与旧报告。使用合规的合成 PCM 或经同意的试音，验证单段与整段 WAV，不要采集周围人员。评分前确认收件方，提供方不可用时记录待验。
+- **P13 图标**　检查 EXE、快捷方式、任务栏、小图标与高缩放，白底红字，上排 O I、下排 R P。按 [图标说明](library.md#original-icons) 核对十种嵌入尺寸。记录可见窗口与后台测试的阶段和状态，不能把后台失败用前台成功覆盖。
+
+The [run sheet](windows-run-template.csv) includes a separate group for library migration, source review, manual feedback and native artwork. Record results for the actual downloaded package. Do not copy candidate work or credentials into the run sheet.

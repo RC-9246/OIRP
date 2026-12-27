@@ -1,0 +1,83 @@
+{
+  "format": "oirp-review",
+  "version": 1,
+  "binding": "56018250dbcaa2184d7519ac7d401434cc4e95cec30cee570f92eb161acc4847",
+  "skill": "writing",
+  "mode": "text",
+  "tasks": [
+    {
+      "task": 1,
+      "criteria": {
+        "TA": {
+          "band": 5,
+          "confidence": "medium",
+          "evidence": "Both parks gained 30 visits",
+          "reason": "The comparison is correct but omits the June totals.",
+          "next": "Report the June figures and describe the difference in proportional growth."
+        },
+        "CC": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "In May",
+          "reason": "The order is clear, though the comparison is brief.",
+          "next": "Group the two parks by trend, then support each comparison."
+        },
+        "LR": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "the more popular site",
+          "reason": "The paraphrase is appropriate but the vocabulary sample is narrow.",
+          "next": "Use precise verbs for absolute and proportional change."
+        },
+        "GRA": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "while River Park had 60",
+          "reason": "A contrast clause is controlled. The range of clauses is limited.",
+          "next": "Try a comparative clause that links both months."
+        }
+      },
+      "errors": []
+    },
+    {
+      "task": 2,
+      "criteria": {
+        "TR": {
+          "band": 5,
+          "confidence": "medium",
+          "evidence": "I favour more shade",
+          "reason": "The position is clear but the single example leaves public funding unexplored.",
+          "next": "Explain which benefits justify spending town funds."
+        },
+        "CC": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "For example",
+          "reason": "The illustration follows the claim directly. There is little further development.",
+          "next": "Relate the example to a wider public benefit."
+        },
+        "LR": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "a rest stop",
+          "reason": "This is a natural phrase for the context. The lexical sample is small.",
+          "next": "Explain what shaded access means for different residents."
+        },
+        "GRA": {
+          "band": 5,
+          "confidence": "medium",
+          "evidence": "the bench near our market allow",
+          "reason": "The main verb disagrees with the singular subject.",
+          "next": "Check the subject before choosing each verb ending."
+        }
+      },
+      "errors": [
+        {
+          "original": "the bench near our market allow",
+          "revision": "the bench near our market allows",
+          "why": "The subject “bench” is singular."
+        }
+      ]
+    }
+  ]
+}

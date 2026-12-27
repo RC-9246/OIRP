@@ -1,0 +1,43 @@
+{
+  "format": "oirp-review",
+  "version": 1,
+  "binding": "146b49f2708885b72a8ca55735b75d494ffe901260613a7d58e40bbb5fefd264",
+  "skill": "speaking",
+  "mode": "text",
+  "tasks": [
+    {
+      "task": 1,
+      "criteria": {
+        "FC": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "A transcript cannot establish this criterion.",
+          "next": ""
+        },
+        "LR": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "a quiet square by the river",
+          "reason": "The location is clear, though the description is brief.",
+          "next": "Describe what makes the square quiet."
+        },
+        "GRA": {
+          "band": 6,
+          "confidence": "medium",
+          "evidence": "A few benches would make parks easier to use",
+          "reason": "The modal expresses a possible improvement accurately.",
+          "next": "Add a condition explaining when that would help."
+        },
+        "P": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "A transcript cannot establish this criterion.",
+          "next": ""
+        }
+      },
+      "errors": []
+    }
+  ]
+}

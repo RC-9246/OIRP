@@ -96,12 +96,14 @@ module.exports = async function checkRecovery(browser,scope,corsOrigin,preflight
     const grade = page.locator('[data-rv-grade]');
     await grade.waitFor();
     assert.equal((await grade.innerText()).trim(),'Request review');
-    for (const label of ['Set up AI','Request review']) {
+    assert.equal(await page.locator('[data-rv-manual]:enabled').count(),1);
+    for (const label of ['Set up API','Request review']) {
       await press(page,'#ai');
       await page.locator('[data-rv-enable]').press('Space');
       await press(page,'[data-rv-save]');
       await page.locator('dialog').waitFor({state:'hidden'});
       assert.equal((await grade.innerText()).trim(),label);
+      assert.equal(await page.locator('[data-rv-manual]:enabled').count(),1);
       assert.equal(await page.locator('[data-rv-send]').count(),0);
     }
     await press(page,'[data-rv-grade]');

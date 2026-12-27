@@ -1,46 +1,69 @@
-// Original OIRP mark. Run with: swift tools/icon.swift <folder>
+// OIRP lettermark masters are original closed shapes. No installed fonts required.
+// Run from the repository root. swift tools/icon.swift OUTPUT_DIRECTORY
 import AppKit
 import Foundation
-let root = URL(fileURLWithPath:CommandLine.arguments[1])
-let icons = root.appendingPathComponent("AppIcon.iconset")
-try FileManager.default.createDirectory(at:icons,withIntermediateDirectories:true)
-func draw(_ size: Int) -> Data {
-    let rep=NSBitmapImageRep(bitmapDataPlanes:nil, pixelsWide:size, pixelsHigh:size, bitsPerSample:8,
-        samplesPerPixel:4, hasAlpha:true, isPlanar:false, colorSpaceName:.deviceRGB, bytesPerRow:0, bitsPerPixel:0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current=NSGraphicsContext(bitmapImageRep:rep)
-    let ct=NSGraphicsContext.current!.cgContext
-    ct.scaleBy(x:CGFloat(size)/1024,y:CGFloat(size)/1024)
-    let frame = NSRect(x:84,y:84,width:856,height:856)
-    let base = NSBezierPath(roundedRect:frame,xRadius:197,yRadius:197)
-    ct.saveGState()
-    ct.setShadow(offset:CGSize(width:0,height:-14),blur:25,color:NSColor.black.withAlphaComponent(0.24).cgColor)
-    NSColor.black.setFill(); base.fill()
-    ct.restoreGState()
-    NSGradient(starting:NSColor(srgbRed:0.08,green:0.41,blue:0.38,alpha:1),
-               ending:NSColor(srgbRed:0.025,green:0.265,blue:0.26,alpha:1))!.draw(in:base,angle:-70)
-    let ring=NSBezierPath()
-    ring.appendArc(withCenter:NSPoint(x:512,y:512),radius:242,startAngle:90,endAngle:360)
-    ring.lineWidth=128
-    NSColor(srgbRed:0.9,green:1,blue:0.969,alpha:1).setStroke();ring.stroke()
-    let wedge=NSBezierPath()
-    wedge.move(to:NSPoint(x:572,y:572))
-    wedge.appendArc(withCenter:NSPoint(x:512,y:512),radius:306,startAngle:11.3,endAngle:78.7)
-    wedge.close()
-    NSColor(srgbRed:1,green:0.8,blue:0.46,alpha:1).setFill();wedge.fill()
-    NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using:.png,properties:[:])!
+
+guard CommandLine.arguments.count == 2 else {
+    fatalError("Expected an output directory.")
 }
-for point in [16,32,128,256,512] {
+let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let icons = output.appendingPathComponent("AppIcon.iconset")
+let fm = FileManager.default
+try fm.createDirectory(at: icons, withIntermediateDirectories: true)
+
+func render(_ n: Int) throws -> Data {
+    let small = n < 48
+    let src = URL(fileURLWithPath: small ? "macAssets/Compact.svg" : "macAssets/Lettermark.svg")
+    guard let vector = NSImage(data: try Data(contentsOf: src)),
+          let rep = NSBitmapImageRep(bitmapDataPlanes:nil, pixelsWide:n, pixelsHigh:n,
+                bitsPerSample:8, samplesPerPixel:4, hasAlpha:true, isPlanar:false,
+                colorSpaceName:.deviceRGB, bytesPerRow:0, bitsPerPixel:0),
+          let cc = NSGraphicsContext(bitmapImageRep:rep) else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = cc
+    cc.imageInterpolation = .high
+    let rect = NSRect(x:0, y:0, width:n, height:n)
+    cc.cgContext.clear(rect)
+    vector.draw(in:rect, from:.zero, operation:.copy, fraction:1)
+    NSGraphicsContext.restoreGraphicsState()
+    guard let bytes = rep.representation(using:.png, properties:[:]) else {
+        throw CocoaError(.fileWriteUnknown)
+    }
+    return bytes
+}
+
+func le16(_ n:Int) -> [UInt8] { [UInt8(n & 255), UInt8((n >> 8) & 255)] }
+func le32(_ n:Int) -> [UInt8] { le16(n) + le16(n >> 16) }
+let windows = [16,20,24,32,40,48,64,96,128,256]
+let macPoints = [16,32,128,256,512]
+let resolutions = Set(windows + macPoints + macPoints.map { $0*2 })
+var png = [Int:Data]()
+for n in resolutions.sorted() { png[n] = try render(n) }
+for point in macPoints {
     for scale in [1,2] {
-        let file="icon_\(point)x\(point)"+(scale==2 ? "@2x" : "")+".png"
-        try draw(point*scale).write(to:icons.appendingPathComponent(file))
+        let name = "icon_\(point)x\(point)" + (scale == 2 ? "@2x" : "") + ".png"
+        try png[point*scale]!.write(to:icons.appendingPathComponent(name))
     }
 }
-var ico=Data([0,0,1,0,1,0,0,0,0,0,1,0,32,0])
-let face=draw(256)
-var length=UInt32(face.count).littleEndian
-withUnsafeBytes(of:&length){ico.append(contentsOf:$0)}
-ico.append(contentsOf:[22,0,0,0]);ico.append(face)
-try ico.write(to:root.appendingPathComponent("OIRP.ico"))
 
+var ico = Data([0,0,1,0] + le16(windows.count))
+var offset = 6 + 16*windows.count
+for n in windows {
+    let code = UInt8(n % 256)
+    let bytes = png[n]!.count
+    ico.append(contentsOf:[code,code,0,0,1,0,32,0])
+    ico.append(contentsOf:le32(bytes))
+    ico.append(contentsOf:le32(offset))
+    offset += bytes
+}
+for n in windows { ico.append(png[n]!) }
+try ico.write(to:output.appendingPathComponent("OIRP.ico"))
+try png[512]!.write(to:output.appendingPathComponent("icon.png"))
+let convert = Process()
+convert.executableURL = URL(fileURLWithPath:"/usr/bin/iconutil")
+convert.arguments = ["-c","icns",icons.path,"-o",output.appendingPathComponent("AppIcon.icns").path]
+try convert.run()
+convert.waitUntilExit()
+if convert.terminationStatus != 0 { throw CocoaError(.fileWriteUnknown) }

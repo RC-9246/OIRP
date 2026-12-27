@@ -52,21 +52,51 @@
       };
     });
   }
-  function store(op, data) {
-    const id = op.endsWith('Paper') ? 'paper' : 'session';
+  function documentBlob(data,limit,type='application/json') {
+    const invalid = () => Error('Invalid document or over '+limit/MiB+' MiB.');
+    if (typeof data !== 'string' || data.length > limit || data.isWellFormed?.() === false)
+      throw invalid();
+    const bytes = new Blob([data],{type});
+    if (bytes.size > limit) throw invalid();
+    return bytes;
+  }
+  function checkPaperAccess() {
+    if (strict) throw Error('Unavailable during a timed test.');
+  }
+  async function readLibrary(value,limit) {
+    checkPaperAccess();
+    if (value === undefined) return '';
+    if (value instanceof Blob) {
+      if (value.size > limit) throw Error('Stored document exceeds '+limit/MiB+' MiB.');
+      value = await value.text();
+      checkPaperAccess();
+    } else {
+      documentBlob(value,limit);
+    }
+    if (!value) throw Error('Empty library record.');
+    return value;
+  }
+  function store(op, data, record) {
+    // Keep the v1 paper and session available until migration is confirmed.
+    // The library index and each immutable revision occupy separate records.
+    const library = op.endsWith('Library');
+    if (library && (typeof record !== 'string' || !/^(?:index|p-[a-f0-9]{32})$/.test(record)))
+      throw Error('Invalid library identifier.');
+    const id = library ? 'library:'+record : op.endsWith('Paper') ? 'paper' : 'session';
+    const limit = (library && record === 'index' ? 4 : 160)*MiB;
     const write = op.startsWith('save');
+    const restricted = library || op === 'savePaper';
     const run = queue.then(async () => {
+      if (restricted) checkPaperAccess();
       let paperBlob;
       if (write) {
-        if (typeof data !== 'string' || data.length > 160*MiB)
-          throw Error('Invalid document or over 160 MiB.');
-        const bytes = new Blob([data], {type:'application/json'});
-        if (bytes.size > 160*MiB) throw Error('Invalid document or over 160 MiB.');
+        const bytes = documentBlob(data,limit);
         // Large UTF-16 strings can exceed IndexedDB's per-value transfer limit.
-        if (id === 'paper' && bytes.size >= 8*MiB) paperBlob = bytes;
+        if (id !== 'session' && bytes.size >= 8*MiB) paperBlob = bytes;
         if (data) {
-          if (id === 'paper') JSON.parse(data);
-          else {
+          if (id !== 'session') {
+            try { JSON.parse(data); } catch { throw Error('Invalid paper JSON.'); }
+          } else {
             // Exam keys in the paper are legitimate. Session data must not
             // persist tokens, raw microphone clips or in-memory key status.
             const state = JSON.parse(data, (name,value) =>
@@ -76,20 +106,35 @@
           }
         }
       }
-      await ownStore();
-      const db = await openStore();
-      if (leaving) throw Error('This page has closed. Reopen OIRP.');
-      return new Promise((resolve,reject) => {
-        const tx = db.transaction('local', write ? 'readwrite' : 'readonly');
-        const local = tx.objectStore('local');
-        const action = !write ? local.get(id) : data ? local.put(paperBlob ?? data,id) : local.delete(id);
-        tx.oncomplete = () => {
-          const result = write ? true : action.result ?? '';
-          // Reads also accept a paper saved by a previous release as a string.
-          resolve(result instanceof Blob ? result.text() : result);
-        };
-        tx.onabort = () => reject(Error('Local storage failed. Check available space and site permissions.'));
-      });
+      async function attempt(blob) {
+        await ownStore();
+        const db = await openStore();
+        if (leaving) throw Error('This page has closed. Reopen OIRP.');
+        if (restricted) checkPaperAccess();
+        return new Promise((resolve,reject) => {
+          const tx = db.transaction('local', write ? 'readwrite' : 'readonly');
+          const local = tx.objectStore('local');
+          const action = !write ? local.get(id) : data ? local.put(blob ?? data,id) : local.delete(id);
+          tx.oncomplete = () => {
+            if (library && !write) { resolve(readLibrary(action.result,limit)); return; }
+            const result = write ? true : action.result ?? '';
+            // Reads also accept a paper saved by a previous release as a string.
+            resolve(result instanceof Blob ? result.text() : result);
+          };
+          tx.onabort = () => {
+            // Nonpersistent WebKit stores can reject Blob preparation. Only
+            // this specific abort permits one new transaction with the same text.
+            if (blob && tx.error?.name === 'UnknownError' &&
+                tx.error.message === 'Error preparing Blob/File data to be stored in object store') {
+              resolve(false);
+              return;
+            }
+            reject(Error('Local storage failed. Check available space and site permissions.'));
+          };
+        });
+      }
+      if (paperBlob && await attempt(paperBlob)) return true;
+      return attempt();
     });
     queue = run.catch(() => {});
     return run;
@@ -100,7 +145,19 @@
         !/^[A-Za-z0-9_-]{1,150}\.(json|wav)$/.test(name) || base64 !== name.endsWith('.wav'))
       throw Error('Invalid export.');
     const content = base64 ? Uint8Array.from(atob(data),c=>c.charCodeAt(0)) : data;
-    const file = new Blob([content],{type:base64?'audio/wav':'application/json'});
+    return downloadFile(name,new Blob([content],{type:base64?'audio/wav':'application/json'}));
+  }
+  function exportPaper({name,data,base64}) {
+    if (typeof name !== 'string' || !/^[A-Za-z0-9_-]{1,150}\.(json|txt)$/.test(name) || base64)
+      throw Error('Invalid paper export.');
+    const json = name.endsWith('.json');
+    const file = documentBlob(data,160*MiB,json?'application/json':'text/plain;charset=utf-8');
+    if (json) {
+      try { JSON.parse(data); } catch { throw Error('Invalid paper JSON.'); }
+    }
+    return downloadFile(name,file);
+  }
+  function downloadFile(name,file) {
     const link = document.createElement('a');
     link.download = name;
     link.href = URL.createObjectURL(file);
@@ -359,11 +416,12 @@
   });
   window.oirpWeb = true;
   window.oirpHost = async (op,params={}) => {
-    if (strict && ['ai','keySet','keyHas','savePaper','export'].includes(op))
+    if (strict && ['ai','keySet','keyHas','savePaper','export','loadLibrary','saveLibrary','exportPaper'].includes(op))
       throw Error('Unavailable during a timed test.');
     switch (op) {
       case 'load': case 'save': case 'loadPaper': case 'savePaper':
-        return store(op,params.data);
+      case 'loadLibrary': case 'saveLibrary':
+        return store(op,params.data,params.id);
       case 'setStrict':
         if (typeof params.value !== 'boolean') throw Error('Missing mode.');
         strict = params.value;
@@ -373,6 +431,7 @@
         } else window.removeEventListener('beforeunload',warn);
         return true;
       case 'export': return download(params);
+      case 'exportPaper': return exportPaper(params);
       case 'record': return record();
       case 'stopRecord': return stopRecord();
       case 'level': return mic?.level ?? 0;

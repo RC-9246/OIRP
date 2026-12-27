@@ -1,0 +1,59 @@
+{
+  "format": "oirp-review",
+  "version": 1,
+  "binding": "f1388b4ddc08229c9e7ea8ff9ee12aba13aeef5450989dfd79c69306f8324d09",
+  "skill": "speaking",
+  "mode": "audio",
+  "tasks": [
+    {
+      "task": 1,
+      "criteria": {
+        "FC": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "Only synthetic tones are present. There is no speech to assess.",
+          "next": "",
+          "part": null,
+          "clip": null,
+          "start": null,
+          "end": null
+        },
+        "LR": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "Only synthetic tones are present. There is no speech to assess.",
+          "next": "",
+          "part": null,
+          "clip": null,
+          "start": null,
+          "end": null
+        },
+        "GRA": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "Only synthetic tones are present. There is no speech to assess.",
+          "next": "",
+          "part": null,
+          "clip": null,
+          "start": null,
+          "end": null
+        },
+        "P": {
+          "band": null,
+          "confidence": "low",
+          "evidence": "",
+          "reason": "Only synthetic tones are present. There is no speech to assess.",
+          "next": "",
+          "part": null,
+          "clip": null,
+          "start": null,
+          "end": null
+        }
+      },
+      "errors": []
+    }
+  ]
+}

@@ -64,6 +64,7 @@ async function test() {
     args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   try {
+    await require('./web-library.cjs')(browser,scope);
     await require('./web-recovery.cjs')(browser,scope,corsOrigin,preflight);
     const context = await browser.newContext({viewport:{width:1280,height:800}});
     const page = await context.newPage();
@@ -218,6 +219,8 @@ async function test() {
     await press('#options');await press('#leave');await press('#affirm');
     await press('#papers');await press('[data-paper="0"]');
     assert.match(await page.locator('#papers').textContent(),/Harbour/);
+    await page.evaluate(fs.readFileSync('tests/paper-pdf-flow.js','utf8'));
+    console.log('PASS Offline PDF text, preview, scan, size limits, cancellation and recovery');
     await context.setOffline(false);
     console.log('PASS General Training offline launch, navigation, reload, letter and return to Academic');
 

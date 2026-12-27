@@ -13,7 +13,7 @@ import zipfile
 import readiness
 
 SCRIPTS = Path(__file__).resolve().parent
-UPSTREAM = ("licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt")
+UPSTREAM = ("licenses/pdfjs-dist.txt", "licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt")
 WIN_NOTICES = ("third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
                "third-party/NET/10.0.16/LICENSE.TXT", "third-party/NET/10.0.16/THIRD-PARTY-NOTICES.TXT",
                "third-party/WindowsDesktop/10.0.16/LICENSE", "third-party/System.Speech/THIRD-PARTY-NOTICES.TXT",
@@ -61,11 +61,12 @@ class PackagingTests(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         for name in ("LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
-                     "docs/distribution.md", "docs/dependencies.md"):
+                     "docs/distribution.md", "docs/dependencies.md", "docs/authoring.md", "docs/manual-grades.md",
+                     "docs/library.md", "docs/paper-pdf.md"):
             self.fixture(name)
         for name in UPSTREAM:
             self.fixture(name, (SCRIPTS.parents[1]/name).read_text(encoding="utf-8"))
-        for name in ("icon", "home", "reading", "writing", "speaking"):
+        for name in ("icon", "home", "reading", "writing", "speaking", "library", "editor", "manual-review"):
             self.fixture(f"docs/images/{name}.png")
 
     def fixture(self, name, data="fixture"):
@@ -129,11 +130,21 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn("Unexpected release input", result.stderr)
                 extra.unlink()
 
+    def test_lazy_pdf_runtime_must_be_present_in_the_kit(self):
+        self.mac_files()
+        self.fixture("web/paper-pdf.js")
+        self.fixture("web/paper-pdf-data0.js")
+        failure = self.kit("macOS-arm64")
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("paper-pdf-data1.js", failure.stderr)
+        self.fixture("web/paper-pdf-data1.js")
+        self.assertEqual(self.kit("macOS-arm64").returncode, 0)
+
     def test_each_upstream_notice_is_mandatory_even_if_another_file_is_present(self):
         self.mac_files()
         self.windows_files()
         self.fixture("licenses/other.txt")
-        for name, platform in zip(UPSTREAM, ("macOS-arm64", "windows-x64")):
+        for name, platform in zip(UPSTREAM, ("macOS-arm64", "windows-x64", "macOS-arm64")):
             path = self.root / name
             original = path.read_bytes()
             path.unlink()

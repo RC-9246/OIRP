@@ -2,7 +2,7 @@
 
 ## 考点机考验收基准
 
-[分端验收结果与发布门槛](release-gate.md) · [动态交互实测](motion.md) · [安装及卸载](distribution.md)
+[分屏、题型与官方版本逐屏实测](visual-variants.md) · [分端验收结果与发布门槛](release-gate.md) · [动态交互实测](motion.md) · [安装及卸载](distribution.md)
 
 核对日期为 2026 年 12 月 27 日。本文给出依据和复测方法，客户端实测结果另列。目标是考点内键盘作答的 Academic 机考，兼顾 General Training（GT）扩展。口语按真人考官流程设计练习。OIRP 是独立、非官方的模拟器。
 

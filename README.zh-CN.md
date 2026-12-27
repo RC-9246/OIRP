@@ -75,9 +75,21 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | [**写作**](docs/images/writing.png) | [**口语**](docs/images/speaking.png) |
 | ![写作任务和答题区](docs/images/writing.png) | ![录音面试界面](docs/images/speaking.png) |
 
+## 使用自己的试卷
+
+打开**题库**，可以试用写作草稿、编写单科或核对整套试卷。打开本地 PDF 或文本，选择需要的内容，在本机配对音频和插图。[可视化编卷器](docs/library.md)无需安装 Node.js。[AI 编卷提示词和示例](docs/authoring.md)无需密钥。请逐项核对原稿并处理全部待补项，再批准试卷进入严格考试。
+
+| [本地题库](docs/library.md) | [手动评分](docs/manual-grades.md) |
+| :---: | :---: |
+| ![本地版本与编卷功能](docs/images/library.png) | ![复制提示词并核对外部反馈](docs/images/manual-review.png) |
+
 ## 查看成绩与接入自己的 AI
 
 **成绩记录**显示按答案表计算的听读原始分，换算的分档仅供参考。可以把成绩导出为 JSON 文件并自行保管。写作和口语的 AI 估分默认关闭。
+
+**不用密钥**也可评分。进入写作或口语成绩页，选择**手动评分**，复制中文或英文提示词。口语可选另存 WAV。将外部 AI 或教师返回的 JSON 导入，核对引用后再保存。OIRP 在本机匹配答卷并计算估分。[操作说明和返回示例](docs/manual-grades.md)
+
+**接入自己的 API** 请按以下步骤操作。
 
 1. 在 **AI 设置** 中启用可选评分。填写兼容 OpenAI Chat Completions 的完整接口地址，例如 `http://127.0.0.1:1234/v1/chat/completions`，也可使用可信的 HTTPS 服务。填入模型 ID，按需填写密钥。网页版还受服务端 CORS 授权和浏览器网络访问策略限制。
 2. 仅当模型能接收音频时勾选 WAV。可选配第二个模型独立复校。保存设置不会发送答卷。
@@ -87,7 +99,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 题库与隐私
 
-- **导入试卷**接受完整的学术类或培训类 JSON 试卷。[编卷指南](docs/papers.md)提供模板、打包工具和校验方法。请仅使用原创或授权材料。项目不附带官方题库或录音。
+- **导入试卷**可以预览[完整试卷 v1](docs/papers.md) 或[草稿](docs/authoring.md)。请仅使用原创或授权材料。项目不附带官方题库或录音。
 - 答卷和导入试卷保存在本地文件或浏览器存储中，可能含有可直接读取的文本和答案。请妥善保管导出文件和录音，确保有权将相关内容发送给评分服务。
 - 桌面端可选用 macOS 钥匙串或 Windows 当前用户的 DPAPI 保存密钥。网页版密钥只保留在当前页面的内存中，建议使用短期密钥。不要把密钥写进网址、报告或公开议题。[安全与隐私说明](SECURITY.md)
 
@@ -99,7 +111,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | --- | --- | --- |
 | [ielts-on-computer](https://github.com/aknahin/ielts-on-computer) | 听力与学术类阅读 | 在四科模拟器中移植了该项目的导航、批注和判分逻辑。 |
 | [ielts-studio](https://github.com/Richienv/ielts-studio) | 浏览器连考与口语录音 | 移植计时逻辑，支持用自己的模型接口评估 WAV 录音。 |
-| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | 桌面题库和内容管理 | 在两套内置卷之外保留一套导入试卷，口试单独启动。 |
+| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | 桌面题库和内容管理 | 支持多套本地试卷，保留成绩对应的历史版本，录音口试单独启动。 |
 | [ielts-prep](https://github.com/Luxshan2000/ielts-prep) | 实时语音交互与本地语音模型 | 使用系统语音和脚本追问，无需另开模型服务。 |
 | [ists](https://github.com/aimerfeng/ists) | 学习计划、资料导入和错题复习 | 写作两题统一计时，另有录音口试。 |
 

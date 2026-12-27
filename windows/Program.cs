@@ -22,8 +22,11 @@ internal static class Program
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OIRP");
             Directory.CreateDirectory(root);
             int result;
+            // Use the published app host's icon for the running window too.
+            using var icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             using (var app=new Client(root,smoke))
             {
+                if (icon!=null) app.Icon=icon;
                 Application.Run(app);
                 result=app.Result;
             }
