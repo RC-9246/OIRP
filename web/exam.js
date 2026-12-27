@@ -41,7 +41,7 @@
 
   function start({root,awaitPlay=false,session,paper,tracks=[],prefs,save,finish,abandon,tr}){
     let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
-    let playback=0,motion=null,warning=0;
+    let playback=0,motion=null,warning=0,boundaryPending=false;
     const strict=s.mode==='strict', events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
@@ -58,7 +58,7 @@
       latest=Math.max(latest,Date.now(),base+performance.now()-monotonic);
       return latest;
     }
-    const store=()=>{s.lastSeen=now();save(s)};
+    const store=()=>{s.lastSeen=now();boundaryPending=false;save(s)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
     // Only a direct jump moves the answer pane. Typing, Tab and wheel input
     // take priority over every pending frame. The exam clock never awaits it.
@@ -304,9 +304,26 @@
       toast('Audio interrupted. The clock continues. This attempt will be marked as interrupted.',8500);
       store();
     }
-    function sound(at){
+    const audioTolerance=1.75;
+    function checkAudioBoundary({index:next,offset},at){
+      // Inspect the outgoing player before stopAudio or catchUp discards it.
+      // A resume starts without an outgoing player. A failed one was logged already.
+      if(!strict||broken||index<0||index>=next)return;
+      const prior=tracks[index],checking=next===s.lengths.length;
+      // A single stall can cut the tail of one part and the start of another.
+      // Time spent checking answers is silent and never counts as missed audio.
+      const tail=prior.ended?0:Math.max(0,s.lengths[index]-prior.currentTime);
+      const gap=(Number.isFinite(tail)?tail:0)+(checking?0:offset);
+      if(next===index+1&&gap<=audioTolerance)return;
+      const target=checking?'the answer check':'Part '+(next+1);
+      s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
+      // A part change or section submission normally saves this same tick.
+      // Also checkpoint when the user is browsing another part or checking answers.
+      lastSave=at;boundaryPending=true;
+    }
+    function sound(at,cursor){
       if(!listening()||s.pausedAt!==null||closed)return;
-      const cursor=Session.locate(s,at),i=cursor.index;
+      const i=cursor.index;
       const audio=tracks[i];
       const status=$('#soundstatus');
       if(i===4){
@@ -328,7 +345,7 @@
           audio.currentTime=Math.max(0,cursor.offset);
           audio.play().catch(failed);
         }catch{failed()}
-      }else if(!broken&&!audio.seeking&&!audio.ended&&cursor.offset-audio.currentTime>1.75){
+      }else if(!broken&&!audio.seeking&&!audio.ended&&cursor.offset-audio.currentTime>audioTolerance){
         // Recovery seeks forward only, preserving the single-play restriction.
         const token=playback;
         try{
@@ -403,7 +420,9 @@
     }
     function tick(){
       if(awaitPlay||closed||s.pausedAt!==null)return;
-      const at=now(),next=Session.catchUp(s,at);
+      const at=now(),cursor=listening()?Session.locate(s,at):null;
+      if(cursor)checkAudioBoundary(cursor,at);
+      const next=Session.catchUp(s,at);
       if(next!==s){transition(next);return}
       const left=Math.ceil(Session.remaining(s,at));
       const time=$('#time');
@@ -424,12 +443,12 @@
         }
         oldTime=left;
       }
-      if(!broken)sound(at);
+      if(!broken)sound(at,cursor);
       else if(listening()){
         $('#soundstatus').textContent='Audio interrupted';
-        if(Session.locate(s,at).index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at)}
+        if(cursor.index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at,cursor)}
       }
-      if(at-lastSave>5000){lastSave=at;store()}
+      if(boundaryPending||at-lastSave>5000){lastSave=at;store()}
     }
     function guard(e){
       if(!active()&&!dialog.contains(e.target)){

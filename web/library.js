@@ -71,11 +71,17 @@
       root.innerHTML=`<div class="lib-top"><div><h1>${t('Paper library','本地题库')}</h1><p>${t('Your files and revisions stay on this device. Only use material you own or have permission to use.','试卷和修订记录保存在本机。请仅使用原创或合法授权的材料。')}</p></div>
         <div class="lib-actions">${rb('import',icon('upload',17)+t('Import JSON','导入 JSON'))}${rb('new',icon('writing',17)+t('Create paper','新建试卷'),'primary')}</div></div>
         ${errorLine}${migrationPending?rb('fallback',t('Export original v1 file','导出原始 v1 文件')):''}${notice?`<p class="lib-problem">${h(notice)}</p>`:''}
-        <div class="lib-tools"><div><h2>${icon('spark',19)} ${t('Prepare a paper with your own AI','使用自己的 AI 编卷')}</h2>
-        <p>${t('Copy the instructions into a tool you trust. Import its JSON, then attach recordings and pictures here. No API key or automatic upload.','将提示词复制到可信的工具。导入它返回的 JSON 后，在本机配对音频和图片。无需密钥，不会自动上传。')}</p></div>
-        <div class="lib-actions">${rb('copy-en',t('Copy AI prompt · EN','复制 AI 编卷提示词 · 英文'))}${rb('copy-zh',t('Copy AI prompt · 中文','复制 AI 编卷提示词 · 中文'))}</div>
+        <div class="lib-tools lib-convert">
+        <div><h2>${icon('spark',19)} ${t('Turn a PDF into a paper with your AI','用自己的 AI 把 PDF 整理成试卷')}</h2>
+        <p>${t('No API key needed. OIRP does not upload your PDF. Only share files you have permission to use with the AI you choose.','无需 API 密钥，OIRP 不会上传 PDF。请确认有权把所选材料交给该 AI 处理。')}</p></div>
+        <ol>
+          <li><strong>${t('Copy the prompt','复制提示词')}</strong><p>${t('Or download the prompt and format guide in one text file.','也可下载含提示词和格式规范的文本包。')}</p></li>
+          <li><strong>${t('Attach the PDF in your AI chat','在自己的 AI 对话中上传 PDF')}</strong><p>${t('Include the matching answer key. For scans, choose a tool that can read images and perform OCR.','请附上对应答案页。处理扫描件时，选择支持读图和 OCR 的 AI。')}</p></li>
+          <li><strong>${t('Import the JSON here','在这里导入 JSON')}</strong><p>${t('Use Import JSON above. Check each page, resolve missing items and pair audio and pictures on this device.','点击上方「导入 JSON」，逐页核对并补齐缺项，在本机配对音频和图片。')}</p></li>
+        </ol>
+        <div class="lib-actions">${rb('copy-en',t('Copy AI prompt · EN','复制 AI 编卷提示词 · 英文'))}${rb('copy-zh',t('Copy AI prompt · 中文','复制 AI 编卷提示词 · 中文'))}${rb('pack',icon('download',16)+t('Download prompt pack (.txt)','下载提示词包（.txt）'))}</div>
         <details><summary>${t('Draft v1 · Schema, examples and instructions','草稿 v1 · 格式、示例和说明')}</summary><div class="lib-actions">${rb('schema',t('JSON Schema','JSON 格式定义'))}${rb('single',t('Single section','单科示例'))}${rb('full',t('Four sections','四科示例'))}${rb('text-en','English .txt')}${rb('text-zh','中文 .txt')}</div></details></div>
-        <div class="lib-subhead"><h2>${t('My papers','我的试卷')} <small>${entries.length}</small></h2><span>${t('For PDF and text, choose Create paper → PDF &amp; text.','导入 PDF 或文本，请选择「新建试卷」中的 PDF 与文本工具。')}</span></div>
+        <div class="lib-subhead"><h2>${t('My papers','我的试卷')} <small>${entries.length}</small></h2><span>${t('Prefer manual entry? Create paper → PDF &amp; text opens a local reference without OCR.','也可在「新建试卷 → PDF 与文本」中对照原件手动录入。本机工具不含 OCR。')}</span></div>
         <div class="lib-papers">${entries.map((entry,i)=>`<article class="lib-row" data-lib-row="${i}">
           <div><h3>${title(entry)} ${entry.key===selected?icon('tick',17):''}</h3>
           <p>${h(entry.track)} · v${entry.revision} · ${date(entry.updated)} &nbsp; ${chip(entry)}</p>
@@ -99,6 +105,7 @@
         bind('copy-'+lang,()=>copy(lang));
         bind('text-'+lang,()=>download('OIRP-authoring-'+lang+'.txt',Authoring.prompt(lang)));
       }
+      bind('pack',()=>download('OIRP-prompt-pack-v1-'+t('en','zh-CN')+'.txt',Authoring.pack(t('en','zh'))));
       bind('schema',()=>download('OIRP-draft-v1-schema.json',Authoring.schema));
       for(const kind of ['single','full'])bind(kind,()=>download('OIRP-draft-'+kind+'.json',Authoring.example(kind)));
       all('[data-lib-row]').forEach((row,i)=>{

@@ -248,43 +248,94 @@
   // Explicitly choose an installed English voice. Never invoke the browser's
   // default fallback, which may be backed by a hosted service.
   let stopVoice;
-  function speak(text) {
+  function speak(text,sample) {
     stopVoice?.();
     const synth = window.speechSynthesis;
     if (!synth || !window.SpeechSynthesisUtterance || typeof text !== 'string' || !text.trim())
       throw Error('Offline voice unavailable.');
+    if (sample && (!sample.voice || !(sample.volume > 0 && sample.volume <= 1)))
+      throw Error('Offline voice unavailable.');
     return new Promise((resolve,reject) => {
-      let timeout, utterance;
+      let timeout, utterance, done = false;
       function finish(result) {
+        if (done) return;
+        done = true;
         clearTimeout(timeout);
         synth.removeEventListener?.('voiceschanged',start);
         if (utterance) utterance.onend = utterance.onerror = null;
         stopVoice = undefined;
         if (result === true) resolve(true);
         else {
-          if (utterance) synth.cancel();
+          if (utterance) try { synth.cancel(); } catch {}
           if (result === false) resolve(false);
           else reject(Error('Install and enable an offline English voice.'));
         }
       }
       stopVoice = () => finish(false);
       function start() {
-        if (utterance) return;
-        const voice = synth.getVoices().find(v => v.localService === true && /^en(?:[-_]|$)/i.test(v.lang));
-        if (!voice) return;
-        clearTimeout(timeout);
-        timeout = setTimeout(() => finish(),60000);
-        utterance = new SpeechSynthesisUtterance(text);
-        utterance.voice = voice;
-        utterance.lang = voice.lang;
-        utterance.onend = () => finish(true);
-        utterance.onerror = () => finish();
-        try { synth.speak(utterance); } catch { finish(); }
+        if (utterance || done) return;
+        try {
+          const match = v => v?.localService === true && /^en(?:[-_]|$)/i.test(v.lang) &&
+            (!sample || (v.name === sample.voice.name && v.lang === sample.voice.lang &&
+              v.voiceURI === sample.voice.voiceURI));
+          const voice = synth.getVoices().find(match);
+          if (!voice) return;
+          clearTimeout(timeout);
+          timeout = setTimeout(() => finish(),sample ? 15000 : 60000);
+          utterance = new SpeechSynthesisUtterance(text);
+          utterance.voice = voice;
+          if (!match(utterance.voice)) return finish();
+          utterance.lang = voice.lang;
+          if (sample) utterance.volume = sample.volume;
+          const started = Date.now();
+          // Some disabled engines immediately report "end" without speaking.
+          utterance.onend = () => finish(!sample || Date.now()-started >= 50 ? true : undefined);
+          utterance.onerror = () => finish();
+          synth.speak(utterance);
+        } catch { finish(); }
       }
       timeout = setTimeout(() => finish(),2000);
       synth.addEventListener?.('voiceschanged',start);
       start();
       if (!utterance && !synth.addEventListener) finish();
+    });
+  }
+
+  // A user-provided recording needs no speech engine. Do not reveal its
+  // contents during the sound check or accept a suspended audio context.
+  function checkTone(volume) {
+    stopVoice?.();
+    if (!(volume > 0 && volume <= 1)) return false;
+    return new Promise(resolve => {
+      let context,osc,done=false;
+      const finish=ok=>{
+        if(done)return;
+        done=true;
+        clearTimeout(timer);
+        stopVoice=undefined;
+        if(osc)osc.onended=null;
+        try{context?.close().catch(()=>{})}catch{}
+        resolve(ok);
+      };
+      const timer=setTimeout(()=>finish(false),5000);
+      stopVoice=()=>finish(false);
+      try{
+        context=new AudioContext();
+        const play=()=>{
+          if(done)return;
+          if(context.state!=='running')return finish(false);
+          const gain=context.createGain(),start=context.currentTime;
+          osc=context.createOscillator();
+          osc.frequency.value=520;
+          gain.gain.value=.075*volume;
+          osc.connect(gain).connect(context.destination);
+          osc.onended=()=>finish(context.state==='running' && context.currentTime-start>=.6);
+          osc.start();
+          osc.stop(start+.7);
+        };
+        if(context.state==='running')play();
+        else context.resume().then(play).catch(()=>finish(false));
+      }catch{finish(false)}
     });
   }
 
@@ -435,7 +486,8 @@
       case 'record': return record();
       case 'stopRecord': return stopRecord();
       case 'level': return mic?.level ?? 0;
-      case 'speak': return speak(params.text);
+      case 'speak': return speak(params.text,params.sample);
+      case 'checkTone': return checkTone(params.volume);
       case 'stopSpeech': stopVoice?.(); return true;
       case 'keyHas': return Boolean(recipient(params).saved);
       case 'keySet':

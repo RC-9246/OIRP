@@ -14,6 +14,7 @@
     speaking:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0V5zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6',
     right:'M4 12h16M13 5l7 7-7 7',left:'M20 12H4M11 5l-7 7 7 7',up:'M6 12l6-6 6 6M12 6v14',
     adjust:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+    download:'M4 15v5h16v-5M12 3v13M6 10l6 6 6-6',
     upload:'M4 15v5h16v-5M12 16V3M6 9l6-6 6 6', tick:'M4 12l5 5L20 6',close:'M5 5l14 14M19 5L5 19',
     note:'M4 3h16v12l-6 6H4zM14 21v-6h6M8 7h8M8 11h5', menu:'M3 6h18M3 12h18M3 18h18',
     flag:'M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0',clock:'M12 3a9 9 0 1 0 .001 0M12 7v5l4 2',

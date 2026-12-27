@@ -2,18 +2,20 @@
 // Cache entries never come from user requests, imports or provider responses.
 'use strict';
 const VERSION = "__OIRP_DIGEST__";
-const FILES = /*OIRP_FILES*/ [];
+const FILES = /*OIRP_FILES*/ {};
 const root = self.registration.scope;
 const prefix = 'oirp-static:' + root + ':';
 const current = prefix + VERSION;
-const publicURLs = new Set(FILES.map(file => new URL(file, root).href));
+const publicURLs = new Map(Object.entries(FILES).map(([file, integrity]) =>
+  [new URL(file, root).href, integrity]));
 const index = new URL('index.html', root).href;
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(current);
-    await cache.addAll([...publicURLs].map(url => new Request(url, {
-      cache: 'reload', credentials: 'omit', redirect: 'error', mode: 'same-origin'
+    // A stale 200 response during a rollout must fail the entire installation.
+    await cache.addAll([...publicURLs].map(([url, integrity]) => new Request(url, {
+      cache: 'reload', credentials: 'omit', redirect: 'error', mode: 'same-origin', integrity
     })));
   })());
 });
@@ -32,7 +34,15 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || request.headers.has('Authorization') ||
       request.headers.has('Range')) return;
-  const url = request.url === root ? index : request.url;
+  let url = request.url === root ? index : request.url;
+  // Shared links can include tracking parameters. Only an exact navigation
+  // to our own entry document can reuse its canonical cached response.
+  if (request.mode === 'navigate') {
+    const entry = new URL(request.url);
+    entry.search = '';
+    entry.hash = '';
+    if (entry.href === root || entry.href === index) url = index;
+  }
   if (!publicURLs.has(url)) return;
   event.respondWith((async () => {
     const cached = await (await caches.open(current)).match(url);

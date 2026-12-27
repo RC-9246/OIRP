@@ -56,6 +56,21 @@ test('both prompts contain usable draft syntax, slot names, all kinds and safety
   assert.throws(()=>Authoring.example('unsupported'),RangeError);
 });
 
+test('PDF and scan guidance is self-contained, with a language-specific text pack and exact schema',()=>{
+  const instructions={
+    en:['original PDF','scans','OCR','multi-column','answer sheet','printed page','merged cells','Do not forward','screenshots','do not guess','independently','missing','audio'],
+    zh:['原始 PDF','扫描页','OCR','多栏','答题卡','印刷页码','合并单元格','不要转交','截图','绝不猜题','独立重读','missing','音频']
+  };
+  for(const [language,terms] of Object.entries(instructions)){
+    const plain=Authoring.prompt(language),packed=Authoring.pack(language);
+    for(const phrase of terms)assert.ok(plain.toLowerCase().includes(phrase.toLowerCase()),phrase);
+    assert.ok(packed.startsWith(plain+'\n\n'));
+    assert.deepEqual(JSON.parse(packed.trim().split('\n').at(-1)),download('oirp-draft-v1.schema.json'));
+    assert.doesNotMatch(packed,/The Lending Shed|Westford|data:(?:audio|image)\//);
+  }
+  assert.throws(()=>Authoring.pack('unknown'),RangeError);
+});
+
 test('copying a prompt or writing example never reads storage, runtime settings or submitted answers',()=>{
   const sandbox={};
   for (const key of ['localStorage','sessionStorage','document','fetch','navigator','history','answers','settings','paper']) {
@@ -63,6 +78,7 @@ test('copying a prompt or writing example never reads storage, runtime settings 
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/authoring.js'),'utf8'),sandbox);
   for (const lang of ['en','zh']) assert.equal(sandbox.Authoring.prompt(lang),Authoring.prompt(lang));
+  for (const lang of ['en','zh'])assert.equal(sandbox.Authoring.pack(lang),Authoring.pack(lang));
   assert.equal(JSON.stringify(sandbox.Authoring.example('single')),JSON.stringify(Authoring.example('single')));
   assert.throws(()=>sandbox.Authoring.example('full'),/built-in papers/);
   assert.throws(()=>{Authoring.schema.$defs.paper.properties.title.maxLength=900;},TypeError);

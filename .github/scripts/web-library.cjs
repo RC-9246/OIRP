@@ -43,6 +43,18 @@ module.exports=async function webLibrary(browser,scope){
     await shot('home');
     await click('#library');await checkFit();
     await shot('library-empty');
+    for(const lang of ['en','zh']){
+      if(lang==='zh')await click('#lang');
+      await wait(action('pack'));
+      const directions=el('.lib-convert ol li');
+      assert.equal(await directions.count(),3);
+      assert.match(await directions.nth(1).innerText(),/PDF/);
+      assert.match(await directions.nth(2).innerText(),/JSON/);
+      const text=await download(action('pack'));
+      assert.equal(text,await page.evaluate(lang=>Authoring.pack(lang),lang));
+      assert.deepEqual(JSON.parse(text.trim().split('\n').at(-1)),await page.evaluate(()=>Authoring.schema));
+      if(lang==='zh'){await checkFit();await click('#lang');}
+    }
     await click('.lib-tools summary');
     const draft=await download(action('single'));
     assert.equal(draft.format,'oirp-draft');
@@ -112,6 +124,16 @@ module.exports=async function webLibrary(browser,scope){
     await page.keyboard.press('Escape');await click('#library');
     await el('[data-lib-file]').setInputFiles(file(revision));await click('#affirm');await lib('store');
     await wait(action('choose'));await lib('back');assert.equal(await el('[data-lib-row]').count(),2);
+    // The test desk must not announce a selection before the session commit.
+    // No host read, animation wait or extra interaction before this reload.
+    await first('choose');await click('#affirm');await wait('#resume-review');
+    await page.reload();await wait('#resume-review');
+    assert.match(await el('#papers').innerText(),/Second revision/);
+    const selected=await saved();
+    assert.ok(selected.prefs.custom&&selected.prefs.mode==='practice'&&!selected.active);
+    assert.notEqual(selected.importId,selected.history[0].paperKey);
+    assert.deepEqual(selected.history[0].reviews.writing,mark);
+    await click('#library');
     await first('manage');await lib('delete');await click('dialog[open] [data-close]');
     assert.equal(await el('[data-lib-row]').count(),2);
     await first('manage');await lib('delete');await click('#affirm');

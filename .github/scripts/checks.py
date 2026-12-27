@@ -1,5 +1,6 @@
 """Offline checks for public packaging and documentation. No GitHub credentials."""
 from pathlib import Path
+import base64
 import hashlib
 import json
 import os
@@ -368,6 +369,11 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('name="referrer" content="no-referrer"', web)
         self.assertLess(web.index('web-dialogue.js'), web.index('speech-tracks.js'))
         self.assertLess(web.index('host.js'), web.index('ui.js'))
+        self.assertGreater(web.count('<script defer src="'), 10)
+        self.assertNotIn('<script src=', web)
+        self.assertLess(web.index('app.js'), web.index('pwa.js'))
+        self.assertIn('href="index.html">try again</a>', web)
+        self.assertIn('href="index.html">重试</a>', web)
         for path in re.findall('(?:href|src)="([^"]+)"', web):
             self.assertTrue((app / path).is_file(), path)
         self.assertEqual(json.loads((app / 'manifest.webmanifest').read_text('utf-8'))['scope'], './')
@@ -376,6 +382,11 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue((app / 'pcm-worker.js').is_file())
         worker = (app / 'sw.js').read_text('utf-8')
         self.assertRegex(worker, r'const VERSION = "[a-f0-9]{32}"')
+        manifest = json.loads(re.search(r'^const FILES = (.+);$', worker, re.MULTILINE).group(1))
+        self.assertEqual(set(manifest), {p.name for p in app.iterdir() if p.name != 'sw.js'})
+        for name, expected in manifest.items():
+            actual = hashlib.sha256((app / name).read_bytes()).digest()
+            self.assertEqual(expected, 'sha256-' + base64.b64encode(actual).decode('ascii'), name)
         for name in ('index.html','web-dialogue.js','speech-tracks.js','host.js','pcm-worker.js'):
             self.assertIn('"' + name + '"', worker)
 

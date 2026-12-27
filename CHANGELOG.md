@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-alpha.6 · Preview
+
+- Open the Web desk sooner with parallel script downloads. Try a section on a phone or a full sitting on a computer. Shared entry links can reopen offline after caching, even with a query string.
+- Retry a failed offline install or sound check from the same page. Test the opening voice at the selected volume before starting a built-in Listening test.
+- Copy instructions or download a language-specific prompt pack with the draft v1 schema. Attach a licensed PDF to your own AI, import its JSON and check each page. OIRP does not send the document to a model or perform OCR.
+- Wait for the local save before showing a newly selected paper. An immediate reload can no longer overtake a successful selection. If the save fails, the library stays open for retry.
+- Record gaps when strict Listening skips a part or loses a cue between recordings. The [continuity check](docs/validation.md#listening-continuity) also looks at played ranges. Keep the app visible and the device awake. Interrupted playback remains a known issue.
+- Added [mixed PDF and external feedback checks](docs/validation.md#pdf-conversion-and-offline-feedback). Keep the original files until you have checked all text, answer keys and media.
+
 ## 0.1.0-alpha.5 · Preview
 
 - Fixed the macOS installer stalling while preparing local Listening audio. It renders one utterance at a time and retries a timed-out or temporarily busy voice once. Earlier exam data stays in place.

@@ -181,6 +181,8 @@
     }
     const track={
       duration:PART, seeking:false, onerror:null,
+      // A headphone check must exercise the same local narrator as the first cue.
+      get firstVoice(){return list[0].voice},
       get paused(){return !running},
       get ended(){return time()>=PART},
       get volume(){return volume},

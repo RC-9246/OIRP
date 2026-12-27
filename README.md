@@ -76,7 +76,13 @@ For a shorter session, choose one section or switch to **Practice** to pause, re
 
 ## Bring your own paper
 
-Open **Library** to try a writing draft, edit a section or check a complete paper. Open a local PDF or text file, select the material to keep and pair audio and diagrams on your device. The [visual editor](docs/library.md) works without Node.js. The [AI conversion prompt](docs/authoring.md) and examples work without an API key. Check the original and resolve every gap before approving a timed paper.
+**Turn an authorised PDF into a draft with your own AI.** OIRP uploads nothing and requires no API key for this workflow.
+
+1. In **Library**, choose **Copy AI prompt · EN** or **Copy AI prompt · 中文**. **Download prompt pack (.txt)** includes the prompt in your interface language and the v1 schema.
+2. Give your AI the prompt, the original PDF (text or scan) and the matching answer key. A blank answer sheet can help with numbering only. Ask it to check the layout, use OCR for scans and independently reread each page. It should return JSON and leave uncertain answers blank.
+3. Save the reply as `.json`. Choose **Library → Import JSON**, compare the preview with the original and pair recordings and figures locally. Check every part before approving a timed paper.
+
+[PDF instructions and examples](docs/authoring.md) · The local [visual editor](docs/library.md) also lets you select PDF or text passages without AI or Node.js.
 
 | [Paper library](docs/library.md) | [Manual review](docs/manual-grades.md) |
 | :---: | :---: |

@@ -2,6 +2,32 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
+## Shared Web entry
+
+The earlier public client failed offline reload from a shared URL with a query string. On the revised site, a clean Safari private window opened the same parameterised address after the local server stopped. A strict Writing answer, its three-word count and flag returned after a second offline reload. The clock continued. In separate clean Chrome for Testing and Edge profiles on Apple silicon, both browsers retained two answers and the original deadline on offline restart. The 48 cached public files matched the build. These were the complete browsers in headless mode. Screens at 320, 390, 810 and 1366 CSS pixels had no page-level horizontal overflow in either language.
+
+On Mac Safari, system output captured the English headphone sample and the opening of the first section from both the public practice player and the revised strict player. The revised player kept Start disabled while the sample played. The microphone was not used. This checks the start of playback only. There was no physical headphone check, full-length browser speech verification or test inside a messaging app.
+
+Local failure tests covered a missing script, an interrupted cache installation, a stale response from an earlier build and a late local voice. The previous worker stayed available during failed updates. A missing initial download offers a retry. A loaded app can retry caching without discarding the form. See the [browser guide](web.md).
+
+## PDF conversion and offline feedback
+
+Two independent runs used the [English and Chinese conversion prompts](authoring.md) with an original three-page PDF. Each run received only the prompt, the document and the requested scope. A General Training writing draft retained the two prompts, word minimums and page references. The Academic reading excerpt used two columns, a table, a local diagram and a scanned key page with a separate blank answer sheet. The reviewer used local OCR on the key. All five question numbers and four supplied answers matched. Question 3 had no supplied key and remained empty. The image slot and missing answer were explicitly listed. Item descriptions and punctuation can vary.
+
+Both unedited replies passed draft v1 schema checks. Offline Chromium imported them, reopened Writing in practice, paired the local diagram and retained both entries after reload. The incomplete Reading excerpt could not start a test. The local PDF viewer reported zero text characters for the scan. These are two synthetic examples. The validation cannot detect every plausible invented key, certify OCR quality or establish provider privacy.
+
+An immediate reload after selecting a practice paper exposed a race. Three of four reloads in one isolated browser restored the built-in paper while the imported record remained in the library. All four selected papers survived the same sequence after the change. The [browser test](../.github/scripts/web-library.cjs) reloads immediately after returning to the desk. [Entry tests](../tests/desktop.test.cjs) delay and reject saves and change screens before an acknowledgement.
+
+A separate [manual feedback](manual-grades.md) trial used two original Academic responses, 167 and 260 words, in the deployed Web client with the API disabled. The exported prompt was given to an external DeepSeek reviewer via DSH. A second AI reviewer read the tasks and responses independently. Both caught an incorrect comparison of two increases, 17 and 19 percentage points. All eight returned quotations were present. Changing the binding prevented import. The original JSON passed and the saved estimate reopened at 7.5. The independent rating translated to 7.0. Three of eight criteria matched exactly and seven differed by at most half a band. The mean absolute difference between reviewers was 0.375. This measures agreement on one synthetic pair. It cannot establish accuracy against an examiner or validate a live API connection.
+
+## Listening continuity
+
+A muted, real-time run on [Windows alpha.4](https://github.com/RC-9246/OIRP/pull/12) reached 450 seconds on the fourth track with only 448.1 seconds of accumulated media playback and a recorded resynchronisation. A separate Mac run of the alpha.5 source recorded a forward resynchronisation during the fourth track. Both fail the uninterrupted playback check. Neither result identifies a device cause or tells us which words, if any, a listener missed.
+
+The strict player saves the first same-track correction promptly. It also checks the outgoing player at transitions. A late start of the next track, a truncated tail beyond the existing 1.75-second tolerance or an entire skipped part can leave a gap in the attempt record. The deadline and single-play policy do not change. A normal answer check is silent. Practice pauses, part replay and the first cue after a resume are handled separately.
+
+For the four 450-second diagnostic tracks, the [real-time observer](../tests/realtime-evidence.cjs) requires a single played range of at least 448 seconds per track, with no logged interruption, missed phase or observation gap over five seconds. The tolerance allows normal start and end sampling. This cannot certify gap-free sound or replace a listening test with headphones. Earlier position-only traces cannot pass this check.
+
 ## Mac installer follow-up
 
 The [alpha.4 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.4) and [main build](https://github.com/RC-9246/OIRP/actions/runs/52086330602) produced matching SHA-256 digests for all three ZIPs. Each archive and its sidecar was retrieved publicly and checked. All 51 deployed files matched the Web kit. After switching offline from the public site, an isolated browser downloaded and imported a single-section draft, rejected strict mode, saved both responses, opened the two manual prompt options and recovered the library on reload.
