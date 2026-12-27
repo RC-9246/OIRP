@@ -74,9 +74,21 @@ For a shorter session, choose one section or switch to **Practice** to pause, re
 | [**Writing**](docs/images/writing.png) | [**Speaking**](docs/images/speaking.png) |
 | ![Writing task and response editor](docs/images/writing.png) | ![Recorded interview](docs/images/speaking.png) |
 
+## Bring your own paper
+
+Open **Library** to try a writing draft, edit a section or check a complete paper. Open a local PDF or text file, select the material to keep and pair audio and diagrams on your device. The [visual editor](docs/library.md) works without Node.js. The [AI conversion prompt](docs/authoring.md) and examples work without an API key. Check the original and resolve every gap before approving a timed paper.
+
+| [Paper library](docs/library.md) | [Manual review](docs/manual-grades.md) |
+| :---: | :---: |
+| ![Local versions and authoring controls](docs/images/library.png) | ![Copy a prompt and check external feedback](docs/images/manual-review.png) |
+
 ## Review with or without AI
 
 **Results** shows Listening and Reading marks from the answer key. Band conversions are approximate. You can export a private JSON report. Writing and Speaking feedback is off by default.
+
+**Without a key**, open a saved Writing or Speaking result and choose **Manual review**. Copy the English or Chinese prompt, optionally save a Speaking WAV, then bring back the JSON reply. Check the quotations before saving. OIRP validates the attempt and computes the estimate locally. [Instructions and sample responses](docs/manual-grades.md)
+
+**With your own API**, follow these steps.
 
 1. In **AI settings**, enable reviews. Enter a full OpenAI-compatible Chat Completions URL, such as `http://127.0.0.1:1234/v1/chat/completions`, or use a trusted HTTPS service. Supply its model ID and a key if required. Web access depends on CORS permission for your site and browser network controls.
 2. Enable WAV only if the model accepts audio. Optionally choose a second model for an independent review. Saving settings sends no answers.
@@ -86,7 +98,7 @@ Writing feedback requests evidence, reasons and corrections for four criteria pe
 
 ## Your material and privacy
 
-- **Import paper** accepts a complete Academic or General Training JSON paper. The [paper guide](docs/papers.md) includes a template, packer and validator. Use original or authorised materials only. No official question bank or recordings are included.
+- **Import paper** previews a [complete paper v1](docs/papers.md) or a [draft](docs/authoring.md). Use original or authorised materials only. OIRP supplies no official question bank or recordings.
 - Answers and imported papers stay in local files or browser storage. They can contain readable text and answer keys. Keep exports and recordings private. Share work with a reviewer only if you have permission.
 - Optional desktop key storage uses macOS Keychain or Windows user-scoped DPAPI. Web keys stay in page memory. Use a short-lived key in the browser. Never put a key in a URL, report or public issue. [Security and privacy](SECURITY.md)
 
@@ -98,7 +110,7 @@ These examples come from [pinned source revisions and licences](docs/upstream.md
 | --- | --- | --- |
 | [ielts-on-computer](https://github.com/aknahin/ielts-on-computer) | Listening and Academic Reading | Extends its navigation, annotation and marking code to a four-skill practice app. |
 | [ielts-studio](https://github.com/Richienv/ielts-studio) | Browser test sequence and recorded interview | Adapts its timer and adds optional WAV review through your own endpoint. |
-| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | Desktop library and content management | Keeps one imported paper alongside the two built-in papers and includes a separate Speaking session. |
+| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | Desktop library and content management | Keeps multiple local papers, preserves the revision used for a result and offers a separate recorded interview. |
 | [ielts-prep](https://github.com/Luxshan2000/ielts-prep) | Live voice pipeline and local speech models | Uses installed voices and scripted follow-ups without a separate model server. |
 | [ists](https://github.com/aimerfeng/ists) | Study plans, material import and error review | Times both Writing tasks together and supports a recorded interview. |
 

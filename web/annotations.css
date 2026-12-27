@@ -1,6 +1,6 @@
 /* Selection and note controls inherit the candidate's colour scheme. */
 [data-annotate] .an-highlight {
-  background-color:#ffe877;
+  background-color:#fcfc73;
   color:#161811;
 }
 [data-annotate] .an-underline {
@@ -13,7 +13,7 @@
   color:#092d50;
   box-shadow:inset 0 -.12em #3785c9;
 }
-[data-annotate] .an-highlight.an-note { background-color:#ffe877; }
+[data-annotate] .an-highlight.an-note { background-color:#fcfc73; }
 .an-tools,.annotation-side {
   --an-ink:var(--ink,#191d22);
   --an-paper:var(--paper,#fff);
@@ -63,6 +63,29 @@
   text-underline-offset:.2em;
 }
 .an-tools [data-annotation="note"] {color:var(--an-active);}
+.an-tools.an-context {
+  flex-direction:column;
+  flex-wrap:nowrap;
+  align-items:stretch;
+  min-width: min(13em, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y:auto;
+  border-radius:2px;
+  padding:3px 0;
+  box-shadow:0 2px 6px rgba(0,0,0,.24);
+}
+.an-context button[data-annotation] {
+  text-align:left;
+  border-radius:0;
+  padding:.45em 1.5em;
+  color:inherit;
+  box-shadow:none;
+}
+.an-context button:disabled {color:GrayText;cursor:default;background:transparent}
+.an-context button:enabled:is(:hover,:focus-visible) {background:#2b89bd;color:#fff}
+@media (forced-colors:active) {
+  .an-context button:enabled:is(:hover,:focus-visible) {background:Highlight;color:HighlightText}
+}
 .annotation-side[hidden] {display:none;}
 .annotation-side:not([hidden]) {
   box-sizing:border-box;

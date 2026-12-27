@@ -134,13 +134,13 @@
       if(!covered.length)return null;
       return {start:Number(covered[0].dataset.w), end:Number(covered.at(-1).dataset.w),rect:r.getBoundingClientRect()};
     }
-    function show({start,end,rect}) {
+    function show({start,end,rect},pointer=null) {
       dismiss();
       const contains=a=>a.end>=start && a.start<=end;
       const note=marks.notes.find(contains);
       const toolbar=document.createElement('div');
       popup=toolbar;
-      toolbar.className='an-tools';
+      toolbar.className=pointer?'an-tools an-context':'an-tools';
       toolbar.setAttribute('role','group');
       toolbar.setAttribute('aria-label',tr('Selected text','已选文字'));
       toolbar.onmousedown=e=>e.preventDefault();
@@ -155,29 +155,51 @@
           paint();save();
         };
         toolbar.append(button);
+        return button;
       }
       action('highlight',tr('Highlight','高亮'),()=>marks.highlights=Words.addHighlight(marks.highlights,start,end));
-      action('underline',tr('Underline','下划线'),()=>marks.underlines=Words.addHighlight(marks.underlines,start,end));
-      action('note',note?tr('Edit note','编辑笔记'):tr('Add note','添加笔记'),()=>{
+      if(!pointer)action('underline',tr('Underline','下划线'),()=>marks.underlines=Words.addHighlight(marks.underlines,start,end));
+      action('note',pointer?tr('Notes','笔记'):note?tr('Edit note','编辑笔记'):tr('Add note','添加笔记'),()=>{
         const target=note||{start,end,text:''};
         if(!note)marks.notes.push(target);
         open(target);
       });
-      if (marks.highlights.some(contains)||marks.underlines.some(contains)){
-        action('clear',tr('Clear marks','清除标记'),()=>{
+      const canClear=marks.highlights.some(contains)||marks.underlines.some(contains);
+      if (pointer||canClear){
+        const clear=action('clear',pointer?tr('Clear','清除'):tr('Clear marks','清除标记'),()=>{
           for(const key of ['highlights','underlines']) marks[key]=marks[key].filter(a=>!contains(a));
         });
+        clear.disabled=!canClear;
+      }
+      const any=marks.highlights.length||marks.underlines.length;
+      if(pointer||any){
+        const all=document.createElement('button');
+        all.disabled=!any;
+        all.type='button';all.dataset.annotation='clear-all';
+        all.textContent=tr('Clear all','全部清除');
+        all.onclick=async()=>{
+          dismiss();Words.clearSelection();
+          const yes=await UI.ask(tr('Clear all marks in this part?','清除本部分的全部标记？'),
+            tr('This removes highlighting and underlining in the current part. Your notes, flagged questions and answers stay in place.','仅清除当前部分的高亮和下划线。笔记、题目标记和答案都会保留。'),
+            tr('Clear all','全部清除'),tr('Cancel','取消'));
+          if(!yes||signal.aborted)return;
+          marks.highlights=[];marks.underlines=[];
+          paint();save();
+        };
+        toolbar.append(all);
       }
       area.append(toolbar);
       const pad=8;
-      const x=rect.left+rect.width/2-toolbar.offsetWidth/2;
-      const y=rect.top-toolbar.offsetHeight-pad;
+      const pos=pointer&&(pointer.clientX||pointer.clientY);
+      const x=pos?pointer.clientX:rect.left+rect.width/2-toolbar.offsetWidth/2;
+      const y=pos?Math.min(pointer.clientY,window.innerHeight-toolbar.offsetHeight-pad):rect.top-toolbar.offsetHeight-pad;
       toolbar.style.left=Math.max(pad,Math.min(x,window.innerWidth-toolbar.offsetWidth-pad))+'px';
-      toolbar.style.top=Math.max(pad,y>pad?y:Math.min(rect.bottom+pad,window.innerHeight-toolbar.offsetHeight-pad))+'px';
+      toolbar.style.top=Math.max(pad,pos||y>pad?y:Math.min(rect.bottom+pad,window.innerHeight-toolbar.offsetHeight-pad))+'px';
     }
 
     const interactive=element=>element.closest('input,select,textarea,button,[contenteditable="true"],.an-tools');
     const selected=e=>{
+      if(e.button===2||popup?.classList.contains('an-context'))return;
       if(interactive(e.target))return;
       const range=selection();
       if(range)show(range);
@@ -194,7 +216,7 @@
       const node=e.target.closest('[data-w]');
       if(!range&&!node)return;
       e.preventDefault();
-      show(range||{start:Number(node.dataset.w),end:Number(node.dataset.w),rect:node.getBoundingClientRect()});
+      show(range||{start:Number(node.dataset.w),end:Number(node.dataset.w),rect:node.getBoundingClientRect()},e);
     });
     listen(document,'pointerdown',e=>{if(popup&&!popup.contains(e.target))dismiss();},true);
     listen(area,'scroll',dismiss,true);

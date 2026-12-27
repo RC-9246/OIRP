@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 # SHA-256 after normalising checkout line endings. When changing either port,
 # review its upstream licence and NOTICE.md before updating these pins.
 UPSTREAM = {
+    "licenses/pdfjs-dist.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
     "licenses/ielts-on-computer-MIT.txt": "f2e6ab23a677fe562bbee09b34f9f5746cda9d6588296cece95ab018c13ce8db",
     "licenses/ielts-studio-MIT.txt": "6b437c8b1df09a335234969ab51abcd2f7ba078082f59242f6c4fff1294ecf22",
 }
@@ -92,8 +93,9 @@ def windows_asset(name):
 
 def files(platform):
     common = ["LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
-              "docs/distribution.md", "docs/dependencies.md", *UPSTREAM]
-    common.extend(f"docs/images/{name}.png" for name in ("icon", "home", "reading", "writing", "speaking"))
+              "docs/distribution.md", "docs/dependencies.md", "docs/authoring.md", "docs/manual-grades.md",
+              "docs/library.md", "docs/paper-pdf.md", *UPSTREAM]
+    common.extend(f"docs/images/{name}.png" for name in ("icon", "home", "reading", "writing", "speaking", "library", "editor", "manual-review"))
     for name in common:
         yield Path(name), name
     if platform == "macOS-arm64":
@@ -175,9 +177,16 @@ def archive_files(platform, folder, sources, root):
             css = source.read_text(encoding="utf-8")
             for asset in re.findall(r"""url\(\s*['"]?([a-zA-Z0-9_.-]+)['"]?\s*\)""", css):
                 required.add("web/" + asset)
+    # The PDF worker is loaded only when an author opens a local document.
+    for prefix in ("web/", "app/"):
+        if prefix + "paper-pdf.js" in inputs:
+            required.update(prefix + f"paper-pdf-data{i}.js" for i in (0, 1))
     if required - inputs.keys():
         raise ValueError(f"Missing packaged assets {sorted(required - inputs.keys())}")
     if platform == "windows-x64":
+        if "web/library.js" in inputs:
+            from verify_windows_icons import verify
+            verify(inputs["OIRP.exe"], Path("windows/OIRP.ico"))
         notices = windows_notices(inputs)
         for name in sorted(notices):
             if name not in inputs or not inputs[name].read_bytes().strip():

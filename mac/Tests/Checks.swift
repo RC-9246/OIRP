@@ -119,6 +119,7 @@ struct Checks {
             let perms = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as! NSNumber
             precondition(perms.intValue & 0o077 == 0)
         }
+        try checkLibrary(in: profile)
         print("PASS macOS endpoint policy (\(valid.count + invalid.count)), key and export validation, atomic local persistence, clear, permissions")
     }
 }

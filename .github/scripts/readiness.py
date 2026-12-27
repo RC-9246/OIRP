@@ -21,7 +21,7 @@ def matrix(reference, table, documents=DOCS):
     }.items() for i in range(1, count + 1)}
     if not minimum.issubset(required) or len(refs) != len(required):
         raise ValueError("Missing or duplicate official scope ID")
-    required.update(f"P{i:02}" for i in range(1, 10))
+    required.update(f"P{i:02}" for i in range(1, 14))
     rows = {}
     for line in table.splitlines():
         if not ID.match(line):

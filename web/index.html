@@ -1,16 +1,22 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; worker-src 'self' blob:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OIRP · Open IELTS Replica Project</title>
 <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="exam.css"><link rel="stylesheet" href="review.css"><link rel="stylesheet" href="annotations.css">
 <link rel="stylesheet" href="questions.css"><link rel="stylesheet" href="speaking.css">
+<link rel="stylesheet" href="library.css"><link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="source-desk.css"><link rel="stylesheet" href="manual-review.css">
 </head><body spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">
 <main id="app"><div class="opening">OIRP · Opening your local test…</div></main>
 <dialog id="dialog"></dialog><div id="toast" role="status" hidden></div>
 <script src="core.js"></script><script src="session.js"></script><script src="words.js"></script>
 <script src="listening.js"></script><script src="reading.js"></script><script src="speaking.js"></script><script src="bellhaven.js"></script>
 <script src="questions.js"></script><script src="grader.js"></script><script src="ui.js"></script>
+<script src="local-text.js"></script><script src="drafts.js"></script><script src="shelf.js"></script>
+<script src="authoring.js"></script><script src="paper-media.js"></script><script src="paper-pdf.js"></script>
+<script src="source-desk.js"></script><script src="editor.js"></script><script src="library.js"></script>
+<script src="manual-grades.js"></script><script src="manual-review.js"></script>
 <script src="annotations.js"></script><script src="exam.js"></script><script src="review.js"></script><script src="app.js"></script>
 </body></html>

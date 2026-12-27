@@ -49,6 +49,7 @@
 .q-sheet [data-annotate] { white-space: pre-wrap; }
 .q-sheet .q-title { margin: 1.15em 0 .7em; font-size: 1.05em; }
 .q-sheet .q-line, .q-sheet .q-head { display: flex; gap: .5em; align-items: baseline; }
+.q-sheet .q-head { gap: .25em; }
 .q-sheet .q-line { padding-block: .39em; }
 .q-sheet .q-no {
   display: inline-block;
@@ -64,7 +65,8 @@
 }
 .q-sheet .q-no.current {
   color: var(--q-ink);
-  border-color: var(--q-active);
+  border-color: var(--q-field-focus);
+  border-radius: 3px;
 }
 .q-sheet .q-index { white-space: nowrap; flex: none; }
 .q-sheet .q-body, .q-sheet .q-stem { min-width: 0; flex: 1; }
@@ -84,7 +86,10 @@
   border: 1px solid var(--q-edge);
   line-height: 1.2;
 }
+#exam[data-skill="reading"] .q-sheet .q-input { width:9em; }
 .q-sheet .q-input {
+  width:6.5em;
+  height:1.4em;
   appearance: none;
   border-color: var(--q-field-edge);
   transition: border .2s linear;
@@ -127,8 +132,8 @@
 .q-sheet .q-choice {
   display: flex;
   align-items: flex-start;
-  gap: .65em;
-  padding: .625em 0 .625em .78125em;
+  gap: .375em;
+  padding: .625em 0 .625em .8125em;
   line-height: 1.5;
   font-weight: 400;
   cursor: pointer;
@@ -262,4 +267,60 @@
   .q-sheet .q-group > :is(.q-range,.q-instruction,.q-title) { grid-column: 1 / -1; }
   .q-sheet .q-group > :is(.q-figure,.q-image) { grid-column: 1; grid-row: auto / span 2; margin-top: 0; }
   .q-sheet .q-kind-matching .q-bank { grid-column: 1; }
+}
+
+/* Features: a short answer grid with the corresponding key below it. */
+.q-sheet .q-match {
+  display:flex; flex-direction:column; align-items:flex-start; gap:1em;
+}
+.q-sheet .q-match-frame {
+  order:-1; width:100%; padding:2em 1em; border:1px solid var(--q-field-edge);
+}
+.q-sheet :is(.q-match-grid,.q-match-key) {
+  color:inherit; font:inherit; border-collapse:collapse;
+}
+#exam[data-contrast=normal] .q-sheet .q-match {
+  --q-field-edge:#595959; --q-ink:#000; color:var(--q-ink);
+}
+.q-sheet .q-match-grid { width:100%; table-layout:fixed; min-width:20em; }
+.q-sheet .q-match-grid :is(td,th) {
+  color:inherit; line-height:1.5; border:1px solid currentColor;
+  border-left:0; border-top:0; padding:.625em;
+}
+.q-sheet .q-match-grid thead :is(td,th) { border-bottom-width:2px; }
+.q-sheet .q-match-grid thead th { text-align:center; width:2.5625em; }
+.q-sheet .q-match-grid tbody th { text-align:left; font-weight:400; }
+.q-sheet .q-match-grid tr > :first-child { border-right-width:2px; }
+.q-sheet .q-match-grid tr > :last-child { border-right:0; }
+.q-sheet .q-match-grid tbody tr:last-child > * { border-bottom:0; }
+.q-sheet .q-match-grid .q-no {
+  height:auto; line-height:1.5; white-space:nowrap; padding:.1875em 0; min-width:1.85em; border-radius:3px;
+}
+.q-sheet .q-match-grid .q-no.current { border-color:var(--q-field-focus); }
+.q-sheet .q-match-grid tbody td {
+  position:relative; padding:0; background:var(--q-bg); transition:background-color .2s ease-in;
+}
+.q-sheet .q-match-grid label {
+  position:absolute; inset:0; padding:.3em .5em; text-align:center; cursor:pointer;
+}
+.q-sheet .q-match-grid input {
+  width:.8125em; height:.8125em; margin:0 0 0 2px; padding:0; cursor:pointer;
+}
+.q-sheet .q-match-grid td:hover { background:color-mix(in srgb,var(--q-ink) 10.6%,var(--q-bg)); }
+.q-sheet .q-match-grid td:has(input:checked) { background:var(--q-selected); }
+.q-sheet .q-match-key { min-width:min(13em,100%); max-width:100%; }
+.q-sheet .q-match-key :is(th,td) {
+  border:1px solid currentColor; padding:.3em .5em; vertical-align:top; text-align:left;
+}
+.q-sheet .q-match-key thead th { height:4.52em; vertical-align:middle; }
+.q-sheet .q-match-key tbody th { min-width:2em; width:40%; height:3.16em; }
+@container questions (width < 25em) {
+  .q-sheet .q-match-frame { padding:1em .5em; }
+  .q-sheet .q-match-grid { min-width:14em; }
+  .q-sheet .q-match-grid thead th { width:1.875em; padding-inline:0; }
+  .q-sheet .q-match-grid tbody th { padding-inline:.4em; }
+  .q-sheet .q-match-grid label { padding-inline:0; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .q-sheet .q-match-grid tbody td { transition:none; }
 }

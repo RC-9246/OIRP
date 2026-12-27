@@ -1,0 +1,518 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OIRP external assessment v1",
+  "description": "Only the selected local attempt can verify binding, quotes, clip times and signal. OIRP calculates every total locally.",
+  "$defs": {
+    "abstain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "band",
+        "confidence",
+        "evidence",
+        "reason",
+        "next"
+      ],
+      "properties": {
+        "band": {
+          "type": "null"
+        },
+        "confidence": {
+          "const": "low"
+        },
+        "evidence": {
+          "const": ""
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 1200
+        },
+        "next": {
+          "const": ""
+        }
+      }
+    },
+    "text": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/abstain"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "band",
+            "confidence",
+            "evidence",
+            "reason",
+            "next"
+          ],
+          "properties": {
+            "band": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 9,
+              "multipleOf": 0.5
+            },
+            "confidence": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 400
+            },
+            "reason": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1200
+            },
+            "next": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1000
+            }
+          }
+        }
+      ]
+    },
+    "audio": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "band",
+            "confidence",
+            "evidence",
+            "reason",
+            "next",
+            "part",
+            "clip",
+            "start",
+            "end"
+          ],
+          "properties": {
+            "band": {
+              "type": "null"
+            },
+            "confidence": {
+              "const": "low"
+            },
+            "evidence": {
+              "const": ""
+            },
+            "reason": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1200
+            },
+            "next": {
+              "const": ""
+            },
+            "part": {
+              "type": "null"
+            },
+            "clip": {
+              "type": "null"
+            },
+            "start": {
+              "type": "null"
+            },
+            "end": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "band",
+            "confidence",
+            "evidence",
+            "reason",
+            "next",
+            "part",
+            "clip",
+            "start",
+            "end"
+          ],
+          "properties": {
+            "band": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 9,
+              "multipleOf": 0.5
+            },
+            "confidence": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 400
+            },
+            "reason": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1200
+            },
+            "next": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1000
+            },
+            "part": {
+              "enum": [
+                1,
+                2,
+                3
+              ]
+            },
+            "clip": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "correction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original",
+        "revision",
+        "why"
+      ],
+      "properties": {
+        "original": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 350
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 500
+        },
+        "why": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 600
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "skill",
+        "mode",
+        "binding",
+        "tasks"
+      ],
+      "properties": {
+        "format": {
+          "const": "oirp-review"
+        },
+        "version": {
+          "const": 1
+        },
+        "skill": {
+          "const": "writing"
+        },
+        "mode": {
+          "const": "text"
+        },
+        "binding": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task",
+                "criteria",
+                "errors"
+              ],
+              "properties": {
+                "task": {
+                  "const": 1
+                },
+                "criteria": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "TA",
+                    "CC",
+                    "LR",
+                    "GRA"
+                  ],
+                  "properties": {
+                    "TA": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "CC": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "LR": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "GRA": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                },
+                "errors": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/$defs/correction"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task",
+                "criteria",
+                "errors"
+              ],
+              "properties": {
+                "task": {
+                  "const": 2
+                },
+                "criteria": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "TR",
+                    "CC",
+                    "LR",
+                    "GRA"
+                  ],
+                  "properties": {
+                    "TR": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "CC": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "LR": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "GRA": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                },
+                "errors": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/$defs/correction"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "skill",
+        "mode",
+        "binding",
+        "tasks"
+      ],
+      "properties": {
+        "format": {
+          "const": "oirp-review"
+        },
+        "version": {
+          "const": 1
+        },
+        "skill": {
+          "const": "speaking"
+        },
+        "mode": {
+          "const": "text"
+        },
+        "binding": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task",
+                "criteria",
+                "errors"
+              ],
+              "properties": {
+                "task": {
+                  "const": 1
+                },
+                "criteria": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "FC",
+                    "LR",
+                    "GRA",
+                    "P"
+                  ],
+                  "properties": {
+                    "FC": {
+                      "$ref": "#/$defs/abstain"
+                    },
+                    "LR": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "GRA": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "P": {
+                      "$ref": "#/$defs/abstain"
+                    }
+                  }
+                },
+                "errors": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/$defs/correction"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "skill",
+        "mode",
+        "binding",
+        "tasks"
+      ],
+      "properties": {
+        "format": {
+          "const": "oirp-review"
+        },
+        "version": {
+          "const": 1
+        },
+        "skill": {
+          "const": "speaking"
+        },
+        "mode": {
+          "const": "audio"
+        },
+        "binding": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task",
+                "criteria",
+                "errors"
+              ],
+              "properties": {
+                "task": {
+                  "const": 1
+                },
+                "criteria": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "FC",
+                    "LR",
+                    "GRA",
+                    "P"
+                  ],
+                  "properties": {
+                    "FC": {
+                      "$ref": "#/$defs/audio"
+                    },
+                    "LR": {
+                      "$ref": "#/$defs/audio"
+                    },
+                    "GRA": {
+                      "$ref": "#/$defs/audio"
+                    },
+                    "P": {
+                      "$ref": "#/$defs/audio"
+                    }
+                  }
+                },
+                "errors": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/$defs/correction"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

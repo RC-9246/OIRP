@@ -2,6 +2,19 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
+## Alpha.4 candidate
+
+The [same-size comparison](visual-variants.md) covers separate public interface families, scrollbar variants and compact views. It records region-specific pixel differences and remaining deviations. See [motion](motion.md) for the jump alignment regression.
+
+- A local Apple silicon test build completed 14 isolated native phases at 1280 × 800 and two compact phases at 810 × 501. It exercised source review, a four-track paper, a practice section, accelerated strict sections, interruption and reopening, revision isolation, legacy migration and manual feedback. The test injected synthetic files through the UI. Export interception, simulated device acknowledgement and scripted time do not establish system dialog, real audio or elapsed exam performance. A compiled universal binary was inspected. Intel execution remains unverified.
+- Offline Chromium exercised the library, authoring and grading downloads, two-attempt isolation, failed imports, opening a previous revision, reload and strict expiry. A four-track legacy paper of 8,841,793 bytes exposed a WebKit Blob write failure. A targeted retry as text passed on both local file and loopback origins. Storage limits and data eviction remain browser dependent.
+- Synthetic review tests reject mismatched attempts, inadequate citations and unsupported audio claims. Text-only speaking results withhold fluency, pronunciation and overall bands. One-character quotations and very short audio triggered revisions to the checks. A signal test cannot identify spoken words. The browser's microphone test uses synthetic input. No fresh live-provider or human-recording result is claimed.
+- New native icons were rendered twice and compared locally. Windows executable icon inspection and application smoke checks have different scopes. The Windows bridge tests on macOS included the 160 MiB limit and rejection one byte over it.
+
+### Physical Windows follow-up for alpha.3
+
+A Windows 10.0.26300 AMD64 check of the released alpha.3 ZIP reported matching SHA-256 `49abab4c6af3fc632062f1a419d93da672263310ee40a460e515ddd87cc9195a` and product version `0.1.0+0c7036bd0d0df988367a88732f816c09910fb8e6`. A hidden-window smoke run exited 6 without a stage label. A visible isolated retry exited 0 at 1427 × 904 CSS px, header 56, footer 53, reading panes 714 and 712, initial writing height 193. The cause of the hidden result remains open. New smoke diagnostics record fixed stage names, focus and visibility. Neither run is evidence of a full real-time sitting on a later build.
+
 ## Alpha.3 release and real-time follow-up
 
 The [public alpha.3 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.3) targets [0c7036b](https://github.com/RC-9246/OIRP/commit/0c7036bd0d0df988367a88732f816c09910fb8e6). ZIP digests from the [main build](https://github.com/RC-9246/OIRP/actions/runs/52073222878) and [release jobs](https://github.com/RC-9246/OIRP/actions/runs/52073647325) matched the three public downloads and their checksums. All 34 deployed files matched the Web ZIP. The downloaded Mac kit built locally on Apple silicon. An ordinary alpha.2 to alpha.3 upgrade retained two synthetic writing responses, their separate word counts, the flag and the running clock. Separate isolated WebKit test builds recovered a saved attempt after forced termination, rollback and re-upgrade. These results cover committed data only.

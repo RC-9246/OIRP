@@ -20,20 +20,20 @@ Download the ZIP and its matching `.zip.sha256` file from the same release into 
 ## Before a timed test
 
 1. Use one app window or tab. Select **Practice** and try **Listening → Check headphones**. Check **Speaking** separately by recording and playing back a short sample. Allow microphone access only when needed.
-2. Use the original *Harbour* paper or choose **Import paper** and confirm an [authorised four-skill JSON file](papers.md) with embedded audio, up to 160 MiB. Check the selected title, sound and answers. Replacing or removing the single imported paper retains results but can prevent later AI review of old attempts. Keep the original file.
+2. Use *Harbour* or open [Library](library.md) and preview your authorised paper (JSON up to 160 MiB). Save a local copy. Verify every section, the answer keys and the four recordings. Only complete papers can be approved for exam mode.
 3. Switch to **Exam mode → Start full test**. Confirm the fictional ID, read the instructions, check the headphones, then choose **Start test → Play**. The timed sections continue through interruptions. After a restart check the remaining time and latest saved answers. An abrupt exit may lose recent edits. Speaking recordings do not resume.
 
 ## Back up and update
 
 Finish any active attempt first. Open each **Results** entry and use **Export JSON**. Save wanted clips separately with **Save WAV** before quitting or reloading. Check that the exports open. Reports can include answers and keys. They omit audio, settings and notes and cannot restore an attempt. Keep private copies outside the application and server folders.
 
-- **Desktop** — quit, then back up `session.json` and `paper.json` together if present in the profile below. Protect these readable files. Keep the old application and install the new version in a fresh folder. Open just the new copy and check past results, selected paper and audio. Both versions use the same profile. Cross-version migration and downgrade compatibility are unverified. If loading fails, retain the backup and current files and avoid overwriting either.
+- **Desktop** — quit, then back up `Library/`, `session.json` and the previous `paper.json` together if present in the profile below. Protect these readable files. Keep the old application and install the new version in a fresh folder. Open just the new copy and check past results, selected paper and audio. Both versions use the same profile. A previous single paper can migrate. Older builds cannot read the new library. Restore a matching backup for rollback. If loading fails, retain the backup and current files and avoid overwriting either.
 - **Web** — keep the same browser profile, scheme, host and port. For a local update, serve the newly extracted folder at the old address. Open online, close all OIRP tabs and reopen. Check **App cached**, history and the paper before going offline. A different origin has separate data. Browser cleanup or quota limits can erase local records.
 
 ## Remove only what you intend
 
 - **Saved keys** — in **AI settings**, reveal the primary and second reviewer fields as needed. Select **Clear key** for each used slot, switch off **Enable optional reviews** and choose **Save settings**. Disabling alone can leave saved desktop keys. Close every Web tab to release temporary tokens. Revoke a key at its provider separately if needed.
-- **Individual records** — in **Results**, use the × beside the chosen entry and confirm. On the test desk open the paper selector and choose **Remove imported paper**. Original files and exports remain wherever you saved them.
+- **Individual records** — in **Results**, use the × beside the chosen entry and confirm. Choose **Library → Manage → Delete paper** to remove all revisions. Scores remain but later reviews may be unavailable. Original files and exports remain wherever you saved them.
 - **macOS** — quit and move the app and unneeded kit to Trash. To erase local records, use Finder → Go → Go to Folder and remove only `~/Library/Application Support/OIRP`. A crash may leave a temporary `microphone-take.wav` there. If needed, use Keychain Access to remove only service `org.oirp.desktop.model`, accounts `primary` and `secondary`. Review [microphone access](https://support.apple.com/guide/mac-help/control-access-to-the-microphone-on-mac-mchla1b1e1fe/mac) for OIRP.
 - **Windows** — quit and remove the extracted application folder. To erase records, remove only `%LOCALAPPDATA%\OIRP`. This also removes its generated audio, WebView2 profile and user-bound `primary.dpapi` and `secondary.dpapi` files. Keep the shared WebView2 Runtime. The [desktop microphone switch](https://support.microsoft.com/en-us/windows/privacy/turn-on-app-permissions-for-your-microphone-in-windows) can affect other applications.
 - **Web** — remove any installed shortcut and stop the local server. For a targeted reset in Chromium DevTools → Application, unregister only the [service worker](https://developer.chrome.com/docs/devtools/progressive-web-apps) for the exact OIRP `/app/` scope, remove its [cache](https://developer.chrome.com/docs/devtools/storage/cache) named `oirp-static:<scope>:<digest>` and delete [IndexedDB](https://developer.chrome.com/docs/devtools/storage/indexeddb) database `OIRP-Web` if no other OIRP copy on that origin needs it. Close the tab. Review [site microphone permission](https://support.google.com/chrome/answer/2693767?hl=en). Other apps on the same origin can share permissions and storage. Avoid clearing the whole site or browser.
@@ -50,7 +50,7 @@ OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关�
 - **Windows x64**　使用受支持的 64 位 Windows 桌面系统，准备英语 SAPI 桌面语音及 [WebView2 Evergreen Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)。完整解压后打开 `OIRP\OIRP.exe`，保留同目录的文件。程序未签名，自带 .NET 10。首次启动生成四段 WAV，若失败请检查英语语音并重新打开。
 - **Web**　在桌面浏览器中联网打开[网页版](https://rc-9246.github.io/OIRP/app/)，或只在解压出的 `OIRP` 目录运行 `python3 -m http.server 8765 --bind 127.0.0.1`。Windows 可用 `py -3` 替换 `python3`。打开[本机入口](http://127.0.0.1:8765/app/)，等页脚出现 **App cached** 后先试一次离线刷新。用 Ctrl+C 关闭本机服务。私人文件应另存。内置听力需浏览器认定的本地英语语音。录音需要 HTTPS 或回环地址、麦克风授权及 AudioWorklet。[浏览器限制](web.md)
 
-请仅打开一个实例。选 **练习模式 → 听力 → 耳机试音**，再单独进入**口语**试录、回放。可以用内置原创卷 *Harbour*，或**导入试卷**并确认一份[有权使用的四科 JSON](papers.md)。文件须嵌入听力音频，最大 160 MiB。先核对标题、声音和答案。只保留一份自备卷，替换或移除后仍保留成绩，旧答卷可能无法重新请求 AI 评分。请另存原卷。
+请仅打开一个实例。选 **练习模式 → 听力 → 耳机试音**，再单独进入**口语**试录、回放。可用内置原创卷 *Harbour* 或在[题库](library.md)中导入自备的授权试卷（JSON 最高 160 MiB）。预览并保存后，逐项核对四科、答案和音轨，再确认用于严格考试。请另存原卷。
 
 选 **严格考试 → 开始全科模拟**，核对模拟考号、阅读说明并试音，再点 **开始考试 → Play**。中断期间继续计时。重开后核对剩余时间与已保存的答案。突然退出可能丢失最近的编辑，口语录音无法续录。
 
@@ -58,13 +58,13 @@ OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关�
 
 先完成当前作答。在**成绩记录**逐条**导出 JSON**，退出或刷新前另行**导出 WAV**。检查文件可打开，保存在程序目录和网站目录以外的私人位置。报告可能包含作答和答案表，不含录音、设置或笔记，不能用来恢复答卷。
 
-- **桌面端**　退出后，将下方数据目录中已有的 `session.json` 和 `paper.json` 一同备份并妥善保护。保留旧版，在新文件夹安装。仅启动新版，核对历史记录、当前试卷和播放情况。新旧版本共用数据，尚未验证跨版本迁移和降级兼容性。加载失败请保留备份和现有文件，避免覆盖。
+- **桌面端**　退出后，将下方数据目录中已有的 `Library/`、`session.json` 和旧版 `paper.json` 一同备份并妥善保护。保留旧版，在新文件夹安装。仅启动新版，核对历史记录、当前试卷和播放情况。新旧版本共用数据，支持迁移旧版单卷，旧版无法读取新题库。回退请使用对应版本的备份。加载失败请保留备份和现有文件，避免覆盖。
 - **Web**　保持浏览器个人资料、协议、主机及端口不变。本地版用新目录在原地址重新提供服务。在线打开一次，关闭所有 OIRP 标签页后重开，检查缓存提示、历史和试卷。不同来源的数据相互独立。浏览器清理或配额限制可能导致记录丢失。
 
 ### 按需清理
 
 1. **密钥**　在 **AI 设置** 中按需展开主评分和复校模型，分别选择**清除密钥**，再关闭**启用可选评分**并**保存设置**。仅关闭评分可能保留桌面密钥。关闭全部 Web 标签页可释放临时令牌。如需撤销密钥，请在服务商处另行处理。
-2. **单项记录**　在**成绩记录**中点相应条目的 × 并确认。在首页点击试卷名称，选择**移除导入试卷**。原文件和导出文件需单独管理。
+2. **单项记录**　在**成绩记录**中点相应条目的 × 并确认。在**题库 → 管理 → 删除试卷**中确认移除全部版本，历史成绩保留，但可能无法重新评分。原文件和导出文件需单独管理。
 3. **macOS**　退出后将应用及不需要的安装目录移入废纸篓。如需删除全部数据，在访达选择“前往 → 前往文件夹”，仅移除 `~/Library/Application Support/OIRP`。异常中断可能留下临时文件 `microphone-take.wav`。如有残留，可在“钥匙串访问”中仅移除服务 `org.oirp.desktop.model` 下的 `primary` 和 `secondary` 条目。在系统设置的“隐私与安全性 → 麦克风”中检查 OIRP 权限。
 4. **Windows**　退出后移除解压出的程序目录。如需清空数据，只移除 `%LOCALAPPDATA%\OIRP`。这也会移除缓存语音、专用 WebView2 数据及当前用户的 `primary.dpapi`、`secondary.dpapi`。保留共用的 WebView2 运行时。系统的桌面应用麦克风开关可能影响其他应用。
 5. **Web**　删除已安装的快捷方式，停止本地服务。在 Chromium 开发者工具的“应用”中，仅注销作用域对应 OIRP `/app/` 的服务工作线程，移除对应的 `oirp-static:<scope>:<digest>` 缓存。确认同一来源的其他 OIRP 实例不需要数据后，可删除 IndexedDB 的 `OIRP-Web` 数据库。关闭页面，在网站权限中检查麦克风授权。同源应用可能共用权限和存储，避免清空整个网站或浏览器的数据。

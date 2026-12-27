@@ -1,0 +1,33 @@
+{
+  "format": "oirp-draft",
+  "version": 1,
+  "paper": {
+    "version": 1,
+    "id": "lending-shed-gt",
+    "title": "The Lending Shed · Writing",
+    "track": "General Training",
+    "writing": [
+      {
+        "min": 150,
+        "prompt": "Allow about 20 minutes for this task.\n\nYou borrowed some tools from a community lending shed. When you went to return them, the shed was closed during its advertised opening hours.\n\nWrite a letter to the volunteer coordinator. In your letter\n• explain which tools you borrowed and when you tried to return them\n• describe a problem the delay has caused you\n• suggest how you could return the tools this week.\n\nWrite at least 150 words. You do not need to include addresses.\n\nBegin your letter with\nDear Coordinator,"
+      },
+      {
+        "min": 250,
+        "prompt": "Allow about 40 minutes for this task.\n\nSome communities lend equipment to residents for free. Others charge a small fee each time an item is borrowed to pay for maintenance.\n\nWhich approach do you think works better for a community? Give reasons for your view and include relevant examples from your knowledge or experience.\n\nWrite at least 250 words."
+      }
+    ]
+  },
+  "sources": [
+    {
+      "ref": "writing.1",
+      "page": "",
+      "note": "OIRP original · The Lending Shed, letter task."
+    },
+    {
+      "ref": "writing.2",
+      "page": "",
+      "note": "OIRP original · The Lending Shed, discussion of borrowing fees."
+    }
+  ],
+  "missing": []
+}

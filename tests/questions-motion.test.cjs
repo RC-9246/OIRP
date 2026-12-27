@@ -128,5 +128,11 @@ check('navigation delegates a bounded destination even for a visible answer, wit
   Questions.focus(root,9,scroll);
   Questions.focus(root,1,scroll);
   assert.deepEqual(calls,[606,513,1431,0]);
+  position(row(8).querySelector('input'),375.25,22.375);
+  Questions.focus(root,8,scroll);
+  assert.equal(calls.at(-1),612.25);
+  position(row(8).querySelector('input'),399.25,22.375);
+  Questions.focus(root,8,scroll);
+  assert.equal(calls.at(-1),600);
   assert.equal(root.scrollTop,400);
 });

@@ -29,12 +29,16 @@ function storage() {
   const rows = new Map();
   let busy=false;
   const db={
+    puts:[],
     createObjectStore(){},
     transaction(){
       assert.equal(busy,false,'overlapping transaction');
       busy=true;
       const tx = {objectStore:()=>({
-        put:(value,id)=>run(()=>rows.set(id,value)),
+        put:(value,id)=>{
+          db.puts.push([id,value instanceof Blob?'blob':typeof value]);
+          return run(()=>rows.set(id,value));
+        },
         get:id=>run(()=>rows.get(id)),
         delete:id=>run(()=>rows.delete(id))
       })};
@@ -42,7 +46,13 @@ function storage() {
         const request={};
         setImmediate(()=>{
           busy=false;
-          if(db.fail){db.fail=false;tx.onabort();return;}
+          if(db.fail){
+            const fail=db.fail;
+            db.fail=false;
+            request.error=tx.error=typeof fail==='function'?fail():null;
+            tx.onabort();
+            return;
+          }
           request.result=action();
           request.onsuccess?.();
           tx.oncomplete();
@@ -94,6 +104,162 @@ test('Large Unicode papers use one UTF-8 Blob and reload after a failed replacem
   await reload('savePaper',{data:''});
   assert.equal(await reload('loadPaper'),'');
   assert.equal(rows.size,0);
+});
+
+const paperA='p-'+'1234567890abcdef'.repeat(2), paperB='p-'+'b'.repeat(32);
+const example=JSON.stringify({title:'原创试卷',key:['Blue'],version:1});
+const blobFailure={name:'UnknownError',message:'Error preparing Blob/File data to be stored in object store'};
+
+test('WebKit Blob preparation failure retries the same paper as text once, before queued operations',async()=>{
+  const {indexedDB,db}=storage(), {call,calls}=browser({indexedDB});
+  const data=JSON.stringify({title:'原创试卷',audio:'A'.repeat(8*1024**2)});
+  for(const [op,read,id] of [['savePaper','loadPaper','paper'],['saveLibrary','loadLibrary','library:'+paperA]]){
+    db.puts.length=0;
+    db.fail=()=>blobFailure;
+    const [saved,loaded]=await Promise.all([call(op,{id:paperA,data}),call(read,{id:paperA})]);
+    assert.equal(saved,true);
+    assert.equal(loaded===data,true);
+    assert.deepEqual(db.puts,[[id,'blob'],[id,'string']]);
+  }
+  assert.equal(calls.length,0);
+});
+
+test('WebKit retry is limited to the exact Blob failure and preserves the last committed paper',async()=>{
+  const {indexedDB,db}=storage(), {call}=browser({indexedDB});
+  const data=JSON.stringify({audio:'A'.repeat(8*1024**2)});
+  await call('saveLibrary',{id:paperA,data:example});
+  for(const failure of [{...blobFailure,name:'QuotaExceededError'},{...blobFailure,name:'NotAllowedError'},
+    {...blobFailure,message:'Unrelated error'},null]){
+    db.puts.length=0;
+    db.fail=()=>failure;
+    await assert.rejects(call('saveLibrary',{id:paperA,data}),/storage failed/);
+    assert.equal(db.puts.length,1);
+  }
+  db.puts.length=0;
+  db.fail=()=>{db.fail=()=>blobFailure; return blobFailure;};
+  await assert.rejects(call('saveLibrary',{id:paperA,data}),/storage failed/);
+  assert.equal(db.puts.length,2);
+  assert.equal(await call('loadLibrary',{id:paperA}),example);
+  db.puts.length=0;
+  db.fail=()=>blobFailure;
+  await assert.rejects(call('saveLibrary',{id:'index',data:'[]'}),/storage failed/);
+  assert.equal(db.puts.length,1);
+});
+
+test('WebKit retry is cancelled on strict mode or loss of page ownership',async()=>{
+  const data=JSON.stringify({audio:'A'.repeat(8*1024**2)});
+  for(const op of ['savePaper','saveLibrary']){
+    const {indexedDB,db,rows}=storage(), {call,events}=browser({indexedDB});
+    db.fail=()=>{call('setStrict',{value:true}); return blobFailure;};
+    await assert.rejects(call(op,{id:paperA,data}),/timed/);
+    assert.equal(db.puts.length,1);
+    await call('setStrict',{value:false});
+    db.fail=()=>{events.dispatchEvent(new Event('pagehide')); return blobFailure;};
+    await assert.rejects(call(op,{id:paperA,data}),/page has closed/);
+    assert.equal(db.puts.length,2);
+    assert.equal(rows.size,0);
+  }
+});
+
+test('Library revisions and index survive reload independently of the legacy paper and session',async()=>{
+  const {rows,indexedDB,db}=storage(), {call,calls}=browser({indexedDB});
+  const old='{"title":"Legacy paper"}', session='{"history":[]}', index=JSON.stringify([paperA,paperB]);
+  await call('save',{data:session});
+  await call('savePaper',{data:old});
+  assert.equal(await call('loadLibrary',{id:'index'}),'');
+  const large=JSON.stringify({title:'音频',audio:'x'.repeat(8*1024**2)});
+  const results=await Promise.all([call('saveLibrary',{id:paperA,data:example}),
+    call('saveLibrary',{id:paperB,data:large}),call('saveLibrary',{id:'index',data:index})]);
+  assert.deepEqual(results,[true,true,true]);
+  assert.equal(rows.size,5);
+  assert.equal([...rows.values()].filter(v=>v instanceof Blob && v.size===Buffer.byteLength(large)).length,1);
+  const reload=browser({indexedDB}).call;
+  assert.equal(await reload('loadLibrary',{id:'index'}),index);
+  assert.equal(await reload('loadLibrary',{id:paperA}),example);
+  assert.equal(await reload('loadLibrary',{id:paperB}),large);
+  db.fail=true;
+  await assert.rejects(reload('saveLibrary',{id:paperA,data:'{}'}),/storage failed/);
+  assert.equal(await reload('loadLibrary',{id:paperA}),example);
+  await assert.rejects(reload('saveLibrary',{id:'index',data:'{'}));
+  assert.equal(await reload('loadLibrary',{id:'index'}),index);
+  assert.equal(await reload('saveLibrary',{id:paperB,data:''}),true);
+  assert.equal(await reload('loadLibrary',{id:paperB}),'');
+  assert.equal(await reload('loadLibrary',{id:paperA}),example);
+  assert.equal(await reload('saveLibrary',{id:'index',data:''}),true);
+  assert.equal(await reload('loadLibrary',{id:paperA}),example);
+  assert.equal(await reload('loadPaper'),old);
+  assert.equal(await reload('load'),session);
+  assert.equal(calls.length,0);
+});
+
+test('Library validates IDs, UTF-8 index limits and stored byte counts without changing other documents',async()=>{
+  const {rows,indexedDB}=storage(),{call}=browser({indexedDB});
+  for(const id of [undefined,null,1,{},[paperA],'','paper','session','constructor','../index','Index',
+    'index\n',paperA+'0',paperA.slice(0,-1),paperA.toUpperCase(),'p-'+'x'.repeat(32)]){
+    for(const op of ['saveLibrary','loadLibrary'])await assert.rejects(call(op,{id,data:example}),/library/i);
+  }
+  assert.equal(rows.size,0);
+  const MiB=1024**2;
+  const limit='"'+'纸'.repeat(Math.floor((4*MiB-2)/3))+'  "';
+  assert.equal(Buffer.byteLength(limit),4*MiB);
+  await call('saveLibrary',{id:'index',data:limit});
+  await assert.rejects(call('saveLibrary',{id:'index',data:limit+' '}),/4 MiB/);
+  assert.equal(await call('loadLibrary',{id:'index'}),limit);
+  await assert.rejects(call('saveLibrary',{id:paperA,data:42}));
+  await assert.rejects(call('saveLibrary',{id:paperA,data:'invalid JSON'}));
+  await assert.rejects(call('saveLibrary',{id:paperA,data:' '.repeat(160*MiB+1)}),/160 MiB/);
+  const [key]=rows.keys();
+  rows.set(key,new Blob([limit+' ']));
+  await assert.rejects(call('loadLibrary',{id:'index'}),/4 MiB/);
+  rows.set(key,{wrong:true});
+  await assert.rejects(call('loadLibrary',{id:'index'}));
+  assert.equal(await call('saveLibrary',{id:'index',data:'[]'}),true);
+});
+
+test('Library observes tab ownership and rejects reads or mutations during a timed test',async()=>{
+  const {indexedDB,rows}=storage();
+  const blocked=browser({indexedDB,navigator:{locks:{request:async(name,options,callback)=>{
+    assert.equal(name,'OIRP-Web:local');
+    assert.equal(options.ifAvailable,true);
+    return callback(null);
+  }}}}).call;
+  for(const op of ['loadLibrary','saveLibrary'])
+    await assert.rejects(blocked(op,{id:paperA,data:example}),/another tab/);
+  assert.equal(rows.size,0);
+  const {call}=browser({indexedDB});
+  const pending=call('saveLibrary',{id:paperA,data:example});
+  const checked=assert.rejects(pending,/timed/);
+  await call('setStrict',{value:true});
+  await checked;
+  for(const op of ['loadLibrary','saveLibrary','exportPaper'])
+    await assert.rejects(call(op,{id:paperA,data:example,name:'test.json'}),/timed/);
+  await call('setStrict',{value:false});
+  assert.equal(await call('loadLibrary',{id:paperA}),'');
+  assert.equal(await call('saveLibrary',{id:paperA,data:example}),true);
+});
+
+test('Library downloads text or JSON as UTF-8 with a safe filename and does not send a request',async()=>{
+  const clicks=[],blobs=[],revoked=[];
+  const {call,calls}=browser({
+    URL:{createObjectURL:file=>{blobs.push(file);return 'blob:local'+blobs.length},
+      revokeObjectURL:url=>revoked.push(url)},
+    document:{createElement:()=>({click(){clicks.push(this.download)},remove(){}}),body:{append(){}}},
+    setTimeout:callback=>callback()
+  });
+  for(const name of ['../paper.json','paper.json.html','test.wav','file.txt\n','a/b.txt','a\\b.json','.json'])
+    await assert.rejects(call('exportPaper',{name,data:example}));
+  await assert.rejects(call('exportPaper',{name:'sample.txt',data:[]}));
+  await assert.rejects(call('exportPaper',{name:'sample.txt',data:' '.repeat(160*1024**2+1)}));
+  await assert.rejects(call('exportPaper',{name:'sample.json',data:example,base64:true}));
+  assert.equal(await call('exportPaper',{name:'OIRP-example.json',data:example}),true);
+  assert.equal(await call('exportPaper',{name:'OIRP-zh_CN.txt',data:'请只整理原创内容。'}),true);
+  assert.deepEqual(clicks,['OIRP-example.json','OIRP-zh_CN.txt']);
+  assert.match(blobs[0].type,/^application\/json/);
+  assert.match(blobs[1].type,/^text\/plain/);
+  assert.equal(await blobs[0].text(),example);
+  assert.equal(await blobs[1].text(),'请只整理原创内容。');
+  assert.deepEqual(revoked,['blob:local1','blob:local2']);
+  assert.equal(calls.length,0);
 });
 
 test('Strict guard and tab-only credentials, with one exact recipient per slot',async()=>{

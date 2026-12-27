@@ -204,7 +204,7 @@
     return dialog;
   }
 
-  function consent(input,profiles,t,onSend) {
+  function consent(input,profiles,t,onSend,replacing=false) {
     const writing=input.type==='writing';
     const options=profiles.map(p=>{
       try{
@@ -231,6 +231,7 @@
       <h2>${t('Review what will be sent','确认发送内容')}</h2>
       <p>${t('Only selected services receive your work and scoring instructions. They may log requests or charge your account. Choose services you trust.','只有勾选的服务会收到上述科目的材料和评分提示词。服务商可能记录请求并收费，请仅选择可信的服务。')}</p>
       ${body}
+      ${replacing?`<p class="rv-error">${t('A new review with usable evidence will replace your current feedback for this section. Export your results first to keep both.','新评分含有效依据时将替换本单科已有的反馈。如需保留两份，请先导出成绩。')}</p>`:''}
       <div class="rv-actions"><p class="rv-mini">${t('The estimate is saved with this attempt. No automatic retries.','估分将保存在本次记录中。失败后不会自动重试。')}</p>
       <div class="actions"><button class="light" data-close>${t('Cancel','取消')}</button>
       <button class="primary" data-rv-send>${t('Send for review','发送并评分')}</button></div></div></div>`,'rv-dialog');
@@ -299,8 +300,10 @@
 
   function essays(entry,tasks,t) {
     return [1,2].map(n=>{
-      const response=entry.answers?.[n]||'',count=Core.words(response),task=tasks?.[n-1];
+      const response=entry.answers?.[n]||'',count=Core.writingCount(response),task=tasks?.[n-1];
       const chart=task?.chart;
+      const figure=!task?.figure?'':task.figure.startsWith('data:image/png;base64,')?
+        `<img class="rv-figure" alt="${t('Task diagram','题目插图')}" src="${h(task.figure)}">`:`<pre class="rv-figure">${h(task.figure)}</pre>`;
       const plan=chart?`<table class="rv-chart"><caption>${h(chart.title)} · ${h(chart.unit)}</caption><thead><tr><th></th>
         ${chart.series.map(s=>`<th scope="col">${h(s.name)}</th>`).join('')}</tr></thead><tbody>
         ${chart.labels.map((label,i)=>`<tr><th scope="row">${h(label)}</th>${chart.series.map(s=>`<td>${h(s.values[i])}</td>`).join('')}</tr>`).join('')}
@@ -308,7 +311,7 @@
       return `<article class="rv-essay">
         <div class="rv-flex"><h3>${t('Task ','任务 ')}${n}</h3>
         <span class="rv-count ${count<(n===1?150:250)?'under':''}">${count} ${t('words','词')} · ${n===1?150:250} ${t('minimum','词起')}</span></div>
-        ${task?`<details><summary>${t('Task prompt','题目')}</summary><p>${h(task.prompt)}</p>${plan}</details>`:''}
+        ${task?`<details><summary>${t('Task prompt','题目')}</summary><p>${h(task.prompt)}</p>${plan}${figure}</details>`:''}
         <p>${h(response)||t('No response.','未作答。')}</p>
       </article>`;
     }).join('');
@@ -362,7 +365,7 @@
       const cards=results.map(({skill,report,elapsed,answers})=>{
         const score=scores.get(skill);
         const meta=report?`${report.raw} / ${report.total} ${t('correct','题正确')}`:
-          skill==='writing'?`${Core.words(answers?.[1])} + ${Core.words(answers?.[2])} ${t('words','词')}`:
+          skill==='writing'?`${Core.writingCount(answers?.[1])} + ${Core.writingCount(answers?.[2])} ${t('words','词')}`:
           `${clock(Number(elapsed)||0)} · ${clips.length} ${t('clips','段录音')}`;
         return `<button data-rv-skill="${h(skill)}" aria-pressed="${selected===skill}">
           <span>${icon(skill,18)} ${t(...names[skill])}</span>
@@ -414,21 +417,26 @@
           const feedback=await Grader.grade(input,chosen,nativeCall);
           if(!record.reviews)record.reviews={};
           const prior=record.reviews[skill];
-          if(prior?.reviews?.some(r=>!r.error)&&feedback.reviews.every(r=>r.error)){
+          const usable=r=>!r.error&&r.tasks?.some(task=>Object.values(task.criteria||{}).some(c=>Number.isFinite(c.band)&&c.evidence));
+          if(prior?.reviews?.some(r=>!r.error)&&!feedback.reviews.some(usable)){
             const notice=t('Update failed. The previous review is shown.','更新失败，仍显示上次评分。');
-            prior.flags=[...new Set([notice,...feedback.reviews.map(r=>r.error),...(prior.flags||[])])];
+            record.reviews[skill]={...prior,flags:[...new Set([notice,...feedback.reviews.map(r=>r.error).filter(Boolean),...(prior.flags||[])])]};
           } else {
             record.reviews[skill]=feedback;
           }
-          await save();
+          try{if(await save()===false)throw Error()}catch{
+            if(prior)record.reviews[skill]=prior;
+            else delete record.reviews[skill];
+            toast(t('Could not save the review. Previous feedback was kept.','评分保存失败，已保留原反馈。'));
+          }
         }catch(error){
-          toast(error?.message||t('Review unavailable.','暂时无法评分。'));
+          toast(t('Review unavailable.','暂时无法评分。'));
         }finally{
           const update=busy.get(skill);
           busy.delete(skill);
           update?.(skill);
         }
-      });
+      },!!record.reviews?.[skill]);
     }
     function section(){
       const row=results.find(r=>r.skill===selected);
@@ -449,27 +457,66 @@
       const unavailable=!paper?.[row.skill];
       const configured=prefs.aiEnabled&&prefs.profiles?.length;
       const pending=busy.has(row.skill);
+      const manual=globalThis.ManualReview&&globalThis.ManualGrades;
       body.innerHTML=`<div class="rv-flex rv-toolbar">
         <div><h3>${t('AI feedback','AI 评分')}</h3><p>${unavailable?t('The original paper is no longer available.','未找到本次作答对应的原试卷。'):
           pending?t('Waiting for the selected reviewers…','正在等待模型返回结果…'):
+          !configured&&manual?t('API off. You can still copy a prompt and import feedback.','API 未启用。仍可复制提示词并导入评分。'):
           !configured?t('Off. Your answers stay on this device.','未启用。作答保留在本机。'):
           writing?t('Task 2 carries twice the weight of Task 1.','任务 2 的权重是任务 1 的两倍。'):
           t('Pronunciation and timed fluency require an audio model and recordings.','发音与实际流利度评分需要录音和音频模型。')}</p></div>
         <div class="rv-group">
           <button class="light" data-rv-config>${icon('adjust',17)} ${t('Settings','设置')}</button>
-          <button class="primary" data-rv-grade ${unavailable||pending?'disabled':''}>${icon('spark',17)}
-            ${configured?t('Request review','申请评分'):t('Set up AI','配置 AI')}</button>
+          ${manual?`<button class="${configured?'light':'primary'}" data-rv-manual ${unavailable||pending?'disabled':''}>
+            ${icon('note',17)} ${t('Manual review · no key','手动评分 · 免密钥')}</button>`:''}
+          <button class="${configured||!manual?'primary':'light'}" data-rv-grade ${unavailable||pending?'disabled':''}>${icon('spark',17)}
+            ${configured?t('Request review','申请评分'):manual?t('Set up API','配置 API'):t('Set up AI','配置 AI')}</button>
         </div>
       </div>
-      ${feedback?Grader.render(feedback):''}
+      ${feedback?Grader.render({...feedback,lang:prefs.lang}):''}
       ${writing?essays(row,paper?.writing,t):recordings(clips,transcript,t)}`;
       get('[data-rv-config]').onclick=openSettings;
+      const input=()=>writing?{type:'writing',lang:prefs.lang,track:paper.track,prompts:paper.writing,
+        answers:[row.answers?.[1]||'',row.answers?.[2]||'']}:
+        {type:'speaking',lang:prefs.lang,track:paper.track,prompts:paper.speaking,clips,transcript};
       get('[data-rv-grade]').onclick=()=>{
-        if(unavailable||pending)return;
-        const input=writing?{type:'writing',lang:prefs.lang,track:paper.track,prompts:paper.writing,
-          answers:[row.answers?.[1]||'',row.answers?.[2]||'']}:
-          {type:'speaking',lang:prefs.lang,prompts:paper.speaking,clips,transcript};
-        askForReview(row.skill,input);
+        if(!unavailable&&!busy.has(row.skill))askForReview(row.skill,input());
+      };
+      if(manual)get('[data-rv-manual]').onclick=()=>{
+        const skill=row.skill;
+        const current=()=>page.isConnected&&page.parentNode===root&&selected===skill&&
+          record.results.includes(row)&&!busy.has(skill)&&record.reviews?.[skill]===feedback;
+        if(unavailable||!current())return;
+        ManualReview.open({
+          // Older saved papers may predate paperKey. The request also binds
+          // the original prompts, exact responses and attempt identifier.
+          input,tr:t,attemptId:record.startedAt??record.id,paperKey:record.paperKey??paper.id??'legacy',
+          current,hasPrior:!!feedback,
+          onTranscript:value=>{
+            session.transcript=transcript=value;
+            get('[data-rv-transcript]').value=value;
+          },
+          apply:async report=>{
+            if(!current())return false;
+            busy.set(skill,refresh);
+            const previous=record.reviews;
+            record.reviews={...previous,[skill]:report};
+            try{
+              if(await save()===false)throw Error();
+              return true;
+            }catch{
+              // Preserve concurrent changes to any other skill.
+              if(feedback)record.reviews[skill]=feedback;
+              else delete record.reviews[skill];
+              if(!previous&&!Object.keys(record.reviews).length)delete record.reviews;
+              return false;
+            }finally{
+              const update=busy.get(skill);
+              busy.delete(skill);
+              update?.(skill);
+            }
+          }
+        });
       };
       if(!writing){
         const field=get('[data-rv-transcript]');

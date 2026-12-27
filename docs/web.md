@@ -29,7 +29,7 @@ On Windows, use `py -3` in place of `python3`. Open [the local application](http
 
 Private browsing, a full disk, site eviction or clearing site data can remove progress or prevent saves. After a save warning, keep the tab open and export available results. Clearing the site's storage can affect other apps on that origin. OIRP does not sync browser records with desktop clients.
 
-Keep the original JSON outside browser storage. This version can read older paper records and stores imports of 8 MiB or more as UTF-8 blobs. Alpha.1 cannot read that format. Before a downgrade, finish any active attempt, keep the original file and remove the import in the new client. Quotas, memory and decoder support can still limit imports under 160 MiB.
+Keep [paper exports](library.md) outside browser storage. The previous single document can migrate. Older builds cannot open the new library. Large records normally use UTF-8 blobs. A specific WebKit blob preparation error causes one retry as text. Storage quotas, memory and codec support still apply. A 160 MiB format limit does not guarantee browser capacity.
 
 ## Listening and speaking
 
@@ -71,7 +71,7 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 
 隐私浏览、空间不足、系统回收或清除站点数据可能导致无法保存或进度丢失。遇到保存错误时请保持页面打开，导出已有结果。清除站点存储可能影响同源的其他应用。网页端与桌面端之间不自动同步。
 
-请单独保留试卷 JSON 原件。当前版本能读旧格式，8 MiB 起的导入卷会按 UTF-8 文件对象保存。Alpha.1 无法读取这种格式。降级前请先完成考试，保存原文件，再在新版中移除导入卷。即使在 160 MiB 内，容量、内存或媒体解码能力也可能限制导入。
+请在浏览器外另存[试卷](library.md)。旧版单卷支持迁移，旧版客户端无法读取新题库。大文件通常使用 UTF-8 文件对象，遇到特定的 WebKit 文件对象准备错误会以文本重试一次。即使未超出 160 MiB 格式上限，容量、内存或编解码能力也可能限制导入。
 
 ## 听力和口语
 

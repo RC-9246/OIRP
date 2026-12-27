@@ -3,12 +3,22 @@
   'use strict';
   const {$,$$,h,icon,logo,dialog,toast,ask,modal}=UI;
   const root=$('#app');
+  if (window.webkit?.messageHandlers?.oirp && !window.oirpWeb && !window.oirpWindows)
+    document.documentElement.classList.add('native-mac');
   const builtin={version:1,id:'harbour-01',title:'Harbour',track:'Academic',
     listening:LISTENING,reading:READING,writing:WRITING,speaking:Speaking.paper};
   if(window.oirpWindows)builtin.listening.forEach(p=>p.audio=p.audio.replace(/\.m4a$/,'.wav'));
   const general=Bellhaven(builtin);
   const defaults={mode:'strict',lang:'en',font:0,contrast:'normal',volume:0.8,aiEnabled:false};
   let state={prefs:{...defaults},history:[],active:null},prefs=state.prefs,paper=builtin,imported=null,tracks=[],version=0;
+  const shelf=PaperShelf.create((...args)=>nativeCall(...args));
+  let libraryNotice='',historySource=null,migrationPending=false;
+  const legacy=value=>typeof value==='string'&&/^custom-[a-zA-Z0-9_-]{1,80}$/.test(value);
+  const currentEntry=()=>{
+    const key=shelf.find(state.importId)?.key;
+    return key&&shelf.list().find(e=>e.key===key);
+  };
+  const warning=()=>libraryNotice==='pending'?tr('Some deleted files await cleanup on restart.','部分已删除文件将在下次启动时重试清理。'):libraryNotice?LocalText.error(libraryNotice,tr):'';
   const recordings=new Map();
   const tr=(en,zh)=>prefs.lang==='zh'?zh:en;
   const localised=()=>document.documentElement.lang=prefs.lang==='zh'?'zh-CN':'en';
@@ -20,24 +30,26 @@
   function save(){
     // Audio, in-memory credentials and imported paper bytes are never part of a session.
     const data=JSON.stringify(state,(k,v)=>['key','apiKey','secret','base64','clips'].includes(k)?undefined:v);
-    return nativeCall('save',{data}).catch(()=>toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),10000));
+    return nativeCall('save',{data}).catch(()=>{toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),10000);return false});
   }
   const brand=()=>`<button class="brand" id="brand" aria-label="Home">${logo}<b>OIRP</b><span>Open IELTS Replica Project</span></button>`;
   function page(body,section='home',minimal=false){
     if(dialog.open)dialog.close();
     localised();window.scrollTo(0,0);
     root.innerHTML=`<div class="shell"><header class="top"><div class="topin">${brand()}
-        ${minimal?'':`<nav class="nav-main"><button id="home" class="${section==='home'?'current':''}">${tr('Test desk','考试首页')}</button><button id="history" class="${section==='history'?'current':''}">${tr('Results','成绩记录')}</button></nav>`}
+        ${minimal?'':`<nav class="nav-main"><button id="home" class="${section==='home'?'current':''}">${tr('Test desk','考试首页')}</button><button id="library" class="${section==='library'?'current':''}">${tr('Library','题库')}</button><button id="history" class="${section==='history'?'current':''}">${tr('Results','成绩记录')}</button></nav>`}
         <div class="top-right"><button class="quiet" id="lang">${tr('中文','English')}</button>${minimal?'':`<button class="quiet" id="ai">${icon('adjust',18)} ${tr('AI settings','AI 设置')}</button>`}</div>
       </div></header><div class="stage ${section}">${body}</div>
       <footer class="foot"><span>${tr('Independent, unofficial IELTS practice simulator. Not affiliated with the IELTS owners.','独立非官方雅思模拟器，与雅思考试主办方无隶属关系。')}</span><span>${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
     $('#brand').onclick=home;
-    if(!minimal){$('#home').onclick=home;$('#history').onclick=history;$('#ai').onclick=()=>Review.settings({prefs,save,tr,done:()=>{}})}
-    $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();if(section==='history')history();else home()};
+    if(!minimal){$('#home').onclick=home;$('#library').onclick=()=>library();$('#history').onclick=history;$('#ai').onclick=()=>Review.settings({prefs,save,tr,done:()=>{}})}
+    $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();if(section==='history')history();else if(section==='library')library();else home()};
   }
   function home(){
-    ++version;tracks=[];
+    ++version;tracks=[];historySource=null;
     const strict=prefs.mode==='strict',chosen=paper===builtin||paper===general;
+    const entry=chosen?null:currentEntry(),verified=chosen||entry?.approved;
+    const available=k=>chosen||(entry?.skills.includes(k)&&(!strict||verified));
     const meta={
       listening:tr('4 parts · 40 questions','4 部分 · 40 题'),
       reading:paper.track==='General Training'?tr('3 sections · 40 questions','3 部分 · 40 题'):tr('3 passages · 40 questions','3 篇阅读 · 40 题'),
@@ -45,11 +57,11 @@
       speaking:tr('3 parts · Recorded','3 部分 · 录音面试')
     };
     page(`<div class="deskbar"><div class="paperpicker">
-        <button id="papers">${icon('reading',18)} ${h(paper.track)} <span> / </span> ${h(paper.title)} ${icon('down',15)}</button>
+        <button id="papers">${icon('reading',18)} ${h(paper.track)} <span> / </span> <b>${h(entry?.title||paper.title)}</b> ${icon('down',15)}</button>
         <button id="import">${icon('upload',16)} ${tr('Import paper','导入试卷')}</button></div>
-        <div class="switch" role="group" aria-label="Mode"><button data-mode="strict" aria-pressed="${strict}">${mode('strict')}</button><button data-mode="practice" aria-pressed="${!strict}">${mode('practice')}</button></div>
+        <div class="switch" role="group" aria-label="Mode"><button data-mode="strict" aria-pressed="${strict}" ${verified?'':'disabled'}>${mode('strict')}</button><button data-mode="practice" aria-pressed="${!strict}">${mode('practice')}</button></div>
       </div>
-      <article class="hero">
+      ${verified?`<article class="hero">
         <div class="landscape" aria-hidden="true"></div>
         <div class="hero-body">
           <div class="eyebrow">${h(paper.track)} &nbsp; / &nbsp; ${paper===general?tr('Bellhaven pilot','Bellhaven 试用卷'):chosen?tr('Original test 01','原创试卷 01'):tr('Imported paper','自备试卷')}</div>
@@ -58,66 +70,95 @@
           <div class="startrow"><button class="start" data-start="full">${tr('Start full test','开始全科模拟')} ${icon('right',19)}</button>
           <span>${icon('clock',17)} ${chosen?tr('2 hr 32 min','2 小时 32 分'):tr('Audio + 122 min','听力音轨 + 122 分钟')}</span></div>
         </div>
-      </article>
+      </article>`:`<article class="lib-banner">
+        <div><h2>${tr('Individual practice only','仅限单科练习')}</h2>
+        <p>${tr('Review a complete four-section paper in your library to unlock exam mode.','请在题库中核对完整的四科试卷，核对后可使用严格考试模式。')}</p></div>
+        <button class="light" id="resume-review">${tr('Review in library','去题库核对')}</button></article>`}
       <div class="dividerlabel"><h2>${tr('Individual sections','单科模拟')}</h2><span>${strict?tr('Timed · Auto-submit · No replay','限时 · 自动交卷 · 禁用回放'):tr('Flexible timing · Replay enabled','可暂停 · 允许回放')}</span></div>
-      <div class="tiles">${Object.keys(meta).map((k,i)=>`<button class="tile" data-start="${k}"><div><span class="skill-icon">${icon(k,25)}</span><span class="duration">${[chosen?'32':'≈32','60','60','11–14'][i]} ${tr('min','分钟')}</span></div><div class="skname">${label(k)} ${icon('right',19)}</div><small>${meta[k]}</small></button>`).join('')}</div>
+      <div class="tiles">${Object.keys(meta).map((k,i)=>!available(k)?'':`<button class="tile" data-start="${k}"><div><span class="skill-icon">${icon(k,25)}</span><span class="duration">${[chosen?'32':'≈32','60','60','11–14'][i]} ${tr('min','分钟')}</span></div><div class="skname">${label(k)} ${icon('right',19)}</div><small>${meta[k]}</small></button>`).join('')}</div>
       <div class="assistline">${icon('info',16)} ${tr('Independent, unofficial IELTS practice simulator. No account required. AI review needs your permission.','独立非官方雅思模拟器，无需账号。AI 估分可选，发送内容前会单独确认。')}</div>
       <input id="paperFile" type="file" accept=".json,application/json" hidden>`);
     $$('[data-mode]').forEach(b=>b.onclick=()=>{prefs.mode=b.dataset.mode;save();home()});
     $$('[data-start]').forEach(b=>b.onclick=()=>instructions(b.dataset.start));
     $('#import').onclick=()=>$('#paperFile').click();
-    $('#paperFile').onchange=e=>importPaper(e.target.files[0]);
+    $('#paperFile').onchange=e=>{if(e.target.files[0])library(e.target.files[0])};
+    if($('#resume-review'))$('#resume-review').onclick=()=>library(null,null,entry);
     $('#papers').onclick=choosePaper;
   }
   function choosePaper(){
-    const choices=[builtin,imported,general];
+    const choices=[builtin,currentEntry()?.skills.length?imported:null,general];
     modal(`<h2>${tr('Test papers','选择试卷')}</h2><p class="muted">${tr('Harbour and Bellhaven share Listening and Speaking. Bellhaven has new General Training reading and writing tasks. Neither paper is standardised.','两套原创卷共用听力和口语。Bellhaven 另含培训类阅读和写作。试卷难度未经标准化。')}</p>
-      ${choices.map((p,i)=>!p?'':`<button class="choice" data-paper="${i}"><strong>${h(p.title)}</strong>${h(p.track)} ${p===paper?icon('tick'):''}</button>`).join('')}
-      <div class="actions">${imported?`<button class="light danger" id="deletePaper">${tr('Remove imported paper','移除导入试卷')}</button>`:''}<button class="light" data-close>${tr('Close','关闭')}</button><button class="primary" id="fromFile">${tr('Import paper','导入试卷')}</button></div>`);
+      ${choices.map((p,i)=>!p?'':`<button class="choice" data-paper="${i}"><strong>${h(i===1?currentEntry()?.title:p.title)}</strong>${h(p.track)} ${p===paper?icon('tick'):''}</button>`).join('')}
+      <div class="actions"><button class="light" id="allPapers">${tr('Library','题库')}</button><button class="light" data-close>${tr('Close','关闭')}</button><button class="primary" id="fromFile">${tr('Import paper','导入试卷')}</button></div>`);
     $$('[data-paper]').forEach(b=>b.onclick=()=>{
       paper=choices[Number(b.dataset.paper)];
       prefs.custom=paper===imported;
       if(!prefs.custom)prefs.general=paper===general;
+      else if(!currentEntry()?.approved)prefs.mode='practice';
       save();home();
     });
     $('#fromFile').onclick=()=>{dialog.close();$('#paperFile').click()};
-    if(imported)$('#deletePaper').onclick=async()=>{
-      if(!await ask(tr('Remove this paper?','移除这套试卷？'),tr('Past results will remain. AI review will need the original prompts.','保留历史成绩。没有原题将无法重新进行 AI 评分。'),tr('Remove','移除'),tr('Cancel','取消')))return;
-      await nativeCall('savePaper',{data:''});state.importId=null;imported=null;prefs.custom=false;paper=prefs.general?general:builtin;save();home();
-    };
+    $('#allPapers').onclick=()=>library();
   }
-  async function importPaper(file){
-    if(!file)return;
-    $('#paperFile').value='';
-    if(file.size>160*1024**2){toast(tr('File limit is 160 MiB.','文件大小上限为 160 MiB。'));return}
-    if(!await ask(tr('Import an authorised paper?','导入已获授权的试卷？'),`<p>${h(file.name)}</p>${tr('Only import material you have the right to use. The complete JSON file, including audio and answer keys, stays on this device.','请仅使用自创或合法获授权的材料。包含音轨和答案的完整 JSON 文件会保留在本机。')}${imported?`<p>${tr('This replaces your previous imported paper. Its past results remain.','此操作会替换上一次导入的试卷，历史成绩继续保留。')}</p>`:''}`,tr('Import','导入'),tr('Cancel','取消')))return;
-    const loading=modal(`<h2>${tr('Checking questions and audio…','正在检查题目及音频…')}</h2>`);
-    loading.oncancel=e=>e.preventDefault();
-    try{
-      const data=await file.text();
-      const candidate=Core.validate(JSON.parse(data));
-      const ready=await Exam.loadTracks(candidate);
-      await nativeCall('savePaper',{data});
-      imported=paper=candidate;prefs.custom=true;state.importId='custom-'+Date.now();await save();home();
-      toast(h(paper.title)+' · '+Math.round(ready.reduce((v,a)=>v+a.duration,0)/60)+' min');
-    }catch(e){dialog.close();toast(tr('Paper rejected. ','导入失败。')+String(e.message||e).slice(0,260),9000)}
+  function library(file,preview,reviewEntry){
+    ++version;historySource=null;tracks=[];
+    page('<div id="shelf"></div>','library');
+    const panel=PaperLibrary.open({root:$('#shelf'),shelf,tr,file,notice:warning(),migrationPending,selected:prefs.custom?currentEntry()?.key:null,
+      onSelect:async(entry,value)=>{
+        imported=paper=value;prefs.custom=true;state.importId=entry.key;
+        prefs.mode=entry.approved?'strict':'practice';
+        home();await save();
+      },
+      onRemove:async keys=>{
+        if(!keys.includes(state.importId))return;
+        if(prefs.custom)paper=prefs.general?general:builtin;
+        imported=null;prefs.custom=false;state.importId=null;await save();
+      },
+      onChange:async(entry,previous)=>{
+        if(!previous||shelf.find(state.importId)?.key!==previous.key)return;
+        // A new revision is unreviewed. Never inherit the previous approval.
+        if(prefs.custom)paper=prefs.general?general:builtin;
+        imported=null;prefs.custom=false;state.importId=null;await save();
+      },
+      onEdit:({draft,onSave})=>{
+        ++version;
+        root.innerHTML='<div id="paper-editor"></div>';window.scrollTo(0,0);
+        PaperEditor.open({root:$('#paper-editor'),draft,tr,onCancel:()=>library(),
+          onSave:async value=>{const result=await onSave(value);library(null,result)}});
+      }
+    });
+    if(preview)panel.details(preview.entry,preview.draft,preview.meta);
+    if(reviewEntry){
+      const stamp=version;
+      shelf.get(reviewEntry.key).then(draft=>{
+        if(stamp===version&&draft)return panel.details(reviewEntry,draft);
+      }).catch(e=>toast(LocalText.error(e,tr),8500));
+    }
   }
   function history(){
-    ++version;
+    ++version;historySource=null;
     page(`<div class="page-title"><h1>${tr('Results','成绩记录')}</h1><span>${tr('Recent attempts on this device','本机最近的考试记录')}</span></div>
       <div class="card historylist">${state.history.length?state.history.map((item,i)=>`<div class="historyrow">
       <button data-record="${i}"><span class="skill-icon">${icon(item.skill==='full'?'grid':item.skill)}</span><div><b>${label(item.skill)} · ${h(item.title)}</b><small>${mode(item.mode)} · ${date(item.startedAt)}</small></div>
       <div class="historymarks">${item.results.map(r=>`<span>${label(r.skill)} <b>${r.report?r.report.raw+'/40':item.reviews?.[r.skill]?.estimate??'—'}</b></span>`).join('')}</div>${icon('right')}</button>
-      <button class="quiet" aria-label="Delete" data-delete="${i}">${icon('close',17)}</button></div>`).join(''):
+      <button class="quiet" aria-label="${tr('Delete','删除')}" data-delete="${i}">${icon('close',17)}</button></div>`).join(''):
         `<div class="empty">${icon('clockback',36)}<h2>${tr('No attempts yet','尚无考试记录')}</h2><button class="primary" id="toDesk">${tr('Choose a test','选择考试')}</button></div>`}</div>`,'history');
     if($('#toDesk'))$('#toDesk').onclick=home;
-    $$('[data-record]').forEach(b=>b.onclick=()=>showResult(state.history[+b.dataset.record]));
+    $$('[data-record]').forEach(b=>b.onclick=async()=>{
+      const record=state.history[+b.dataset.record],stamp=++version;
+      if(!getPaper(record))try{
+        const value=await shelf.get(record.paperKey);
+        if(stamp!==version||!state.history.includes(record))return;
+        if(value)historySource={paperKey:record.paperKey,paper:value.paper};
+      }catch(e){toast(LocalText.error(e,tr),8500)}
+      if(stamp===version&&state.history.includes(record))showResult(record);
+    });
     $$('[data-delete]').forEach(b=>b.onclick=async()=>{
       if(!await ask(tr('Delete this attempt?','删除这次作答？'),tr('This removes its answers, notes and estimates from this device.','本机保存的答案、笔记和评分将一并删除。'),tr('Delete','删除'),tr('Cancel','取消')))return;
       const [item]=state.history.splice(+b.dataset.delete,1);recordings.delete(item.startedAt);save();history();
     });
   }
-  function getPaper(record){return record.paperKey==='builtin'?builtin:record.paperKey===general.id?general:record.paperKey===state.importId?imported:null}
+  function getPaper(record){return record.paperKey==='builtin'?builtin:record.paperKey===general.id?general:record.paperKey&&record.paperKey===state.importId&&imported?imported:historySource&&historySource.paperKey===record.paperKey?historySource.paper:null}
   function showResult(record){
     ++version;
     const source=getPaper(record);
@@ -151,6 +192,11 @@
     });
   }
   function instructions(skill,previous=null,identified=false){
+    if(!previous&&paper===imported){
+      const entry=currentEntry();
+      if(!entry || (skill==='full'||prefs.mode==='strict')&&(!entry.approved||!entry.complete)
+        || skill!=='full'&&!entry.skills.includes(skill)){library();return}
+    }
     if(skill==='full'&&prefs.mode==='strict'&&!identified){
       ++version;
       page(`<div class="intro card"><button id="cancel" class="inline">${icon('left',16)} ${tr('Back','返回')}</button>
@@ -207,7 +253,7 @@
       Exam.loadTracks(source).then(list=>{
         if(stamp!==version)return;
         tracks=list;Session.create(skill,m,tracks.map(t=>t.duration));ready=true;update();
-      }).catch(e=>{if(stamp===version)$('#soundlabel').textContent=e.message});
+      }).catch(e=>{if(stamp===version)$('#soundlabel').textContent=LocalText.error(e,tr)});
       $('#soundcheck').onclick=async e=>{
         const b=e.currentTarget;b.disabled=true;
         try{
@@ -248,11 +294,36 @@
       if(!Array.isArray(loaded.history)||!loaded.prefs)throw Error('Unrecognised session format.');
       state=loaded;prefs=state.prefs={...defaults,...state.prefs};
     }
-    const custom=await nativeCall('loadPaper');
-    if(custom)try{imported=Core.validate(JSON.parse(custom))}catch{toast(tr('Imported paper unavailable.','无法读取导入的试卷。'))}
+    try{
+      const alias=legacy(state.legacyImportId)?state.legacyImportId:state.importId;
+      const index=await shelf.init(alias);
+      if(index.migrationError){
+        migrationPending=true;libraryNotice=index.migrationError;
+        // A new selection may replace importId before the next migration retry.
+        if(legacy(alias))state.legacyImportId=alias;
+      }else if(index.migrated)delete state.legacyImportId;
+      if(index.pending.length)libraryNotice='pending';
+      const entry=currentEntry();
+      if(entry&&entry.skills.length){
+        imported=(await shelf.get(entry.key))?.paper||null;
+        if(prefs.custom&&!entry.approved)prefs.mode='practice';
+      }
+    }catch(e){libraryNotice=e;if(legacy(state.importId))state.legacyImportId=state.importId}
+    if(libraryNotice)toast(warning(),9000);
     paper=prefs.custom&&imported?imported:prefs.general?general:builtin;
     if(!state.active){home();return}
-    const source=getPaper(state.active);
+    let source=getPaper(state.active);
+    if(!source){
+      const key=state.active.paperKey;
+      const revision=await shelf.get(key).catch(()=>null);
+      if(revision)source=revision.paper;
+      else if((key===state.importId||key===state.legacyImportId)&&legacy(key)){
+        // A legacy interrupted exam must remain recoverable even on a full disk.
+        const original=await nativeCall('loadPaper');
+        if(original)source=Core.validate(JSON.parse(original));
+      }
+      if(source)historySource={paperKey:key,paper:source};
+    }
     if(!source)throw Error('The local paper for this attempt is unavailable.');
     const attempt=Session.catchUp(state.active,Math.max(Date.now(),state.active.lastSeen||0));
     if(attempt.status==='complete'){completed(attempt);return}
@@ -264,8 +335,8 @@
     await begin(attempt,source);
   }
   init().catch(e=>{
-    root.innerHTML=`<div class="intro card"><h1>OIRP</h1><p>${h(String(e.message||e).slice(0,300))}</p><button class="light" id="retry">Retry</button> ${state.active?'<button class="light" id="discard">Discard interrupted attempt</button>':''}</div>`;
+    root.innerHTML=`<div class="intro card"><h1>OIRP</h1><p>${h(LocalText.error(e,tr))}</p><button class="light" id="retry">${tr('Retry','重试')}</button> ${state.active?`<button class="light" id="discard">${tr('Discard interrupted attempt','放弃中断的考试')}</button>`:''}</div>`;
     $('#retry').onclick=()=>location.reload();
-    if($('#discard'))$('#discard').onclick=async()=>{if(await ask('Discard interrupted attempt?','Only this unfinished test will be removed.','Discard')){state.active=null;await save();home()}};
+    if($('#discard'))$('#discard').onclick=async()=>{if(await ask(tr('Discard interrupted attempt?','放弃中断的考试？'),tr('Only this unfinished test will be removed.','仅移除这次未完成的考试。'),tr('Discard','放弃考试'),tr('Cancel','取消'))){state.active=null;await save();home()}};
   });
 })();

@@ -4,8 +4,8 @@
  * Adapted from aknahin/ielts-on-computer at fe96c87483d59d69556ec94e22a7607c89cc5294
  * lib/{scoring,progress,bandTables,schema}.ts. Copyright (c) 2026 Asrafuzzaman Khan Nahin.
  * MIT license in ../licenses/ielts-on-computer-MIT.txt.
- * This port uses a single, offline four-skill paper. It adds answer constraints,
- * independent marks for choose-N questions, GT support and bounded media checks.
+ * This port adds answer constraints, independent marks for choose-N questions,
+ * single-skill practice, GT support and bounded media checks.
  */
 (() => {
   'use strict';
@@ -19,7 +19,13 @@
   const headings = 'i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx xxi xxii xxiii xxiv xxv xxvi'.split(' ');
   const letters = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
 
-  // Approximation for the on-screen word counter. Punctuation-only runs don't
+  // The practice player's visible writing counter splits at whitespace.
+  // This is a display convention, independent of objective scoring.
+  function writingCount(text) {
+    return String(text ?? '').match(/\S+/gu)?.length || 0;
+  }
+
+  // Approximation for answer limits and evidence. Punctuation-only runs don't
   // count. Hyphenated terms, contractions, decimal values and times count once.
   function words(text) {
     const tokens = String(text ?? '').normalize('NFKC').match(
@@ -151,22 +157,29 @@
     const proto = Object.getPrototypeOf(value);
     check(!proto || Object.getPrototypeOf(proto) === null,where,'expected plain JSON data');
     const allowed = fields.split(' ');
-    for (const key of Object.keys(value)) {
-      check(allowed.includes(key),where,'unsupported field ' + key.slice(0,60).replace(/[^\w.-]/g,'?'));
+    for (const key of Reflect.ownKeys(value)) {
+      check(allowed.includes(key),where,'unsupported field ' + String(key).slice(0,60).replace(/[^\w.-]/g,'?'));
+      const desc=Object.getOwnPropertyDescriptor(value,key);
+      check(desc.enumerable && Object.hasOwn(desc,'value'),where+'.'+key,'expected plain JSON data');
     }
   }
   function list(value,where,min,max=min) {
     check(Array.isArray(value) && value.length >= min && value.length <= max,where,
       'expected ' + (min===max?min:min+'–'+max) + ' entries');
-    for (let i=0; i<value.length; i++) check(Object.hasOwn(value,i),where,'missing array entry');
+    check(Reflect.ownKeys(value).length===value.length+1,where,'unexpected or missing array entries');
+    for (let i=0; i<value.length; i++) {
+      const desc=Object.getOwnPropertyDescriptor(value,i);
+      check(desc?.enumerable && Object.hasOwn(desc,'value'),where,'expected plain array entries');
+    }
   }
   function text(value,where,max=2000,empty=false) {
     check(typeof value === 'string' && value.length <= max && (empty || value.trim().length > 0),
       where,'expected ' + (empty?'':'non-empty ') + 'text up to ' + max + ' characters');
-    check(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/.test(value) &&
-      !/<\s*(?:[!/?]\s*)?[a-z][^>]*>/i.test(value) &&
-      !/(?:\b(?:https?|ftp|javascript|vbscript|blob|mailto):|\b(?:data|file):\S|(?:^|\s)\/\/[^\s/])/i.test(value),
-      where,'plain text only, without links or markup');
+    check(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/.test(value) &&
+      !/<\s*(?:[!/?]\s*)?[a-z][^<>]*>|<!--|<\?|<[a-z][\w:-]*(?:\s|\/|$)/i.test(value) &&
+      !/(?:\b(?:https?|ftp|javascript|vbscript|blob|mailto):|\b(?:data|file):\S|:\/\/|\bwww\.|\/\/[^\s/])/i.test(value) &&
+      !/(?:\\|(?:^|[\s"'(])(?:(?:[A-Za-z]:|~|\.\.?)\/|\/(?![a-z](?:\s|$|[,.;!?])|[a-z\u00c0-\u02ff\u0300-\u036fˈˌː.]+\/(?=\s|$|[,.;!?])))[^\s/]|\/\.\.(?:\/|$)|\/[^\s/]+\.[a-z][a-z0-9]{0,8}(?:$|[?&#\s"']))/i.test(value),
+      where,'plain text only, without links, paths or markup');
   }
   function texts(value,where,min,max,size=2000) {
     list(value,where,min,max);
@@ -217,7 +230,11 @@
   function figure(value,where,budget) {
     if (value === undefined) return;
     if (typeof value === 'string' && value.startsWith('data:')) media(value,where,budget,'image');
-    else text(value,where,24000);
+    else {
+      text(value,where,24000);
+      check(!/^\s*image:/i.test(value),where,'attach the referenced image');
+      check(!/\.(?:png|jpe?g|gif|webp|svg|bmp|tiff?|pdf)\s*$/i.test(value),where,'embed an image instead of a filename');
+    }
   }
   function options(bank,where) {
     texts(bank,where,2,26,1000);
@@ -306,17 +323,18 @@
     check(next===41,type,'expected 40 questions');
   }
 
-  function validate(paper,builtin=false) {
+  function validateHeader(paper) {
     shape(paper,'paper','version id title track listening reading writing speaking');
     check(paper.version===1,'version','expected paper format 1');
     check(typeof paper.id==='string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(paper.id) &&
       !Object.hasOwn(Object.prototype,paper.id),'id','use a short identifier with letters, numbers, dots, - or _');
     text(paper.title,'title',300);
     check(['Academic','General Training'].includes(paper.track),'track','expected Academic or General Training');
-    const budget={left:96*MiB};
-    for (const type of ['listening','reading']) validateParts(paper[type],type,builtin,budget);
-    list(paper.writing,'writing',2);
-    paper.writing.forEach((task,i) => {
+  }
+
+  function validateWriting(tasks,budget) {
+    list(tasks,'writing',2);
+    tasks.forEach((task,i) => {
       const path='writing['+i+']';
       shape(task,path,'prompt figure chart min');
       text(task.prompt,path+'.prompt',10000);
@@ -336,12 +354,35 @@
         check(series.values.every(v=>Number.isFinite(v) && Math.abs(v)<=1e15),p+'.values','invalid chart value');
       });
     });
-    const interview=paper.speaking;
+  }
+
+  function validateSpeaking(interview) {
     shape(interview,'speaking','intro card follow discussion');
     text(interview.card,'speaking.card',4000);
     for (const key of ['intro','follow','discussion']) texts(interview[key],'speaking.'+key,1,40,1200);
+  }
+
+  const skills=Object.freeze(['listening','reading','writing','speaking']);
+  function validateSection(paper,skill,builtin,budget) {
+    check(skills.includes(skill),'skill','expected listening, reading, writing or speaking');
+    if (skill==='writing') validateWriting(paper.writing,budget);
+    else if (skill==='speaking') validateSpeaking(paper.speaking);
+    else validateParts(paper[skill],skill,builtin,budget);
+  }
+  function validateSkill(paper,skill) {
+    validateHeader(paper);
+    validateSection(paper,skill,false,{left:96*MiB});
+    return paper;
+  }
+  function validate(paper,builtin=false) {
+    validateHeader(paper);
+    const budget={left:96*MiB};
+    for (const skill of skills) validateSection(paper,skill,builtin,budget);
     return paper;
   }
 
-  globalThis.Core=Object.freeze({validate,score,answeredSet,navEntries,toBand,words});
+  // Drafts use the same primitive checks. None of these accept a file path or
+  // perform I/O. Only validate / validateSkill decide whether a paper can run.
+  const fields=Object.freeze({shape,list,text,media,figure,skills,kinds:Object.freeze([...kinds])});
+  globalThis.Core=Object.freeze({validate,validateSkill,fields,score,answeredSet,navEntries,toBand,words,writingCount});
 })();

@@ -4,11 +4,13 @@
 
 ## 中文说明
 
+**无需命令行**　打开[本地题库](library.md)就能编写、预览和修订试卷。也可复制[外部 AI 编卷提示词](authoring.md)。以下命令行流程仍支持原有的完整四科 v1 文件。
+
 **已有完整试卷**　从 OIRP 首页点 **导入试卷**，选择一个 UTF-8 JSON 文件。它应包含听、读、写、说四科，听力音频已嵌入。导入现成文件无需 Node.js。请先用练习模式逐段试听并核对题序、图表和答案。
 
 **培训类样卷**　在首页点 **Academic / Harbour**，选择 **Bellhaven · Pilot** 即可参加这套原创 GT 练习。若要编辑，执行 `node tools/paper.cjs template-gt "../my-paper/draft.json"`，再按下方步骤打包。内置两卷共用听力、口语和四段音轨，Bellhaven 听力第 26–30 题演示下拉框。
 
-**自己编卷**　准备 Node.js 22 或更高版本。在源码根目录开终端，把下面的 `../my-paper` 换成自己在仓库外创建的文件夹。工具只用 Node.js 自带模块，支持 macOS 和 Windows。
+**命令行编卷**　准备 Node.js 22 或更高版本。在源码根目录开终端，把下面的 `../my-paper` 换成自己在仓库外创建的文件夹。工具只用 Node.js 自带模块，支持 macOS 和 Windows。
 
 1. 导出可编辑模板。它包含 OIRP 的完整原创样题和答案，音频位置暂用标记表示。
 
@@ -31,11 +33,13 @@
 
 ## English guide
 
+Use the [visual library](library.md) or the [external AI conversion prompt](authoring.md) to start without a command line. The original complete four-section v1 tools below remain available.
+
 **Import a finished paper.** Choose **Import paper** on the OIRP home screen and select one UTF-8 JSON file containing all four skills and the embedded listening recordings. No Node.js installation is needed for this step. Use practice mode first to check playback, question order, charts and keys.
 
 **General Training pilot.** Select **Academic / Harbour → Bellhaven · Pilot** to practise without any file import. To edit a copy, use `node tools/paper.cjs template-gt "../my-paper/draft.json"` in place of the template command below. The two papers share four listening tracks and a speaking interview. Bellhaven uses dropdowns for Listening 26–30.
 
-**Create a paper.** Run the commands below from the source root with Node.js 22 or later. The tool has no external dependencies. Replace `../my-paper` with an existing folder outside the repository.
+**Command-line authoring.** Run the commands below from the source root with Node.js 22 or later. The tool has no external dependencies. Replace `../my-paper` with an existing folder outside the repository.
 
 1. Run `node tools/paper.cjs template "../my-paper/draft.json"` to get a complete editable copy of the original paper. Keep the four markers `audio/part1.m4a` through `audio/part4.m4a` unchanged, even for WAV or MP3 recordings. Replace the ID, title, tasks, keys, explanations and speaking prompts as needed.
 2. Place one regular file for each of `part1` through `part4` in `../my-paper/audio`. Use one lowercase extension per part, chosen from `.m4a`, `.wav` and `.mp3`. Remove duplicate formats and symbolic links. Include instructions, preview time and internal pauses in the recordings. Strict mode expects **28–32 minutes of audio in total**. OIRP adds a separate **120-second** final check.

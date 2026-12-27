@@ -7,7 +7,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>OIRP</RootNamespace>
     <Product>OIRP — Open IELTS Replica Project</Product>
-    <ApplicationIcon>OIRP.ico</ApplicationIcon>    <Company>OIRP contributors</Company>
+    <ApplicationIcon>OIRP.ico</ApplicationIcon>
+    <Company>OIRP contributors</Company>
     <Description>Independent, unofficial computer-based practice simulator.</Description>
     <Version>0.1.0</Version>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-alpha.4 · Preview
+
+- Store multiple papers locally, edit one section at a time and link results to the attempted revision. Earlier single-paper imports can migrate. Back up the entire profile before upgrading.
+- Check local PDFs, text, charts, PNG diagrams and four listening tracks. Drafts require manual review before exam mode.
+- Copy bilingual prompts for paper conversion or assessment. Verify a returned review against the selected attempt before saving. Speaking transcripts support only vocabulary and grammar.
+- Added minimum citation and signal checks to manual and API assessment. A failed API refresh preserves existing feedback.
+- Matched more [public player controls](docs/visual-variants.md), including radio grids, inline fields, writing progress, word display and the right-click marking menu. Fixed a jump that could miss a field after resizing.
+- Shipped original white and red OIRP application icons and added Windows smoke-test stage diagnostics.
+- See [known limitations](docs/release-gate.md) before a full exam. This preview has no certified scores or test-centre equivalence.
+
 ## 0.1.0-alpha.3 · Preview
 
 - Kept the answer box, word count and question text clear of the navigation buttons in compact windows. At very short heights, scroll to reach the footer.

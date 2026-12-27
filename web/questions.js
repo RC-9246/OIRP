@@ -171,8 +171,10 @@
         // border visible at the top. Tab navigation skips this path.
         const field = control.getBoundingClientRect();
         const atStart = showHeading && section === root.querySelector('.q-group');
+        // Fractional baselines and text size change the first-line offset.
+        // Keep the prompt visible when the blank wraps onto a later line.
         const inline = !showHeading && control.classList.contains('q-input') &&
-          field.top >= row.top && field.top - row.top <= 12;
+          field.top >= row.top && field.top - row.top < field.bottom - field.top;
         const y = atStart ? 0 : root.scrollTop + (inline ? field.top : first) - pane.top - 2;
         scrollTo(root, Math.max(0, Math.min(y, root.scrollHeight - root.clientHeight)));
       } else if (first < top || showHeading && box.bottom > bottom) {
@@ -451,6 +453,89 @@
       if (after) parent.append(text(after));
     }
 
+    // Short, shared feature lists can be matched one cell at a time.
+    // Preserve the old title → option → prompt token order so saved notes
+    // and highlights still resolve after updating from the bank layout.
+    function featureTable(section,g,range) {
+      const letters = g.options.map((_,i)=>code(g.kind,i));
+      const short = g.options.every((label,i)=>label===letters[i] || label==='Paragraph '+letters[i]);
+      const block = el('div','q-match');
+      const legend = el('table','q-match-key');
+      legend.setAttribute('aria-label',g.title || 'Options for '+range);
+      if (g.title) {
+        const title = text(g.title,'th');
+        title.colSpan=2;
+        legend.createTHead().insertRow().append(title);
+      }
+      const terms = legend.createTBody();
+      for (const [i,label] of g.options.entries()) {
+        const item = terms.insertRow();
+        const key = el('th','',letters[i]);
+        key.scope='row';
+        item.append(key,short ? el('td','',label) : text(label,'td'));
+      }
+
+      const wrap = el('div','q-table-wrap q-match-frame');
+      const table = el('table','q-match-grid');
+      table.setAttribute('aria-label',range);
+      const header = table.createTHead().insertRow();
+      header.insertCell();
+      for (const value of letters) {
+        const cell=el('th','',value);
+        cell.scope='col';
+        header.append(cell);
+      }
+      const rows=table.createTBody(), fields=[];
+      for (const {n,prompt} of g.items) {
+        const row=rows.insertRow();
+        row.className='q-item';
+        const marker=el('span','q-no',n);
+        const stem=el('th');
+        stem.scope='row';
+        stem.append(marker,' ',text(prompt));
+        row.append(stem);
+        identify(row,[{n}],[marker]);
+
+        let selected=responses[n] || '';
+        const radios=[];
+        function choose(value) {
+          if (!mounted()) return;
+          if (onChange(n,value)!==false) selected=value;
+          for (const radio of radios) radio.checked=radio.value===selected;
+        }
+        for (const [i,value] of letters.entries()) {
+          const label=el('label'), input=el('input');
+          input.type='radio';
+          input.name='oirp-'+id+'-'+n;
+          input.autocomplete='off';
+          input.value=value;
+          input.checked=value===selected;
+          input.setAttribute('aria-label','Question '+n+'. '+prompt+'. '+value+' '+g.options[i]);
+          input.title='Delete or Backspace to clear this answer';
+          label.append(input);
+          row.insertCell().append(label);
+          const index=fields.push(input)-1;
+          radios.push(input);
+          input.addEventListener('change',()=>choose(value));
+          input.addEventListener('keydown',event=>{
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key==='Delete' || event.key==='Backspace') {
+              event.preventDefault();
+              choose('');
+            } else if (event.key==='Tab') {
+              // Arrow keys select a radio; Tab traverses every cell without
+              // changing the answer. Native Tab leaves the table at its edges.
+              const next=fields[index+(event.shiftKey?-1:1)];
+              if (next) { event.preventDefault(); next.focus(); }
+            }
+          });
+        }
+      }
+      wrap.append(table);
+      block.append(legend,wrap);
+      section.append(block);
+    }
+
     function completion(section, g) {
       const bank = g.options && makeBank(section, g);
       let area = section;
@@ -506,7 +591,9 @@
       const range = first === last ? 'Question ' + first : 'Questions ' + first + '–' + last;
       section.setAttribute('aria-label',range);
       section.append(el('h3','q-range',range), instruction(g.instruction));
-      if (g.title && g.kind !== 'multi') section.append(text(g.title,'h4','q-title'));
+      const matrix = g.kind==='features' && g.options?.length<=5 &&
+        g.items.every(q=>!q.options && !q.prompt.includes('___'));
+      if (!matrix && g.title && g.kind !== 'multi') section.append(text(g.title,'h4','q-title'));
       if (g.figure) {
         if (/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(g.figure)) {
           const figure = el('img','q-image');
@@ -516,7 +603,8 @@
           section.append(figure);
         } else section.append(drawing(doc,g) || el('pre','q-figure',g.figure));
       }
-      if (g.kind === 'multi') multipleChoice(section,g,g.items);
+      if (matrix) featureTable(section,g,range);
+      else if (g.kind === 'multi') multipleChoice(section,g,g.items);
       else if (g.kind === 'single' || verdicts[g.kind]) {
         for (const q of g.items) multipleChoice(section,g,[q]);
       } else completion(section,g);
@@ -525,5 +613,5 @@
     root.replaceChildren(container);
   }
 
-  globalThis.Questions = Object.freeze({render, mark, focus});
+  globalThis.Questions = Object.freeze({render, mark, focus, code});
 })();

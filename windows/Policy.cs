@@ -9,12 +9,20 @@ internal sealed class LocalError(string message) : Exception(message);
 internal static class Policy
 {
     internal const int MaxFile = 160 * 1024 * 1024;
+    internal const int MaxIndex = 4 * 1024 * 1024;
     internal const int MaxReply = 8 * 1024 * 1024;
     internal const int MaxRequest = 96 * 1024 * 1024;
     internal static void EnforceMode(string operation, bool strict)
     {
-        if (strict && operation is "ai" or "keySet" or "keyHas" or "savePaper" or "export")
+        if (strict && operation is "ai" or "keySet" or "keyHas" or "savePaper" or "export"
+            or "loadLibrary" or "saveLibrary" or "exportPaper")
             throw new LocalError("Unavailable during a timed test.");
+    }
+    internal static int LibraryLimit(string id)
+    {
+        if (id=="index") return MaxIndex;
+        if (id.Length==34 && Regex.IsMatch(id,@"\Ap-[0-9a-f]{32}\z",RegexOptions.CultureInvariant)) return MaxFile;
+        throw new LocalError("Invalid library identifier.");
     }
     internal static string Slot(string slot) => slot is "primary" or "secondary" ? slot :
         throw new LocalError("Choose a valid reviewer.");
@@ -38,6 +46,14 @@ internal static class Policy
             || !new[] {".json",".wav",".txt",".csv"}.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
             || Regex.IsMatch(name, @"^(?:NUL|PRN|AUX|CON|LPT\d|COM\d)\s*\.",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new LocalError("Choose a simple export file name.");
+        return name;
+    }
+    internal static string PaperExportName(string name)
+    {
+        var ext=Path.GetExtension(ExportName(name));
+        if (!(ext.Equals(".json",StringComparison.OrdinalIgnoreCase) || ext.Equals(".txt",StringComparison.OrdinalIgnoreCase))
+            || name.Any(c=>c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069'))
+            throw new LocalError("Choose a simple .json or .txt file name.");
         return name;
     }
     internal static void Chat(string body)

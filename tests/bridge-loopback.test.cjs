@@ -51,6 +51,11 @@ function respond(model) {
     fixtureTask(['TA','CC','LR','GRA'],5,'annual attendance'),
     fixtureTask(['TR','CC','LR','GRA'],model==='essay-other'?6:8,'a useful shortcut')
   ] : [fixtureTask(['FC','LR','GRA','P'],6,'visit the harbour',{clip:2,start:1,end:2})];
+  if (!written) {
+    // Four citations jointly cover all three parts. Keep P on clip 2.
+    Object.assign(tasks[0].criteria.FC,{clip:1,part:1});
+    Object.assign(tasks[0].criteria.GRA,{clip:3,part:3});
+  }
   if (model==='essay-bad-evidence') tasks[1].criteria.TR.evidence='Not present in the answer.';
   if (model==='recording-bad-time') tasks[0].criteria.P.end=99;
   return {choices:[{message:{content:JSON.stringify({tasks})}}]};

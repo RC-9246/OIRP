@@ -1,0 +1,154 @@
+/* Scoped to the local editor. The exam and Source Desk have independent layouts. */
+.pe {
+  --pe-bg: #f5f7f6;
+  --pe-plain: #fff;
+  --pe-text: #192b31;
+  --pe-dim: #536c6e;
+  --pe-border: #d7e2e0;
+  --pe-input: #a0b7b5;
+  --pe-brand: #0d6058;
+  --pe-accent: #0d6058;
+  --pe-wash: #e5f3ef;
+  --pe-alert: #a63825;
+  --pe-warn: #924f12;
+  --pe-focus: #157cb2;
+  container-type: inline-size;
+  width: calc(100% - clamp(22px,5vw,68px));
+  max-width: 1180px;
+  min-width: 0;
+  margin: 0 auto;
+  color: var(--pe-text);
+  line-height: 1.45;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.pe *, .pe *::before, .pe *::after { box-sizing: border-box; min-width: 0 }
+.pe-body,.pe :is(input,button,textarea,select,summary) { scroll-margin-block: 86px 24px }
+.pe :is(button,summary):focus-visible, .pe .pe-input:focus {
+  outline: 3px solid var(--pe-focus); outline-offset: 2px;
+}
+.pe-row,.pe-bar,.pe-top,.pe-note,.pe-btn { display:flex; align-items:center; gap:9px }
+.pe-row,.pe-bar,.pe-top { flex-wrap:wrap }
+.pe-bar,.pe-top { justify-content:space-between }
+.pe-top {
+  position:sticky; z-index:3; top:0; padding:12px 0; margin-bottom:12px;
+  background:var(--pe-bg); border-bottom:1px solid var(--pe-border);
+}
+.pe-title { font-weight:680; font-size:21px; letter-spacing:-.35px; margin:0 }
+.pe-status,.pe-count,.pe-trailing { color:var(--pe-dim); font-weight:500; font-size:12px }
+.pe-dirty { color:var(--pe-warn) }
+.pe-dirty::before { content:"● "; font-size:10px }
+.pe-main { display:grid; grid-template-columns:194px minmax(0,1fr); align-items:start; gap:22px }
+.pe-nav { display:grid; gap:4px; position:sticky; top:86px }
+.pe-body { min-width:0; padding-bottom:30px }
+.pe-stack,.pe-panel,.pe-item,.pe-drop,.pe-grid,.pe-split { display:grid; align-items:start; gap:15px }
+.pe-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.pe-split { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) }
+.pe-panel,.pe-item,.pe-drop,.pe-dialog {
+  color:var(--pe-text); background:var(--pe-plain);
+  border:1px solid var(--pe-border); border-radius:12px; padding:20px;
+}
+.pe-item,.pe-drop { padding:15px; gap:11px; background:var(--pe-bg); border-radius:9px }
+.pe-drop { border:1px dashed var(--pe-input) }
+.pe-over { border-color:var(--pe-accent); background:var(--pe-wash) }
+.pe-heading { margin:0; color:var(--pe-text); font-size:17px; font-weight:650 }
+.pe-hint,.pe-note,.pe-error { margin:0; color:var(--pe-dim); font-size:13px; line-height:1.5; font-weight:400 }
+.pe-note { align-items:flex-start; padding:6px 2px }
+.pe-note .pe-icon { margin-top:1px }
+.pe-error { padding:10px 12px; color:var(--pe-alert); background:var(--pe-plain); border:1px solid currentColor; border-radius:8px; margin-bottom:14px }
+.pe-icon { display:inline-flex; align-items:center; flex-shrink:0 }
+.pe .pe-btn {
+  max-width:100%; flex-shrink:1; justify-content:center; justify-self:start;
+  padding:8px 13px; min-height:38px; line-height:1.35; font-size:14px; font-weight:580;
+  border:1px solid var(--pe-border); border-radius:8px; background:var(--pe-plain);
+  color:var(--pe-text); text-align:center; cursor:pointer;
+}
+.pe .pe-btn:disabled { cursor:default; opacity:.48 }
+.pe .pe-btn:hover:enabled,.pe .pe-btn[aria-pressed="true"] { color:var(--pe-accent); background:var(--pe-wash); border-color:var(--pe-accent) }
+.pe .pe-btn[aria-pressed="true"] { font-weight:680 }
+.pe .pe-primary,.pe .pe-primary:hover:enabled { color:white; border-color:var(--pe-brand); background:var(--pe-brand) }
+.pe .pe-primary:hover:enabled { filter:brightness(.92) }
+.pe .pe-back,.pe .pe-danger,.pe .pe-tab { border-color:transparent; background:transparent }
+.pe .pe-back { color:var(--pe-accent); padding-inline:7px; margin-right:6px }
+.pe .pe-tab,.pe .pe-section,.pe .pe-issue { width:100%; text-align:left; justify-content:flex-start }
+.pe .pe-tab { min-height:44px; gap:10px; padding-inline:10px; font-weight:540 }
+.pe .pe-tab[aria-pressed="true"] { border-color:transparent; box-shadow:inset 3px 0 var(--pe-accent) }
+.pe .pe-count,.pe .pe-trailing { margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums }
+.pe .pe-section { min-height:57px; padding-inline:15px; gap:12px }
+.pe .pe-section .pe-icon { color:var(--pe-accent) }
+.pe .pe-add { color:var(--pe-accent); border:1px dashed var(--pe-input) }
+.pe .pe-small,.pe .pe-danger { min-height:32px; font-size:13px; padding:6px 10px }
+.pe .pe-danger,.pe .pe-danger:hover:enabled { color:var(--pe-alert) }
+.pe .pe-danger:hover:enabled { border-color:currentColor; background:var(--pe-plain) }
+.pe .pe-issue { flex-wrap:wrap; align-items:center; gap:6px 16px; padding:10px 12px }
+.pe .pe-issue code { font-size:12px; color:var(--pe-dim); flex:1 1 220px }
+.pe .pe-issue span:not(.pe-icon) { flex:1 1 245px }
+.pe .pe-issue .pe-icon { margin-left:auto }
+.pe-field { display:grid; gap:6px; font-size:14px; font-weight:570 }
+.pe-bar>.pe-field { flex:1 1 135px }
+.pe .pe-input {
+  appearance:auto; width:100%; border:1px solid var(--pe-input); border-radius:7px;
+  padding:9px 10px; line-height:1.4; font-size:15px; font-weight:400;
+  color:var(--pe-text); background:var(--pe-plain); min-height:40px;
+}
+.pe .pe-input::placeholder { color:var(--pe-dim); opacity:.85 }
+.pe textarea.pe-input { min-height:62px; resize:vertical }
+.pe select.pe-input { text-overflow:ellipsis; padding-right:20px }
+.pe .pe-input[data-ed-field="n"] { width:90px }
+.pe-id { position:relative }
+.pe-id .pe-input { padding-right:100px }
+.pe-id .pe-small { position:absolute; right:5px; top:30px; background:var(--pe-bg); color:var(--pe-accent) }
+.pe-details { color:var(--pe-text) }
+.pe-details>summary { cursor:pointer; color:var(--pe-accent); font-size:14px; font-weight:580; padding:4px 0 }
+.pe-details[open]>summary { margin-bottom:9px }
+.pe-preview { display:block; max-height:300px; max-width:100%; object-fit:contain; background:white }
+.pe-audio { display:block; width:100%; min-width:0 }
+.pe-scroll { overflow:auto; max-width:100% }
+.pe-chart { border-collapse:collapse; width:100%; text-align:left }
+.pe-chart :is(td,th) { border-bottom:1px solid var(--pe-border); padding:7px; vertical-align:middle; font-size:14px }
+.pe-chart .pe-field { min-width:140px }
+.pe-chart td .pe-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.pe-dialog { margin:auto; width:min(410px,calc(100vw - 32px)); padding:24px }
+.pe-dialog::backdrop { background:rgba(16,36,41,.38) }
+.pe-dialog .pe-hint { margin-top:10px; font-size:15px }
+.pe-dialog .pe-row { margin-top:20px; justify-content:flex-end }
+@container (max-width: 850px) {
+  .pe-main { grid-template-columns:minmax(0,1fr); gap:14px }
+  .pe-nav { grid-template-columns:repeat(3,minmax(0,1fr)); position:static }
+  .pe-top { position:static }
+  .pe .pe-tab { min-height:37px }
+  .pe :is(input,button,textarea,select,summary) { scroll-margin-top:16px }
+}
+@container (max-width: 600px) {
+  .pe-grid,.pe-split { grid-template-columns:minmax(0,1fr) }
+  .pe-nav { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .pe-top { gap:7px; padding-top:0 }
+  .pe-row,.pe-bar { gap:6px }
+  .pe-panel { padding:13px }
+  .pe-item,.pe-drop { padding:10px }
+  .pe .pe-btn { font-size:13px; padding-inline:9px; gap:6px }
+  .pe .pe-tab { padding-inline:6px }
+  .pe-status,.pe-count { font-size:11px }
+  .pe-title { font-size:18px }
+  .pe .pe-input { font-size:16px }
+  .pe-top .pe-row:last-child { flex:1 1 100% }
+  .pe-top .pe-row:last-child .pe-btn { flex:auto }
+}
+@container (max-width: 400px) {
+  .pe-top .pe-row:last-child .pe-icon,.pe-nav .pe-count { display:none }
+  .pe .pe-top .pe-btn { padding-inline:6px }
+}
+@media (prefers-color-scheme: dark) {
+  .pe {
+    color-scheme:dark;
+    --pe-bg:#182627; --pe-plain:#203234; --pe-text:#f3f8f7; --pe-dim:#c0d2cf;
+    --pe-border:#426163; --pe-input:#749694; --pe-brand:#106962; --pe-accent:#8de2cf;
+    --pe-wash:#224642; --pe-alert:#ffaf9b; --pe-warn:#ffc984; --pe-focus:#75ccff;
+    background:var(--pe-bg); padding:12px; border-radius:12px;
+  }
+}
+@media (forced-colors:active) {
+  .pe .pe-btn[aria-pressed="true"] { outline:2px solid Highlight; outline-offset:-3px; text-decoration:underline }
+  .pe .pe-btn,.pe .pe-input { border:1px solid ButtonText }
+  .pe .pe-btn:disabled { color:GrayText }
+}

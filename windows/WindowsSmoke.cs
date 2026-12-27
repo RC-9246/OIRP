@@ -8,35 +8,79 @@ internal static class WindowsSmoke
 {
     internal static async Task Run(CoreWebView2 browser,string root,CancellationToken stop)
     {
+        var diagnostic=new SmokeDiagnostics();
+        try { await RunChecks(browser,root,stop,diagnostic); }
+        catch (Exception) when (!stop.IsCancellationRequested)
+        {
+            string? stage=null, context=null;
+            try
+            {
+                if (browser.Source==Resources.Entry)
+                {
+                    stage=await browser.ExecuteScriptAsync("window.oirpSmokeStage").WaitAsync(TimeSpan.FromSeconds(1));
+                    context=await browser.ExecuteScriptAsync("[document.hidden,document.hasFocus()]").WaitAsync(TimeSpan.FromSeconds(1));
+                }
+            }
+            catch (Exception) { /* Retain the last native step if the renderer has stopped. */ }
+            Console.WriteLine(diagnostic.Failure(stage,context));
+            throw;
+        }
+    }
+
+    private static async Task RunChecks(CoreWebView2 browser,string root,CancellationToken stop,SmokeDiagnostics diagnostic)
+    {
         var previews=Previews.Start(browser);
         if (previews!=null) await browser.ExecuteScriptAsync("window.oirpSmokePreviews=true");
+        diagnostic.Step=SmokeStep.KeyBinding;
         var key=new Provider(root,"primary","http://localhost:1234/v1/chat/completions");
         key.Set("generated-test-value");
         if (!key.Has() || new Provider(root,"primary","http://localhost:9876/test").Has())
             throw new LocalError("The Windows key binding check failed.");
+        diagnostic.Step=SmokeStep.KeyRemoval;
         key.Set("");
         if (key.Has()) throw new LocalError("The Windows key deletion check failed.");
+        diagnostic.Step=SmokeStep.HomeReady;
         for (int i=0;i<100;i++)
         {
             if (await browser.ExecuteScriptAsync("!!document.querySelector('#app button')")=="true") break;
             await Task.Delay(100,stop);
         }
+        diagnostic.Step=SmokeStep.ScriptStart;
         await browser.ExecuteScriptAsync("""
-        window.oirpSmokeStage='practice';
+        window.oirpSmokeStage='startup';
         window.oirpSmoke='waiting';
         (async()=>{
           if (!window.oirpWindows || !document.querySelector('#app button') ||
               !window.Exam || !window.Core || !window.Speaking || !window.Grader || !window.Review) throw Error();
+          window.oirpSmokeStage='legacy';
           const secret='界'.repeat(580000), data=JSON.stringify({test:secret});
           await nativeCall('savePaper',{data});
+          window.oirpSmokeStage='library';
+          const item='p-'+'a'.repeat(32);
+          const documentText=JSON.stringify({test:secret,quoted:'\\"📕\n'.repeat(55000)});
+          if(await nativeCall('loadLibrary',{id:item})!=='')throw Error();
+          if(await nativeCall('saveLibrary',{id:item,data:documentText})!==true)throw Error();
+          if(await nativeCall('loadLibrary',{id:item})!==documentText)throw Error();
           if((await nativeCall('loadPaper'))!==data)throw Error();
           await nativeCall('savePaper',{data:''});
+          window.oirpSmokeStage='strictgate';
           await nativeCall('setStrict',{value:true});
-          let blocked=false;
-          try { await nativeCall('keyHas',{slot:'primary',endpoint:'https://example.org/unused'}); }
-          catch { blocked=true; }
+          for(const [op,args] of [
+            ['keyHas',{slot:'primary',endpoint:'https://example.org/unused'}],
+            ['loadLibrary',{id:item}],['saveLibrary',{id:item,data:''}],
+            ['exportPaper',{name:'draft.json',data:'{}'}]
+          ]){
+            let blocked=false;
+            try { await nativeCall(op,args); }
+            catch(error) { blocked=/timed test/.test(error.message); }
+            if(!blocked)throw Error();
+          }
           await nativeCall('setStrict',{value:false});
-          if(!blocked)throw Error();
+          window.oirpSmokeStage='cleanup';
+          if(await nativeCall('loadLibrary',{id:item})!==documentText)throw Error();
+          if(await nativeCall('saveLibrary',{id:item,data:''})!==true)throw Error();
+          if(await nativeCall('loadLibrary',{id:item})!=='')throw Error();
+          window.oirpSmokeStage='audio';
           const list=LISTENING.map((p,i)=>({...p,audio:'audio/part'+(i+1)+'.wav'}));
           const audio=await Exam.loadTracks({listening:list});
           if(audio.length!==4 || audio.some(a=>Math.abs(a.duration-450)>.01))throw Error();
@@ -50,6 +94,7 @@ internal static class WindowsSmoke
             }
             throw Error();
           };
+          window.oirpSmokeStage='practice';
           click('[data-mode="practice"]');
           click('[data-start="writing"]');
           click('#begin');
@@ -63,6 +108,7 @@ internal static class WindowsSmoke
           click('#prev');
           if(select('#essay').value!=='A short check')throw Error();
           click('#pause'); click('#resume');
+          window.oirpSmokeStage='practice-save';
           click('#submit'); click('#affirm');
           await wait('[data-rv-skill="writing"]');
           const state=JSON.parse(await nativeCall('load'));
@@ -192,6 +238,7 @@ internal static class WindowsSmoke
             const motionOff=matchMedia('(prefers-reduced-motion: reduce)').matches;
             const startLeft=select('#left').scrollTop;
             requireState(getComputedStyle(select('.q-choice')).transitionDuration===(motionOff?'0s':'0.2s'));
+            window.oirpSmokeStage='focus';
             click('[data-nav="8"]');
             const input8=select('[data-q="8"] input');
             requireState(input8===document.activeElement);
@@ -208,6 +255,7 @@ internal static class WindowsSmoke
                 box.top>=view.top-1 && box.bottom<=view.top+pane.clientHeight+1 &&
                 box.left>=view.left-1 && box.right<=view.left+pane.clientWidth+1;
             };
+            window.oirpSmokeStage='alignment';
             await until(aligned);
             await delay(100);
             requireState(aligned() && input8===document.activeElement);
@@ -247,6 +295,7 @@ internal static class WindowsSmoke
             advance(3600000);
             await wait('[data-rv-skill="writing"]');
             requireState(!select('#dialog').open && !select('#exam'));
+            window.oirpSmokeStage='result';
             const saved=JSON.parse(await native('load')),attempt=saved.history[0],results=attempt.results;
             requireState(!saved.active && attempt.skill==='full' && attempt.mode==='strict');
             requireState(results.length===3 && results.every(r=>r.expired));
@@ -264,27 +313,33 @@ internal static class WindowsSmoke
         """);
         for (int i=0;i<1500;i++)
         {
+            diagnostic.Step=SmokeStep.ScriptPoll;
             string status=await browser.ExecuteScriptAsync("window.oirpSmoke");
             if (previews!=null && status.StartsWith("\"preview-",StringComparison.Ordinal))
             {
+                diagnostic.Step=SmokeStep.PreviewCapture;
                 await previews.Capture(browser,status,stop);
                 continue;
             }
             if (status=="\"ok\"")
             {
+                diagnostic.Step=SmokeStep.PreviewSave;
                 previews?.Save();
+                diagnostic.Step=SmokeStep.Layout;
                 // Only emit numeric layout measurements from the temporary profile.
                 var layout=await browser.ExecuteScriptAsync("window.oirpSmokeLayout");
                 if (System.Text.RegularExpressions.Regex.IsMatch(layout,@"^\[[0-9]+(,[0-9]+){6}\]$"))
                     Console.WriteLine("OIRP layout CSS px [viewport width, viewport height, header, footer, reading left, reading right, essay height] "+layout);
                 return;
             }
-            if (status=="\"failed\"") break;
+            if (status=="\"failed\"")
+            {
+                diagnostic.Step=SmokeStep.ScriptFailed;
+                throw new LocalError("Windows entry checks failed.");
+            }
             await Task.Delay(100,stop);
         }
-        var stage=await browser.ExecuteScriptAsync("window.oirpSmokeStage");
-        if (System.Text.RegularExpressions.Regex.IsMatch(stage,"^\"[a-z0-9]{1,24}\"$"))
-            Console.WriteLine("OIRP stage "+stage[1..^1]);
+        diagnostic.Step=SmokeStep.ScriptTimeout;
         throw new LocalError("Windows entry checks did not complete.");
     }
 
