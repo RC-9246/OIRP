@@ -171,10 +171,17 @@ internal static class WindowsSmoke
           };
           const playing=async i=>{
             await until(()=>tracks[i] && !tracks[i].paused && !tracks[i].seeking && tracks[i].readyState>=2);
-            const track=tracks[i], started=track.currentTime;
+            const track=tracks[i];
             requireState(track.muted && track.currentSrc.endsWith('/audio/part'+(i+1)+'.wav'));
-            // Seeking alone also sets currentTime. Demand subsequent playback.
-            await until(()=>!track.paused && !track.seeking && track.currentTime>started+0.06);
+            // A recovery seek can advance currentTime without playing any audio.
+            const played=()=>{
+              const ranges=track.played;
+              let seconds=0;
+              for(let n=0;n<ranges.length;n++)seconds+=ranges.end(n)-ranges.start(n);
+              return seconds;
+            };
+            const started=played();
+            await until(()=>!track.paused && !track.seeking && played()>started+0.06);
             requireState(tracks.length===i+1 && tracks.slice(0,i).every(t=>t.paused));
           };
           Date.now=()=>realNow()+shift;
@@ -241,8 +248,15 @@ internal static class WindowsSmoke
             window.oirpSmokeStage='focus';
             click('[data-nav="8"]');
             const input8=select('[data-q="8"] input');
-            requireState(input8===document.activeElement);
-            requireState(getComputedStyle(input8).transitionDuration===(motionOff?'0s':'0.1s'));
+            // WebView2 retains the active element when the host loses focus,
+            // but only a focused document applies the input's :focus rule.
+            const checkFocus=()=>{
+              const focused=document.hasFocus();
+              requireState(input8===document.activeElement && input8.matches(':focus')===focused);
+              const duration=motionOff?'0s':focused?'0.1s':'0.2s';
+              requireState(getComputedStyle(input8).transitionDuration===duration);
+            };
+            checkFocus();
             // A short inline gap aligns by its input. A wrapped gap aligns by
             // the start of its question. At the end the pane can scroll no
             // further. In every case the answer itself must be fully visible.
@@ -258,7 +272,8 @@ internal static class WindowsSmoke
             window.oirpSmokeStage='alignment';
             await until(aligned);
             await delay(100);
-            requireState(aligned() && input8===document.activeElement);
+            requireState(aligned());
+            checkFocus();
             requireState(select('#left').scrollTop===startLeft && rect('.examhead').top===0);
             click('[data-nav="7"]');field('[data-q="7"] input','pencil');
             click('[data-part="1"]');click('[data-part="0"]');

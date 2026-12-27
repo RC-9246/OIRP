@@ -8,6 +8,12 @@ The [alpha.4 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.
 
 Two attempts from the downloaded Mac installer stalled. On the first run two concurrent Samantha requests were idle for 231 seconds during Part 2. Individually those same lines rendered in 1.0 and 1.2 seconds. On retry, Parts 1–3 completed and four Daniel requests stalled for over a minute during Part 4. This identifies an observed failure pattern. It does not identify a specific fault in macOS. The installer now serialises voice calls and bounds each attempt. Hosted Mac jobs accept silent input and cannot verify real system synthesis.
 
+## Reading pane and Windows follow-up
+
+[Physical Windows QA](https://github.com/RC-9246/OIRP/pull/10) reported a launch difference on build 26300 at 168 DPI. Alpha.4 passed the foreground smoke run and exited 6 in the two background styles. A reading response, flag and deadline survived a restart but the panes reopened at the top. The fix kept both offsets at the next ordinary save. The branch build passed two smoke attempts per requested style with an isolated profile. The style request alone does not establish window visibility. The checks consider actual document focus, require the active control and observe growth in played media ranges. They do not establish uninterrupted audible playback or physical microphone quality.
+
+A separate offline browser run compared the original and revised Web entry at 1152 × 688. After two non-bubbling scroll events and a blur checkpoint, the earlier page restored offsets (0, 0) and the revised page restored (128, 570). The stored answer, active question and deadline remained unchanged. No scroll-specific writes were added. Last-saved positions are pixel offsets and can move relative to the text after reflow.
+
 ## Alpha.4 candidate
 
 The [same-size comparison](visual-variants.md) covers separate public interface families, scrollbar variants and compact views. It records region-specific pixel differences and remaining deviations. See [motion](motion.md) for the jump alignment regression.

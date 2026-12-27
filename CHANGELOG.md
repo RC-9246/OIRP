@@ -3,7 +3,8 @@
 ## 0.1.0-alpha.5 · Preview
 
 - Fixed the macOS installer stalling while preparing local Listening audio. It renders one utterance at a time and retries a timed-out or temporarily busy voice once. Earlier exam data stays in place.
-- The exam screens, paper format, scoring rules, Web application and Windows host code are unchanged from alpha.4.
+- Restore the positions of both Reading panes at a saved checkpoint, even when the candidate has stayed in the same part. Recent movements after the last save can be lost. Changing size or zoom may move text.
+- Made the Windows check distinguish a background document from a lost active control. Verify actual playback after seeking and detect temporary browser shutdown or profile cleanup failures.
 
 ## 0.1.0-alpha.4 · Preview
 

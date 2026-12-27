@@ -22,6 +22,8 @@ dotnet publish windows/OIRP.csproj -c Release -r win-x64 --self-contained true -
 pwsh -NoProfile -File windows/smoke.ps1 -PublishRoot dist/windows
 ```
 
+Repeat the last command with `-WindowStyle Hidden` and `-WindowStyle Minimized` to check background startup. Keep the normal run for foreground focus and previews. WebView2 can keep the answer as the active element while the document lacks keyboard focus. The check requires the corresponding CSS transition, an aligned answer and actual growth of each track's played ranges. Exit 7 reports a browser shutdown or temporary profile cleanup failure when the checks otherwise passed.
+
 The first two commands also work on macOS with .NET 10. The final command requires an interactive Windows desktop, WebView2 and an English SAPI voice. It exercises a real entry point with an isolated temporary profile, a synthetic key, local speech generation, HTML audio metadata, strict mode, a large JSON round trip and a writing practice attempt through the results screen. It never requests microphone access, calls AI or reads the regular user profile. Run an additional manual microphone, playback and full exam check on each target Windows configuration.
 
 ## Distribution
