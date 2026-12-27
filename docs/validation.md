@@ -2,6 +2,14 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
+## Alpha.3 release and real-time follow-up
+
+The [public alpha.3 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.3) targets [0c7036b](https://github.com/RC-9246/OIRP/commit/0c7036bd0d0df988367a88732f816c09910fb8e6). ZIP digests from the [main build](https://github.com/RC-9246/OIRP/actions/runs/52073222878) and [release jobs](https://github.com/RC-9246/OIRP/actions/runs/52073647325) matched the three public downloads and their checksums. All 34 deployed files matched the Web ZIP. The downloaded Mac kit built locally on Apple silicon. An ordinary alpha.2 to alpha.3 upgrade retained two synthetic writing responses, their separate word counts, the flag and the running clock. Separate isolated WebKit test builds recovered a saved attempt after forced termination, rollback and re-upgrade. These results cover committed data only.
+
+An **earlier Mac development build** ran the 152-minute strict test in real time, with muted playback and a simulated headphone prompt. The final screen appeared at 9,121.327 seconds. The deadlines, four warning observations and scripted scores were correct. The longest observation gap was 1,614.646 seconds. The test missed the two-minute check screen, first observed Reading at 3,053.135 seconds instead of around 1,920 seconds and recorded a forward audio resynchronisation. Continuous playback **failed**. The observation gap does not establish how long the audio was missing.
+
+The old script printed PASS because it checked the final time and peak media positions without checking interruptions or every phase. The [revised observer](../tests/realtime-evidence.cjs) now fails on interruptions, observations more than five seconds apart, missing or late phases and warnings, incomplete tracks or unexpected play calls and rates. Five seconds is a test sampling tolerance, never an extension of the exam. The [regression](../tests/realtime-evidence.test.cjs) replays the measured timing anomaly and checks the reporting path with a simulated clock. A new unaccelerated device run is still required. The alpha.3 tag predates this test change.
+
 ## Compact layout and review follow-up
 
 At 810 × 501 CSS pixels with extra large text, the old navigation covered part of the writing counter. At smaller heights it could cover the editor. In narrow or short windows the arrows now share the bottom strip. At 360 px high or less, scroll to the footer while the timer stays visible. These are OIRP accommodations for small displays.
@@ -86,5 +94,7 @@ python3 tools/layout.py "$OIRP_TEST_DIR/results.txt"
 ```
 
 ## 中文验收摘要
+
+Alpha.3 的三端公开下载包与主分支构建、独立发布任务及校验文件一致。Mac 正常升级保留两篇合成答卷、标记和原截止时间。较早开发版的 152 分钟联考虽按时收卷，但出现一次音频向前同步，漏掉检查时间的画面。旧脚本误报通过，现已增加中断、各阶段时点、采样间隔和提示的失败判定。仍需在目标设备上按自然时间重跑。
 
 Alpha.2 在本地通过 154 项共享回归、65 项 .NET 原有检查、58 项窗口布局检查及 14 项打包与证据检查。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 实机 Alpha.1 已验证新配置启动、单题阅读标记与提交、双题写作计数及听力练习暂停恢复。口语仅进入授权页。新窗口尺寸还要在相同设备复测。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。

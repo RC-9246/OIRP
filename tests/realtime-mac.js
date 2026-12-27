@@ -16,11 +16,12 @@ window.nativeCall=async(op,params)=>{
   if(op==='speak')return true; // headphone prompt only
   return native(op,params);
 };
-const tracks=[],timeline=[],warnings=[];
+const tracks=[],timeline=[],warnings=[],playEvents=[];
 const play=HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play=function(){
   this.muted=true;
   if(!tracks.includes(this))tracks.push(this);
+  playEvents.push([tracks.indexOf(this)+1,this.playbackRate]);
   return play.call(this);
 };
 await seen('[data-start="full"]');
@@ -52,16 +53,20 @@ while(!find('[data-rv-skill="writing"]')){
   await wait(300);
 }
 const duration=elapsed();
+maxGap=Math.max(maxGap,start+duration-prev);
 timeline.push(['results',duration]);
 await wait(500);
 const saved=JSON.parse(await native('load')).history[0];
 const results=saved.results;
-expect(saved.mode==='strict'&&results.every(r=>r.expired),'Manual submission');
+expect(saved.mode==='strict'&&results.length===3&&results.every(r=>r.expired),'Manual submission');
 const listening=tracks.reduce((n,a)=>n+a.duration,120);
 expect(Math.abs(results[0].elapsed-listening)<.01&&results.slice(1).every(r=>r.elapsed===3600),'Section duration');
 expect(results[0].report.raw===1&&results[1].report.raw===1,'Marking');
-expect(results[2].answers[2]==='Public space can connect neighbours.','Writing retention');
-expect(tracks.length===4&&peak.length===4&&peak.every(v=>v>=448),'Incomplete media');
-expect(Math.abs(duration-(listening+7200)*1000)<=5000,'Wall time drift');
-await native('finishTest',{data:'PASS unaccelerated strict LRW timing with muted media and simulated headphone prompt.\n'+
-  JSON.stringify({duration,timeline,warnings,peak,maxGap,interruptions:saved.interruptions.length})});
+expect(results[0].flags.includes(1)&&results[0].answers[1]==='Kelton'&&results[1].answers[7]==='pencil','Answers and flag');
+expect(results[2].answers[1]==='The chart shows a change in usage.'&&
+  results[2].answers[2]==='Public space can connect neighbours.','Writing retention');
+const trace={duration,timeline,warnings,peak,maxGap,playEvents,interruptions:saved.interruptions.length};
+const failures=realtimeFailures(trace);
+const decision=failures.length?'FAIL '+failures.join(', '):
+  'PASS unaccelerated strict LRW timing with muted media and simulated headphone prompt.';
+await native('finishTest',{data:decision+'\n'+JSON.stringify(trace)});
