@@ -75,6 +75,9 @@ def pack(platform, folder):
         return archive_files(platform, folder, sources, root)
 
 def archive_files(platform, folder, sources, root):
+    # Windows runners can enter a temp directory through its short (8.3) name.
+    # Resolve both sides before testing containment. Still reject file symlinks.
+    root = root.resolve(strict=True)
     folder.mkdir(exist_ok=True, parents=True)
     archive = folder / f"OIRP-{platform}.zip"
     names = set()

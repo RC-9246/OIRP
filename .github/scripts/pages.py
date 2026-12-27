@@ -8,7 +8,7 @@ import sys
 
 def read_file(path):
     path = Path(path)
-    if path.is_symlink() or not path.is_file() or Path.cwd() not in path.resolve().parents:
+    if path.is_symlink() or not path.is_file() or Path.cwd().resolve(strict=True) not in path.resolve().parents:
         raise ValueError(f"Expected a regular source file inside the project: {path}")
     return path.read_bytes()
 
