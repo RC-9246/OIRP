@@ -245,6 +245,11 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(set(pack.namelist()), set(expected_files) | {"OIRP/START.txt"})
             for path, data in expected_files.items():
                 self.assertTrue(pack.read(path) == data, path)
+            for name, data in expected_files.items():
+                if name.endswith(".png"):
+                    self.assertEqual(data, (SCRIPTS.parents[1]/"site/icon.png").read_bytes())
+                else:
+                    self.assertNotIn(b"\r\n", data, name)
             notices = pack.read("OIRP/app/licences.txt").decode("utf-8")
             for name in UPSTREAM:
                 self.assertIn((SCRIPTS.parents[1]/name).read_text(encoding="utf-8"), notices)

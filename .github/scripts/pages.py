@@ -10,7 +10,10 @@ def read_file(path):
     path = Path(path)
     if path.is_symlink() or not path.is_file() or Path.cwd().resolve(strict=True) not in path.resolve().parents:
         raise ValueError(f"Expected a regular source file inside the project: {path}")
-    return path.read_bytes()
+    data = path.read_bytes()
+    # A Windows checkout can have CRLF. Keep the published UTF-8 bytes,
+    # licence text and cache revision identical across checkout platforms.
+    return data if path.suffix.lower() == ".png" else data.replace(b"\r\n", b"\n")
 
 
 def read_text(path):
