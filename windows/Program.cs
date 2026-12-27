@@ -32,13 +32,15 @@ internal static class Program
             }
             if (smoke)
             {
-                // WebView2 subprocesses may briefly retain handles on their profile.
+                // A child process may briefly retain handles after the browser exits.
                 for (int i=0;i<20;i++)
                 {
-                    try { Directory.Delete(root,true); break; }
+                    try { Directory.Delete(root,true); return result; }
                     catch (IOException) { Thread.Sleep(150); }
                     catch (UnauthorizedAccessException) { Thread.Sleep(150); }
                 }
+                Console.WriteLine("OIRP stage profile cleanup failed");
+                if (result==0) return 7;
             }
             return result;
         }
@@ -89,6 +91,7 @@ internal sealed class Client : Form
     private async Task Start()
     {
         int reason=3;
+        Task? browserExit=null;
         try
         {
             var browserOptions=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
@@ -96,6 +99,12 @@ internal sealed class Client : Form
             var controller=environment.CreateCoreWebView2ControllerOptions();
             controller.IsInPrivateModeEnabled=true;
             await view.EnsureCoreWebView2Async(environment,controller);
+            if (smoke)
+            {
+                var exited=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                environment.BrowserProcessExited+=(_,_)=>exited.TrySetResult();
+                browserExit=exited.Task;
+            }
             view.AllowExternalDrop=false;
             var browser=view.CoreWebView2;
             var settings=browser.Settings;
@@ -147,7 +156,6 @@ internal sealed class Client : Form
             reason=6;
             await WindowsSmoke.Run(browser,profile,exit.Token);
             Result=0;
-            Close();
         }
         catch (OperationCanceledException) when (exit.IsCancellationRequested) { }
         catch (Exception ex)
@@ -162,9 +170,19 @@ internal sealed class Client : Form
                     _=>"Check the complete OIRP installation, current WebView2 runtime and write access to your Windows profile."
                 };
                 MessageBox.Show(this,message,"OIRP",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                Close();
             }
-            Close();
         }
+        if (!smoke || IsDisposed) return;
+        // Keep the STA message loop alive until WebView2 finishes writing its
+        // temporary profile. A stopped browser must not hang the smoke run.
+        view.Dispose();
+        if (browserExit!=null && await Task.WhenAny(browserExit,Task.Delay(TimeSpan.FromSeconds(10)))!=browserExit)
+        {
+            Console.WriteLine("OIRP stage browser exit timeout");
+            if (Result==0) Result=7;
+        }
+        if (!IsDisposed) Close();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
