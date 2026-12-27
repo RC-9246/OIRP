@@ -7,6 +7,7 @@ function baseline(){
   return {
     duration:9120422,maxGap:734,interruptions:0,peak:[449.8,450,449.4,449.7],
     playEvents:[[1,1],[2,1],[3,1],[4,1]],
+    played:[[[0,449.8]],[[0.10,450]],[[0,449.4]],[[0.05,449.7]]],
     timeline:[['audio-1',32],['audio-2',450102],['audio-3',900170],['audio-4',1350120],
       ['audio-5',1800460],['reading',1920302],['writing',5520411],['results',9120422]],
     warnings:[['reading','10 minutes remaining',4920112],['reading','5 minutes remaining',5220121],
@@ -42,6 +43,16 @@ test('reject partial media, duplicate calls, altered playback rates and non-fini
   const e=baseline();e.duration=Infinity;assert.deepEqual(check(e),['wall time']);
 });
 
+test('a high media position cannot substitute for continuous played ranges',()=>{
+  const missing=baseline();delete missing.played;
+  assert.deepEqual(check(missing),['played ranges']);
+  // An internal jump can leave 448.1 seconds played and a peak of 450.
+  for(const last of [[],[[0,388],[389.9,450]],[[2.1,450]],[[0,NaN]],[[0,451]],[[0,450,1]]]){
+    const run=baseline();run.peak[3]=450;run.played[3]=last;
+    assert.deepEqual(check(run),['played ranges']);
+  }
+});
+
 // Exercise the script as assembled for WebKit. This fixture only checks the
 // reporting path. It never counts as a real clock, browser or audio run.
 test('the Mac harness reports failed observations and preserves the trace',async()=>{
@@ -49,10 +60,14 @@ test('the Mac harness reports failed observations and preserves the trace',async
   const text=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
   const script='(async()=>{\n'+text('realtime-evidence.cjs')+'\n'+text('realtime-mac.js')+'\n})()';
   const source=new vm.Script(script);
-  async function exercise(interruptions){
+  async function exercise(interruptions,jump=false){
     let now=0,result,active=-1;
     class Player{
       constructor(){this.duration=450;this.currentTime=0;this.playbackRate=1}
+      get played(){
+        const split=jump&&this===players[3];
+        return {length:split?2:1,start:i=>i?389.9:0,end:i=>split&&!i?388:this.currentTime};
+      }
       play(){return Promise.resolve()}
     }
     const players=Array.from({length:4},()=>new Player());
@@ -89,6 +104,9 @@ test('the Mac harness reports failed observations and preserves the trace',async
   const good=await exercise([]),bad=await exercise(['simulated interruption']);
   assert.match(good,/^PASS /);
   assert.match(bad,/^FAIL interrupted\n/);
+  const skipped=await exercise([],true);
+  assert.match(skipped,/^FAIL played ranges\n/);
+  assert.deepEqual(JSON.parse(skipped.split('\n')[1]).played[3],[[0,388],[389.9,450]]);
   const trace=JSON.parse(bad.split('\n')[1]);
   assert.equal(trace.interruptions,1);
   assert.equal(trace.warnings.length,4);

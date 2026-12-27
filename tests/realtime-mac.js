@@ -65,7 +65,11 @@ expect(results[0].report.raw===1&&results[1].report.raw===1,'Marking');
 expect(results[0].flags.includes(1)&&results[0].answers[1]==='Kelton'&&results[1].answers[7]==='pencil','Answers and flag');
 expect(results[2].answers[1]==='The chart shows a change in usage.'&&
   results[2].answers[2]==='Public space can connect neighbours.','Writing retention');
-const trace={duration,timeline,warnings,peak,maxGap,playEvents,interruptions:saved.interruptions.length};
+const played=tracks.map(track=>{
+  const ranges=track.played;
+  return Array.from({length:ranges.length},(_,i)=>[ranges.start(i),ranges.end(i)]);
+});
+const trace={duration,timeline,warnings,peak,played,maxGap,playEvents,interruptions:saved.interruptions.length};
 const failures=realtimeFailures(trace);
 const decision=failures.length?'FAIL '+failures.join(', '):
   'PASS unaccelerated strict LRW timing with muted media and simulated headphone prompt.';

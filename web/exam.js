@@ -337,6 +337,8 @@
         }catch{failure(i,token);return}
         if(!s.interruptions.includes('Audio resynchronised after interruption.')){
           s.interruptions.push('Audio resynchronised after interruption.');
+          // Preserve the interruption even if the app closes before the next checkpoint.
+          lastSave=at;store();
           toast('Audio resumed at the current test time.');
         }
       }
