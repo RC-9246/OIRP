@@ -41,6 +41,10 @@ window.nativeCall=async(op,params={})=>{
   return host(op,params);
 };
 await seen('[data-start="full"]');
+click('#licence');
+await until(()=>$('#licence-text')?.textContent.includes('GNU GENERAL PUBLIC LICENSE'),'offline licence');
+assert($('#licence-text').textContent.includes('WebView2-exception.txt'),'section 7 notice');
+click('#dialog [data-close]');
 click('[data-mode="strict"]');await snapshot('home');
 assert(window.Core && window.Speaking && window.Grader && window.Review,'missing script');
 click('#ai');await snapshot('settings');click('[data-close]');

@@ -92,7 +92,12 @@ async function test() {
     await page.waitForFunction(()=>document.documentElement.dataset.oirpCache==='ready' && navigator.serviceWorker.controller,undefined,{polling:100});
     assert(await page.evaluate(()=>window.oirpWeb && OIRPScript.length===4 && typeof browserTracks==='function'));
     await checkCache(page,scope);
-    console.log('PASS Browser app startup and complete, scoped static cache');
+    await page.locator('#licence').press('Enter');
+    await page.locator('#dialog summary').press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#licence-text')?.textContent.includes('GNU GENERAL PUBLIC LICENSE'));
+    assert.equal(await page.locator('#licence-text').textContent(), assets.get('/OIRP/app/licences.txt').data.toString('utf8'));
+    await page.locator('#dialog [data-close]').press('Enter');
+    console.log('PASS Browser app startup, legal notices and complete, scoped static cache');
 
     // A physical high-DPI Windows launch of alpha.1 had only 810 × 501 CSS px.
     for (const [width,height] of [[810,501],[800,500],[972,633],[1280,800]]) {

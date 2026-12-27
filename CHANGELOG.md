@@ -2,6 +2,7 @@
 
 ## 0.1.0-alpha.6 · Preview
 
+- OIRP now uses [GPL-3.0-only](LICENSE). The [previous MIT licence](licenses/OIRP-legacy-MIT.txt) still applies to OIRP copies through `ded662f`, including Alpha.1–Alpha.5. A [narrow linking exception](licenses/WebView2-exception.txt) covers the unmodified Microsoft WebView2 components. [Third-party terms](NOTICE.md) are unchanged.
 - Open the Web desk sooner with parallel script downloads. Try a section on a phone or a full sitting on a computer. Shared entry links can reopen offline after caching, even with a query string.
 - Retry a failed offline install or sound check from the same page. Test the opening voice at the selected volume before starting a built-in Listening test.
 - Copy instructions or download a language-specific prompt pack with the draft v1 schema. Attach a licensed PDF to your own AI, import its JSON and check each page. OIRP does not send the document to a model or perform OCR.

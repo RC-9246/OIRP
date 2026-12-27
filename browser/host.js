@@ -470,6 +470,11 @@
     if (strict && ['ai','keySet','keyHas','savePaper','export','loadLibrary','saveLibrary','exportPaper'].includes(op))
       throw Error('Unavailable during a timed test.');
     switch (op) {
+      case 'licences': {
+        const response = await fetch('./licences.txt', {mode:'same-origin', credentials:'omit', redirect:'error'});
+        if (!response.ok) throw Error('Missing local licences.');
+        return response.text();
+      }
       case 'load': case 'save': case 'loadPaper': case 'savePaper':
       case 'loadLibrary': case 'saveLibrary':
         return store(op,params.data,params.id);

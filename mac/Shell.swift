@@ -281,6 +281,12 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 throw BridgeError("Unavailable during a timed test.")
             }
             switch op {
+            case "licences":
+                guard let root = Bundle.main.resourceURL else { throw BridgeError("Missing notices.") }
+                let names = ["NOTICE.md", "LICENSE", "licenses/OIRP-legacy-MIT.txt", "licenses/WebView2-exception.txt",
+                             "licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt", "licenses/pdfjs-dist.txt"]
+                let texts = try names.map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+                reply(texts.joined(separator: "\n\n"), nil)
             case "load", "loadPaper", "save", "savePaper", "loadLibrary", "saveLibrary":
                 let record = op.hasSuffix("Library") ? try LibraryRecord(input["id"] as? String) : nil
                 let file: Store.File = op.hasSuffix("Paper") ? .paper : .session

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// WebView2 linking permission for the Windows build: ../licenses/WebView2-exception.txt
 // Local application coordinator. No session or paper is sent to a remote service here.
 (() => {
   'use strict';
@@ -36,6 +38,26 @@
     return latestSave;
   }
   const brand=()=>`<button class="brand" id="brand" aria-label="Home">${logo}<b>OIRP</b><span>Open IELTS Replica Project</span></button>`;
+  async function showLicence(){
+    const d=modal(`<h2>${tr('About OIRP','关于 OIRP')}</h2>
+      <p>© 2026 OIRP contributors · GPL-3.0-only</p>
+      <p>${tr('You may modify and redistribute OIRP under GNU GPL version 3 only. It comes without warranty to the extent permitted by law.',
+        '你可以依 GNU GPL 第 3 版修改及再分发 OIRP，仅适用该版本。在法律允许的范围内不提供担保。')}</p>
+      <p>${tr('The section 7 permission covers only the specified unmodified Microsoft WebView2 components. Find the matching source and build scripts under Source code on the same release.',
+        '第 7 条附加许可仅适用于指定的微软原版 WebView2 组件。在发行页同一标签的 Source code 中可获取对应源码与构建脚本。')}</p>
+      <details><summary>${tr('Full licence and notices','许可全文与归属声明')}</summary>
+        <pre id="licence-text" tabindex="0">${tr('Loading…','正在读取…')}</pre></details>
+      <div class="actions"><button class="light" data-close>${tr('Close','关闭')}</button></div>`, 'wide');
+    const out=$('#licence-text',d);
+    try{
+      const text=await nativeCall('licences');
+      if(!text?.includes('GNU GENERAL PUBLIC LICENSE'))throw Error();
+      out.textContent=text;
+    }catch{
+      out.textContent=tr('Open LICENSE and NOTICE.md in the desktop kit, or app/licences.txt in the Web kit.',
+        '请查看桌面安装包中的 LICENSE 与 NOTICE.md，或 Web 包中的 app/licences.txt。');
+    }
+  }
   function page(body,section='home',minimal=false){
     if(dialog.open)dialog.close();
     localised();window.scrollTo(0,0);
@@ -43,11 +65,14 @@
         ${minimal?'':`<nav class="nav-main"><button id="home" class="${section==='home'?'current':''}">${tr('Test desk','考试首页')}</button><button id="library" class="${section==='library'?'current':''}">${tr('Library','题库')}</button><button id="history" class="${section==='history'?'current':''}">${tr('Results','成绩记录')}</button></nav>`}
         <div class="top-right"><button class="quiet" id="lang">${tr('中文','English')}</button>${minimal?'':`<button class="quiet" id="ai">${icon('adjust',18)} ${tr('AI settings','AI 设置')}</button>`}</div>
       </div></header><div class="stage ${section}">${body}</div>
-      <footer class="foot"><span>${tr('Independent, unofficial IELTS practice simulator. Not affiliated with the IELTS owners.','独立非官方雅思模拟器，与雅思考试主办方无隶属关系。')}</span><span>${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
+      <footer class="foot"><span>${tr('Independent, unofficial IELTS practice simulator. Not affiliated with the IELTS owners.','独立非官方雅思模拟器，与雅思考试主办方无隶属关系。')}</span>
+        <button type="button" class="inline" id="licence">${tr('About &amp; licence','关于与许可')} · GPL-3.0-only</button>
+        <span>${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
     // A confirmed choice owns the desk until storage replies. Remember the
     // last destination, while still translating the library immediately.
     const navigate=go=>()=>{if(selecting)selecting.next=go;else go()};
     $('#brand').onclick=navigate(home);
+    $('#licence').onclick=showLicence;
     if(!minimal){
       $('#home').onclick=navigate(home);
       $('#library').onclick=navigate(()=>library());

@@ -9,23 +9,9 @@ import posixpath
 import re
 from tempfile import TemporaryDirectory
 
-# SHA-256 after normalising checkout line endings. When changing either port,
-# review its upstream licence and NOTICE.md before updating these pins.
-UPSTREAM = {
-    "licenses/pdfjs-dist.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
-    "licenses/ielts-on-computer-MIT.txt": "f2e6ab23a677fe562bbee09b34f9f5746cda9d6588296cece95ab018c13ce8db",
-    "licenses/ielts-studio-MIT.txt": "6b437c8b1df09a335234969ab51abcd2f7ba078082f59242f6c4fff1294ecf22",
-}
+from notices import UPSTREAM, check_notices, source_notice
+
 RUNTIME_NOTICE = re.compile(r"third-party/(?:NET/\d+\.\d+\.\d+/(?:LICENSE|THIRD-PARTY-NOTICES)\.TXT|WindowsDesktop/\d+\.\d+\.\d+/LICENSE)")
-
-
-def check_upstream():
-    root = Path.cwd().resolve()
-    for name, digest in UPSTREAM.items():
-        p = Path(name)
-        if (p.is_symlink() or not p.is_file() or root not in p.resolve().parents
-                or hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest):
-            raise ValueError(f"Missing or changed upstream licence {name}")
 
 
 def windows_notices(inputs):
@@ -56,6 +42,8 @@ def desktop_bytes(source, name, names):
     if name.startswith("third-party/") or source.suffix.lower() in {".exe", ".dll", ".png", ".icns"}:
         return data
     data = data.replace(b"\r\n", b"\n")
+    if name == "NOTICE.md":
+        data += source_notice(os.environ.get("GITHUB_REPOSITORY", "RC-9246/OIRP")).encode("utf-8")
     if not name.endswith(".md"):
         return data
 
@@ -122,7 +110,7 @@ def files(platform):
                 yield source, name
 
 def pack(platform, folder):
-    check_upstream()
+    check_notices()
     if platform != "web":
         return archive_files(platform, folder, list(files(platform)), Path.cwd())
     # Pages assembles all *.txt files here. An unreviewed file would also be
@@ -157,7 +145,7 @@ def archive_files(platform, folder, sources, root):
     archive = folder / f"OIRP-{platform}.zip"
     names = set()
     inputs = {name: source for source, name in sources}
-    required = {"web/index.html", "tools/listening.json"}
+    required = {"web/index.html", "tools/listening.json", "LICENSE", "NOTICE.md", *UPSTREAM}
     if platform == "web":
         required = {"app/index.html", "app/manifest.webmanifest", "app/sw.js", "app/host.js",
                     "app/licences.txt", "index.html", "app/web-dialogue.js", "app/pcm-worker.js"}

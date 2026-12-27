@@ -108,6 +108,8 @@
   add('The local document cannot be read.','无法读取本机文件。');
   add('Document exceeds the local size limit.','文件超过本机存储上限。');
   add('Invalid JSON document.','JSON 文件格式无效，请检查引号、逗号和括号。');
+  add('Missing notices.','缺少许可与归属声明，请重新安装完整的 OIRP 应用。');
+  add('Missing local licences.','未找到本地许可文件，请联网刷新后重新缓存应用。');
   add('Missing resources.','缺少应用资源，请重新安装 OIRP。');
   add('Missing app files. Rebuild OIRP with the web directory.','缺少应用文件，请保留 web 目录并重新构建 OIRP。');
   add('Request rejected.','本机请求已被拒绝。');

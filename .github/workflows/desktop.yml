@@ -194,6 +194,8 @@ jobs:
           - Windows x64 kit — extract the whole folder, then start OIRP.exe. WebView2 and an English system voice are required.
           - Web kit — extract it and follow START.txt to serve the included site on localhost. Microphone and speech support vary by browser.
 
+          [Corresponding source and build scripts (ZIP)](https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.zip) · [GPL-3.0-only](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/LICENSE) · [WebView2 section 7 permission](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/licenses/WebView2-exception.txt) · [Notices](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/NOTICE.md)
+
           [Source commit](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) · [Automated build checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
 
           The three ZIPs include their own dependencies or build instructions. Compare each ZIP to its adjacent SHA-256 file before use. Hosted checks do not verify a physical microphone, an AI provider or exam-score accuracy.

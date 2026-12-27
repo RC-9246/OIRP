@@ -41,8 +41,9 @@ if [[ ${3:-} == test ]]; then
   /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.oirp.desktop.tests' "$app/Contents/Info.plist"
 fi
 if [[ -f "$project/macAssets/AppIcon.icns" ]]; then cp "$project/macAssets/AppIcon.icns" "$resources/"; fi
-for asset in LICENSE licenses NOTICE.md; do
-  if [[ -e "$project/$asset" ]]; then cp -R "$project/$asset" "$resources/"; fi
+mkdir -p "$resources/licenses"
+for asset in LICENSE NOTICE.md licenses/{OIRP-legacy-MIT,WebView2-exception,ielts-on-computer-MIT,ielts-studio-MIT,pdfjs-dist}.txt; do
+  cp "$project/$asset" "$resources/$asset"
 done
 cp -R "$project/web/." "$resources/web/"
 for n in 1 2 3 4; do

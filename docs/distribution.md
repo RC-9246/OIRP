@@ -4,6 +4,8 @@
 
 OIRP is independent, unofficial practice software with no affiliation to the IELTS owners. These are **Alpha** builds. Check the release tag and [changes](../CHANGELOG.md) first. No account or AI service is required.
 
+**Source and redistribution.** For a [GPL-3.0-only](../LICENSE) build, download **Source code (zip)** or **Source code (tar.gz)** from the [same release tag](https://github.com/RC-9246/OIRP/releases) as the kit. This includes [build instructions](../CONTRIBUTING.md), installation scripts and [packaging tools](../.github/scripts/kit.py). When offering binaries for download, preserve the [notices](../NOTICE.md) and offer the complete corresponding source, including any changes and build scripts, alongside them at no extra charge. A newer branch may differ from your build.
+
 ## Verify and install
 
 Download the ZIP and its matching `.zip.sha256` file from the same release into a new folder. From that folder run the command for your system. For Web, substitute `OIRP-web.zip`. If the digest differs, stop. A matching hash checks the file contents only. Keep OS security checks enabled.
@@ -43,6 +45,8 @@ Finish any active attempt first. Open each **Results** entry and use **Export JS
 ## 安装、升级与卸载
 
 OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关系。当前为 **Alpha 预览版**，无需注册或启用 AI。请先查阅[变更记录](../CHANGELOG.md)和[验证范围](validation.md)。
+
+**源码与再分发。** 使用 [GPL-3.0-only](../LICENSE) 版本时，请在[发行页](https://github.com/RC-9246/OIRP/releases)找到安装包对应的标签，下载 **Source code (zip)** 或 **Source code (tar.gz)**，其中包含[构建说明](../CONTRIBUTING.md)、安装脚本和[打包工具](../.github/scripts/kit.py)。若提供二进制包下载，请保留[许可及归属声明](../NOTICE.md)，并在同一下载处提供完整对应源码，包括所做的修改及构建脚本，不另收费。最新分支可能与该版本不同。
 
 ### 安装和首次运行
 

@@ -1,0 +1,20 @@
+OIRP permission under GNU GPL version 3 section 7
+27 December 2026
+
+For the material in OIRP for which they hold or can grant the necessary
+rights, the OIRP copyright holders give you this additional permission.
+
+You may link or combine OIRP, or a modified version of OIRP, with the
+unmodified Microsoft WebView2 SDK components supplied by Microsoft in
+Microsoft.Web.WebView2 (Core, WinForms and WebView2Loader) and the
+unmodified Microsoft Edge WebView2 Runtime supplied by Microsoft, and
+convey the resulting combination. When conveying that combination, you
+may omit the source code for those unmodified Microsoft components from
+the Corresponding Source.
+
+This permission covers only those components. All GPLv3 obligations for
+OIRP itself, including provision of the Corresponding Source for OIRP
+and its modifications, remain in force. This permission grants no rights
+in Microsoft software. Its separate terms and notices still apply.
+
+You may remove this additional permission as provided by GPLv3 section 7.

@@ -6,12 +6,14 @@ The Windows file counts below refer to [alpha.3](https://github.com/RC-9246/OIRP
 
 ## Shared assets
 
-- [OIRP](../LICENSE) uses MIT. The original *Harbour* and *Bellhaven* exercises, scripts and illustrations ship with the client. No official item bank, brand artwork, recordings, system voices, generated speech files, AI weights or provider keys ship in these kits.
+- OIRP and its original *Harbour* and *Bellhaven* exercises, scripts and illustrations use [GPL-3.0-only](../LICENSE). Preserve the [original MIT notice](../licenses/OIRP-legacy-MIT.txt) for earlier OIRP code through `ded662f`. No official item bank, brand artwork, recordings, system voices, generated speech files, AI weights or provider keys ship in these kits.
 - The exam core includes MIT adaptations from [IELTS on Computer](../licenses/ielts-on-computer-MIT.txt) by Asrafuzzaman Khan Nahin and [IELTS Studio](../licenses/ielts-studio-MIT.txt) by Open Lingua. [NOTICE.md](../NOTICE.md) identifies revisions and scope. Preserve both copyright and permission notices.
-- The [local PDF reader](paper-pdf.md) packages modified PDF.js 6.5.438 browser modules under [Apache-2.0](../licenses/pdfjs-dist.txt). The build tool verifies original module digests and produces two offline worker resources.
-- The desktop ZIPs contain `LICENSE`, `NOTICE.md` and all three `licenses/*.txt` files. The Mac builder also puts them in `OIRP.app/Contents/Resources/`. Web concatenates all four in `app/licences.txt`, part of the offline cache.
+- The [local PDF reader](paper-pdf.md) packages modified PDF.js 6.5.438 browser modules under [Apache-2.0](../licenses/pdfjs-dist.txt). The [editable upstream source](https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de) matches this distribution. The build tool verifies original module digests and produces two offline worker resources.
+- The desktop ZIPs contain `LICENSE`, `NOTICE.md` and all five `licenses/*.txt` files. The Mac builder also puts them in `OIRP.app/Contents/Resources/`. Web combines these texts in `app/licences.txt`, part of the offline cache.
 
 ## Windows x64 payload
+
+The [GPLv3 section 7 permission](../licenses/WebView2-exception.txt) applies only to the listed unmodified Microsoft WebView2 SDK components and Runtime. OIRP source remains required. For the .NET versions in this table, see [runtime](https://github.com/dotnet/runtime/tree/v10.0.16), [Windows Desktop](https://github.com/dotnet/windowsdesktop/tree/v10.0.16), [WinForms](https://github.com/dotnet/winforms/tree/v10.0.16) and [WPF](https://github.com/dotnet/wpf/tree/v10.0.16). When versions differ, follow the tags corresponding to the actual runtime manifest.
 
 For this release, [the project](../windows/OIRP.csproj) and [NuGet lock](../windows/packages.lock.json) describe build inputs. The ZIP's `OIRP.runtimeconfig.json` and `OIRP.deps.json` identify the resolved runtime. Preserve the entire `OIRP/third-party/` directory, including the original vendor text and notices for embedded dependencies.
 
@@ -37,8 +39,8 @@ Keep generated system speech for private use under the relevant platform terms. 
 下方 Windows 文件统计针对公开的 [v0.1.0-alpha.3](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.3)。OIRP 是独立、非官方模拟器，与 IELTS 主办方无隶属关系。请按每次实际构建复查依赖和授权。
 
 - **文档解析**　[本地阅读器](paper-pdf.md)包含经修改的 PDF.js 6.5.438 浏览器模块，按 [Apache-2.0](../licenses/pdfjs-dist.txt) 保留许可。离线工作线程资源分两份，构建工具核对原始摘要。
-- **共享内容**　OIRP 及原创 *Harbour* 和 *Bellhaven* 试卷、脚本和插图采用 [MIT](../LICENSE)。移植的两个项目分别为 Asrafuzzaman Khan Nahin 的 [IELTS on Computer](../licenses/ielts-on-computer-MIT.txt) 和 Open Lingua 的 [IELTS Studio](../licenses/ielts-studio-MIT.txt)。保留两份上游 MIT 版权和许可文本、项目许可及[归属说明](../NOTICE.md)。桌面 ZIP 根目录和 Mac 应用的 `Contents/Resources/` 均含这些文件，Web 合并存入 `app/licences.txt` 并离线缓存。公开包不含官方题库、商标图形、录音、系统语音及其合成音频、模型权重或服务密钥。
-- **Windows x64**　[上表](#windows-x64-payload)列出 NuGet 来源和七个声明文件的路径。随包分发 .NET 及 WindowsDesktop 10.0.16、System.Speech 和 ProtectedData。以上组件采用 MIT。实际清单从 WindowsDesktop 解析 ProtectedData。WebView2 SDK 1.0.4443.33 的 Core、WinForms 与加载器采用微软三条款 BSD 许可。保留完整的 `third-party/` 目录和原始声明。共 321 个文件，271 个第三方二进制文件路径与相应 NuGet 包的文件名及 SHA-256 相符，两处加载器内容相同，七份声明与还原包逐字节一致。WebView2 Evergreen 运行时与 SAPI 语音另行安装。
+- **共享内容**　OIRP 及原创 *Harbour* 和 *Bellhaven* 试卷、脚本和插图采用 [GPL-3.0-only](../LICENSE)。截至 `ded662f` 的旧版 OIRP 代码保留[原 MIT 声明](../licenses/OIRP-legacy-MIT.txt)。移植的两个项目分别为 Asrafuzzaman Khan Nahin 的 [IELTS on Computer](../licenses/ielts-on-computer-MIT.txt) 和 Open Lingua 的 [IELTS Studio](../licenses/ielts-studio-MIT.txt)。保留两份上游 MIT 版权和许可文本、项目许可及[归属说明](../NOTICE.md)。桌面 ZIP 根目录和 Mac 应用的 `Contents/Resources/` 均含这些文件，Web 合并存入 `app/licences.txt` 并离线缓存。公开包不含官方题库、商标图形、录音、系统语音及其合成音频、模型权重或服务密钥。
+- **Windows x64**　[第 7 条附加许可](../licenses/WebView2-exception.txt)只涉及指定的微软原版 WebView2 组件，OIRP 自身仍需提供对应源码。[上表](#windows-x64-payload)列出 NuGet 来源和七个声明文件的路径。随包分发 .NET 及 WindowsDesktop 10.0.16、System.Speech 和 ProtectedData。以上组件采用 MIT。实际清单从 WindowsDesktop 解析 ProtectedData。WebView2 SDK 1.0.4443.33 的 Core、WinForms 与加载器采用微软三条款 BSD 许可。保留完整的 `third-party/` 目录和原始声明。共 321 个文件，271 个第三方二进制文件路径与相应 NuGet 包的文件名及 SHA-256 相符，两处加载器内容相同，七份声明与还原包逐字节一致。WebView2 Evergreen 运行时与 SAPI 语音另行安装。
 - **Mac 和 Web**　Mac 在本机编译，依赖系统提供的 AppKit、WebKit、AVFoundation 和 Security 等框架。Apple SDK、命令行工具和系统语音适用各自条款。Web 使用现有浏览器、语音和设备权限。可选 AI 服务另受供应商条款约束。
 - **开发工具**　[CI 锁文件](../.github/ci/package-lock.json)的 45 个 npm 开发包仅用于测试，包括 Ajv 8.20.0、jsdom 26.1.0 和 playwright-core 1.65.2。各许可数量见[工具清单](#system-and-development-tools)。Node.js、Python、.NET SDK、PowerShell、GitHub CLI 和八项固定提交的 GitHub Actions 均由构建环境提供。发布包不附带浏览器、`node_modules` 或 FFmpeg。Mac 安装脚本生成 WAV，另行转换 AAC 时所用 FFmpeg 许可取决于其编译选项。
 

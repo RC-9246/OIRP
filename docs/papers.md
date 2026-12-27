@@ -29,7 +29,7 @@
 
 **容量和排错**　完整 JSON 文件最多 160 MiB。嵌入媒体按解码前的原文件字节计，合计最多 96 MiB，单段音频最多 32 MiB，单张 PNG 最多 4 MiB。体积过大时可用单声道 AAC 编码的 M4A。校验会检查文件结构、题号、答案、媒体头和大小。实际解码、时长及内容要在目标设备确认。错误位置如 `reading[1].groups[0].items[2]` 对应第 2 篇、第 1 组、第 3 个题目。方括号内下标从 0 开始。
 
-**版权与隐私**　只使用原创或已获许可的内容。打包文件含答案和原始录音，可直接读取。在仓库外保存文件，勿将个人材料、未经许可的试题和系统语音输出提交给公共仓库。OIRP 原创文字样例适用 [MIT 许可](../LICENSE)，系统语音另受各平台条款约束。脚本只在本地读写文件，不发网络请求。
+**版权与隐私**　只使用原创或已获许可的内容。打包文件含答案和原始录音，可直接读取。在仓库外保存文件，勿将个人材料、未经许可的试题和系统语音输出提交给公共仓库。OIRP 原创文字样例适用 [GPL-3.0-only](../LICENSE)。导入材料的权利归属不变，系统语音另受各平台条款约束。脚本只在本地读写文件，不发网络请求。
 
 ## English guide
 
@@ -52,7 +52,7 @@ Use the [visual library](library.md) or the [external AI conversion prompt](auth
 
 The JSON file may be up to 160 MiB. Media limits before base64 encoding are 32 MiB per track, 4 MiB per PNG and 96 MiB combined. Mono AAC in M4A generally keeps file sizes small. Validation checks structure, numbering, keys, file headers and sizes. Verify duration and decoding in the desktop app. Error paths use zero-based indices. For example, `reading[1].groups[0].items[2]` points to the third question in the first group of passage two.
 
-**Rights and privacy.** Bundle original or authorised material only. The file contains readable answer keys and complete recordings. Keep personal papers, restricted content and system-voice output outside public repositories. OIRP’s original text examples use the [MIT licence](../LICENSE). System voices have separate platform terms. The CLI reads and writes local files only.
+**Rights and privacy.** Bundle original or authorised material only. The file contains readable answer keys and complete recordings. Keep personal papers, restricted content and system-voice output outside public repositories. OIRP’s original text examples use [GPL-3.0-only](../LICENSE). Importing a paper leaves rights to that material unchanged. System voices have separate platform terms. The CLI reads and writes local files only.
 
 <a id="schema"></a>
 ## 字段与题型 / Field reference
