@@ -10,7 +10,7 @@ limit=160
 if [[ ${1:-} == --realtime ]]; then
   if [[ -e "$OIRP_TEST_DIR/profile" ]]; then echo "Use a fresh test directory." >&2; exit 2; fi
   limit=9300
-  cp tests/realtime-mac.js "$OIRP_TEST_SCRIPT"
+  cat tests/realtime-evidence.cjs tests/realtime-mac.js > "$OIRP_TEST_SCRIPT"
 elif [[ $# -eq 0 ]]; then
   cat tests/speaking-capture.js tests/motion-flow.js tests/mac-flow.js > "$OIRP_TEST_SCRIPT"
 else
