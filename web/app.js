@@ -6,6 +6,7 @@
   const builtin={version:1,id:'harbour-01',title:'Harbour',track:'Academic',
     listening:LISTENING,reading:READING,writing:WRITING,speaking:Speaking.paper};
   if(window.oirpWindows)builtin.listening.forEach(p=>p.audio=p.audio.replace(/\.m4a$/,'.wav'));
+  const general=Bellhaven(builtin);
   const defaults={mode:'strict',lang:'en',font:0,contrast:'normal',volume:0.8,aiEnabled:false};
   let state={prefs:{...defaults},history:[],active:null},prefs=state.prefs,paper=builtin,imported=null,tracks=[],version=0;
   const recordings=new Map();
@@ -15,7 +16,7 @@
   const label=name=>tr(...names[name]);
   const mode=m=>m==='strict'?tr('Exam mode','严格考试'):tr('Practice','练习模式');
   const date=stamp=>new Date(stamp).toLocaleString(prefs.lang==='zh'?'zh-CN':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
-  const paperKey=()=>paper===builtin?'builtin':state.importId;
+  const paperKey=()=>paper===builtin?'builtin':paper===general?general.id:state.importId;
   function save(){
     // Audio, in-memory credentials and imported paper bytes are never part of a session.
     const data=JSON.stringify(state,(k,v)=>['key','apiKey','secret','base64','clips'].includes(k)?undefined:v);
@@ -36,10 +37,10 @@
   }
   function home(){
     ++version;tracks=[];
-    const strict=prefs.mode==='strict',chosen=paper===builtin;
+    const strict=prefs.mode==='strict',chosen=paper===builtin||paper===general;
     const meta={
       listening:tr('4 parts · 40 questions','4 部分 · 40 题'),
-      reading:tr('3 passages · 40 questions','3 篇阅读 · 40 题'),
+      reading:paper.track==='General Training'?tr('3 sections · 40 questions','3 部分 · 40 题'):tr('3 passages · 40 questions','3 篇阅读 · 40 题'),
       writing:tr('2 tasks · 150 & 250 words','2 篇作文 · 150 / 250 词'),
       speaking:tr('3 parts · Recorded','3 部分 · 录音面试')
     };
@@ -51,7 +52,7 @@
       <article class="hero">
         <div class="landscape" aria-hidden="true"></div>
         <div class="hero-body">
-          <div class="eyebrow">${h(paper.track)} &nbsp; / &nbsp; ${chosen?tr('Original test 01','原创试卷 01'):tr('Imported paper','自备试卷')}</div>
+          <div class="eyebrow">${h(paper.track)} &nbsp; / &nbsp; ${paper===general?tr('Bellhaven pilot','Bellhaven 试用卷'):chosen?tr('Original test 01','原创试卷 01'):tr('Imported paper','自备试卷')}</div>
           <h1>${strict?tr('Full mock test','全真模拟考试'):tr('Full practice test','全科练习')}</h1>
           <p>${strict?tr('Listening, Reading and Writing run in sequence. Take the recorded Speaking interview separately.','听力、阅读、写作连续计时，到时自动提交。录音口试可在笔试前后单独参加。'):tr('Pause between questions, replay audio and finish sections early. Speaking is available separately.','可以暂停、回放听力或提前交卷。录音口试可单独练习。')}</p>
           <div class="startrow"><button class="start" data-start="full">${tr('Start full test','开始全科模拟')} ${icon('right',19)}</button>
@@ -69,14 +70,20 @@
     $('#papers').onclick=choosePaper;
   }
   function choosePaper(){
-    modal(`<h2>${tr('Test papers','选择试卷')}</h2><p class="muted">${tr('The original paper uses fictional settings, data and locally synthesised speech.','原创试卷使用虚构场景、数据和本机合成语音。')}</p>
-      ${[builtin,imported].filter(Boolean).map((p,i)=>`<button class="choice" data-paper="${i}"><strong>${h(p.title)}</strong>${h(p.track)} ${p===paper?icon('tick'):''}</button>`).join('')}
+    const choices=[builtin,imported,general];
+    modal(`<h2>${tr('Test papers','选择试卷')}</h2><p class="muted">${tr('Harbour and Bellhaven share Listening and Speaking. Bellhaven has new General Training reading and writing tasks. Neither paper is standardised.','两套原创卷共用听力和口语。Bellhaven 另含培训类阅读和写作。试卷难度未经标准化。')}</p>
+      ${choices.map((p,i)=>!p?'':`<button class="choice" data-paper="${i}"><strong>${h(p.title)}</strong>${h(p.track)} ${p===paper?icon('tick'):''}</button>`).join('')}
       <div class="actions">${imported?`<button class="light danger" id="deletePaper">${tr('Remove imported paper','移除导入试卷')}</button>`:''}<button class="light" data-close>${tr('Close','关闭')}</button><button class="primary" id="fromFile">${tr('Import paper','导入试卷')}</button></div>`);
-    $$('[data-paper]').forEach(b=>b.onclick=()=>{prefs.custom=b.dataset.paper==='1';paper=prefs.custom?imported:builtin;save();home()});
+    $$('[data-paper]').forEach(b=>b.onclick=()=>{
+      paper=choices[Number(b.dataset.paper)];
+      prefs.custom=paper===imported;
+      if(!prefs.custom)prefs.general=paper===general;
+      save();home();
+    });
     $('#fromFile').onclick=()=>{dialog.close();$('#paperFile').click()};
     if(imported)$('#deletePaper').onclick=async()=>{
       if(!await ask(tr('Remove this paper?','移除这套试卷？'),tr('Past results will remain. AI review will need the original prompts.','保留历史成绩。没有原题将无法重新进行 AI 评分。'),tr('Remove','移除'),tr('Cancel','取消')))return;
-      await nativeCall('savePaper',{data:''});state.importId=null;imported=null;prefs.custom=false;paper=builtin;save();home();
+      await nativeCall('savePaper',{data:''});state.importId=null;imported=null;prefs.custom=false;paper=prefs.general?general:builtin;save();home();
     };
   }
   async function importPaper(file){
@@ -110,7 +117,7 @@
       const [item]=state.history.splice(+b.dataset.delete,1);recordings.delete(item.startedAt);save();history();
     });
   }
-  function getPaper(record){return record.paperKey==='builtin'?builtin:record.paperKey===state.importId?imported:null}
+  function getPaper(record){return record.paperKey==='builtin'?builtin:record.paperKey===general.id?general:record.paperKey===state.importId?imported:null}
   function showResult(record){
     ++version;
     const source=getPaper(record);
@@ -164,7 +171,9 @@
     const strict=m==='strict',listening=skill==='listening'||skill==='full',speaking=skill==='speaking';
     const details={
       listening:tr('Answer 40 questions in four parts. Reading time is included in the recording. You have two minutes at the end to check your answers.','四部分共 40 题，预读时间已包含在音轨里。音轨结束后有 2 分钟检查答案。'),
-      reading:tr('Answer 40 questions across three passages in 60 minutes. There is no extra time to transfer answers.','三篇文章共 40 题，限时 60 分钟，没有额外誊写时间。'),
+      reading:source.track==='General Training'?
+        tr('Answer 40 questions in three sections covering everyday situations, work and a longer text. The 60 minutes include answer entry.','三部分共 40 题，包括日常生活、工作材料和一篇长文。60 分钟包含填写答案的时间。'):
+        tr('Answer 40 questions across three passages in 60 minutes. There is no extra time to transfer answers.','三篇文章共 40 题，限时 60 分钟，没有额外誊写时间。'),
       writing:tr('Write at least 150 words for Task 1 and 250 for Task 2 in 60 minutes. Task 2 carries twice the weight of Task 1.','两题共用 60 分钟，第一题至少 150 词，第二题至少 250 词，后者权重为前者的两倍。'),
       speaking:tr('An offline scripted examiner leads a three-part interview. Use a made-up name. Prepare for one minute, then speak for up to two minutes in Part 2.','本地合成考官主持三阶段口试，请用化名。第二部分有 1 分钟准备时间，随后可陈述 1 至 2 分钟。')
     };
@@ -177,7 +186,7 @@
       <div class="rulebox">${speaking?tr('Microphone access is used for a sound check and local recording. Clips are kept in memory until you quit. Save any clips you want from Results. Nothing is uploaded automatically.','需要麦克风权限以试音和本地录音。录音仅保留至退出应用，可在成绩页另存。不会自动上传。'):
         strict?tr('The timer continues if you leave. At zero your answers lock automatically. No pause, replay or external paste.','离开窗口或退出后计时继续。到时自动锁卷，不允许暂停、重播或从外部粘贴。'):tr('Practice mode allows pausing and early submission. Listening can be replayed.','练习模式可以暂停、提前提交和回放听力。')}
         ${skill==='full'?tr(' There are no breaks between these sections. Speaking is a separate session.',' 笔试三科连续进行，口语单独安排。'):''}</div>
-      ${window.oirpWeb&&listening&&source===builtin?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
+      ${window.oirpWeb&&listening&&(source===builtin||source===general)?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
       ${listening?`<div class="audio-test"><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
         <span id="soundlabel" role="status">${tr('Checking the four audio files…','正在检查四段音轨…')}</span></div>`:''}
       <div class="actions"><button id="begin" class="primary" ${listening?'disabled':''}>${speaking?tr('Allow microphone & check audio','允许使用麦克风并试音'):tr('Start test','开始考试')} ${icon('right',18)}</button></div>
@@ -240,7 +249,7 @@
     }
     const custom=await nativeCall('loadPaper');
     if(custom)try{imported=Core.validate(JSON.parse(custom))}catch{toast(tr('Imported paper unavailable.','无法读取导入的试卷。'))}
-    paper=prefs.custom&&imported?imported:builtin;
+    paper=prefs.custom&&imported?imported:prefs.general?general:builtin;
     if(!state.active){home();return}
     const source=getPaper(state.active);
     if(!source)throw Error('The local paper for this attempt is unavailable.');

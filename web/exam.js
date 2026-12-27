@@ -396,9 +396,12 @@
       if(left!==oldTime){
         time.textContent=clock(left);
         time.parentElement.classList.toggle('urgent',left<=300);
-        if(!listening()&&oldTime!==undefined&&oldTime>left&&[600,300].includes(left)){
-          warning=left;
-          $('#time-alert').textContent=left/60+' minutes remaining';
+        // A busy or hidden renderer may skip the exact second. Keep only
+        // the unexpired part of a warning, without replaying it later.
+        const crossed=!listening()&&[600,300].find(n=>oldTime>n&&left<=n&&left>n-3);
+        if(crossed){
+          warning=crossed;
+          $('#time-alert').textContent=crossed/60+' minutes remaining';
           time.parentElement.classList.add('blink');
         }else if(warning&&left<=warning-3){
           warning=0;
@@ -436,6 +439,7 @@
     const timer=setInterval(tick,200);
     listen(document,'visibilitychange',()=>{if(document.hidden)settleJump(true);tick()});
     listen(window,'focus',tick);
+    if(strict)listen(window,'oirp-clock',tick);
     listen(window,'blur',()=>{if(strict&&!awaitPlay){s.losses++;store()}});
     for(const name of ['keydown','copy','cut','paste','beforeinput','drop'])listen(document,name,guard,true);
     build();

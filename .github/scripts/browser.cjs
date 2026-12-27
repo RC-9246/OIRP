@@ -138,8 +138,45 @@ async function test() {
     assert.deepEqual(preflight,[['OPTIONS','/v1/chat/completions']]);
     console.log('PASS CORS refusal stopped the request before POST');
 
-    // A queued close event from Options must never answer the next dialog.
     const press=selector=>page.locator(selector).press('Enter');
+    await press('#papers');
+    await press('[data-paper="2"]');
+    await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).prefs.general);
+    await context.setOffline(true);
+    await page.reload();
+    assert.match(await page.locator('#papers').textContent(),/Bellhaven/);
+    await press('[data-start="reading"]');
+    await press('#begin');
+    await page.locator('.q-item select').first().waitFor();
+    for(const [width,height] of [[810,501],[972,633],[1280,800]]){
+      await page.setViewportSize({width,height});
+      const clear=await page.evaluate(()=>{
+        const bar=document.querySelector('.navcells'), end=bar.lastElementChild;
+        const arrows=document.querySelector('.arrows').getBoundingClientRect();
+        return end.dataset.nav==='14' &&
+          end.getBoundingClientRect().right<=bar.getBoundingClientRect().right+1 &&
+          [...document.querySelectorAll('.q-item select')].every(q=>{
+            const b=q.getBoundingClientRect();
+            return b.right<=arrows.left || b.bottom<=arrows.top || b.top>=arrows.bottom;
+          });
+      });
+      assert(clear,'Check the last GT number and the dropdown hit areas at '+width+' CSS px');
+    }
+    await page.locator('.q-item select').first().selectOption('D');
+    await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).active?.answers[1]==='D');
+    await page.reload();
+    assert.equal(await page.locator('.q-item select').first().inputValue(),'D');
+    await press('#options');await press('#leave');await press('#affirm');
+    await press('[data-start="writing"]');await press('#begin');
+    await page.locator('#essay').waitFor();
+    assert.match(await page.locator('#left').textContent(),/Dear Sam,/);
+    await press('#options');await press('#leave');await press('#affirm');
+    await press('#papers');await press('[data-paper="0"]');
+    assert.match(await page.locator('#papers').textContent(),/Harbour/);
+    await context.setOffline(false);
+    console.log('PASS General Training offline launch, navigation, reload, letter and return to Academic');
+
+    // A queued close event from Options must never answer the next dialog.
     await press('[data-start="reading"]');
     await press('#begin');
     await page.locator('.passage').waitFor();
@@ -155,6 +192,12 @@ async function test() {
       fs.mkdirSync('dist/verification',{recursive:true});
       await page.screenshot({path:'dist/verification/web-reading.png'});
     }
+    for (const part of [0,1,2]) {
+      await press('[data-part="'+part+'"]');
+      const over=await page.locator('.navcells').evaluate(cells=>cells.scrollWidth-cells.clientWidth);
+      assert(over<=1, 'Reading footer clipped part '+(part+1)+' at 1280 CSS px');
+    }
+    console.log('PASS All 40 reading numbers visible within their active part');
     await press('#options');await press('#leave');await press('#affirm');
     await page.locator('[data-start="writing"]').waitFor();
     await press('[data-start="writing"]');

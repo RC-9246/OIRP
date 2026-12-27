@@ -117,5 +117,29 @@ await seen('#essay');field('#essay','Keep my answer');click('#options');click('#
 click('#dialog [data-close]');await wait(100);assert($('#essay').value==='Keep my answer','abandon cancelled');
 click('#options');click('#leave');await wait(140);click('#affirm');await seen('[data-start="writing"]');
 assert(!JSON.parse(await host('load')).active,'abandon retained active');
+click('#papers');click('[data-paper="2"]');
+assert($('#papers').textContent.includes('Bellhaven'),'GT choice');
+click('[data-start="writing"]');click('#begin');await seen('#essay');
+assert($('#left').textContent.includes('Dear Sam,'),'GT letter missing');
+click('#options');click('#leave');await wait(140);click('#affirm');await seen('#papers');
+click('#papers');click('[data-paper="0"]');
+assert($('#papers').textContent.includes('Harbour'),'Academic re-selection');
+// Suppress only the JS interval for one timed attempt. No focus/visibility
+// event or manual submit can advance it. A native clock pulse must do so.
+const interval=window.setInterval;
+let suppressed=0, pulses=0;
+const countPulse=()=>{pulses++};
+window.addEventListener('oirp-clock',countPulse);
+window.setInterval=(fn,ms,...args)=>ms===200?(suppressed++,0):interval(fn,ms,...args);
+click('[data-start="writing"]');click('#begin');await seen('#essay');
+window.setInterval=interval;
+field('#essay','Retain this response on the deadline.');
+shift+=3600100;
+await seen('[data-rv-skill="writing"]');
+window.removeEventListener('oirp-clock',countPulse);
+assert(pulses>0&&suppressed===1,'native clock fallback did not run');
+record=JSON.parse(await host('load')).history[0];
+assert(record.results[0].expired&&record.results[0].answers[1].startsWith('Retain'),'native clock lock');
+click('#home');
 await captureSpeaking($('#app'),snapshot);
 await host('finishTest',{data:'PASS actual WebKit entry, four decoded media tracks, accelerated strict LRW and practice; simulated speaking device. Screens: '+checks.join(', ')+'\n'+JSON.stringify(layout)});

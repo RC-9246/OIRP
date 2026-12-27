@@ -324,3 +324,23 @@ check('a deadline in mid-scroll locks the paper and cancels further movement', t
   frame(HOUR+900);
   assert.equal(pane.scrollTop,25);
 });
+
+check('a native clock check picks up a missed warning and locks the deadline exactly once', t => {
+  const {doc,find,state,at,send} = start(t,'writing');
+  const pulse = ms => { at(ms); send(doc.defaultView,'oirp-clock'); };
+  const essay = find('#essay');
+  essay.value = 'A saved response.';
+  send(essay,'input');
+  pulse(HOUR-600100);
+  pulse(HOUR-598800);
+  assert.equal(find('#time-alert').textContent,'10 minutes remaining');
+  pulse(HOUR-596500);
+  assert.equal(find('#time-alert').textContent,'');
+  pulse(HOUR-240000);
+  assert.equal(find('#time-alert').textContent,''); // do not replay stale warnings
+  pulse(HOUR);
+  pulse(HOUR+2000);
+  assert.equal(state.results.length,1);
+  assert.equal(state.results[0].results[0].elapsed,3600);
+  assert.equal(state.results[0].results[0].answers[1],'A saved response.');
+});

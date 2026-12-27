@@ -20,7 +20,7 @@
   <a href="README.md">English</a> · <strong>简体中文</strong>
 </p>
 
-**OIRP 是独立开发的非官方雅思机考模拟器，与雅思考试主办方无隶属关系，未经其背书。** 项目名中的 Replica 指对机考操作体验的模拟。内置的 *Harbour* 试卷和对话均为原创。
+**OIRP 是独立开发的非官方雅思机考模拟器，与雅思考试主办方无隶属关系，未经其背书。** 项目名中的 Replica 指对机考操作体验的模拟。内置两套原创练习卷。
 
 **Alpha 预览版。** 完整模拟前请先查看[分端发布门槛](docs/release-gate.md)和[实测范围与待验收项](docs/validation.md)。进度见[路线图](https://github.com/users/RC-9246/projects/2)，使用问题可到[讨论区](https://github.com/RC-9246/OIRP/discussions)交流。
 
@@ -54,7 +54,9 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 </details>
 
-## 用 Harbour 模拟一场考试
+## 开始模拟考试
+
+点 **Academic / Harbour** 打开选卷菜单。默认学术类试卷为 Harbour。培训类试用卷 **Bellhaven** 提供日常和职场短文、一篇长文、书信与议论文。两卷共用听力与口语，难度均未经过标准化。
 
 听、读、写连续进行，预留 **2 小时 32 分钟**。选择 **严格考试 → 开始全科模拟**，核对虚构的考生信息后点**确认资料无误**。按 **耳机试音 → 开始考试 → Play** 启动计时。每科到时自动交卷，中途退出也会继续计时。
 
@@ -97,7 +99,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | --- | --- | --- |
 | [ielts-on-computer](https://github.com/aknahin/ielts-on-computer) | 听力与学术类阅读 | 在四科模拟器中移植了该项目的导航、批注和判分逻辑。 |
 | [ielts-studio](https://github.com/Richienv/ielts-studio) | 浏览器连考与口语录音 | 移植计时逻辑，支持用自己的模型接口评估 WAV 录音。 |
-| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | 桌面题库和内容管理 | 在 Harbour 之外保留一套导入试卷，口试单独启动。 |
+| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | 桌面题库和内容管理 | 在两套内置卷之外保留一套导入试卷，口试单独启动。 |
 | [ielts-prep](https://github.com/Luxshan2000/ielts-prep) | 实时语音交互与本地语音模型 | 使用系统语音和脚本追问，无需另开模型服务。 |
 | [ists](https://github.com/aimerfeng/ists) | 学习计划、资料导入和错题复习 | 写作两题统一计时，另有录音口试。 |
 
