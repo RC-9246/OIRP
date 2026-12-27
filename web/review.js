@@ -97,7 +97,6 @@
       if(dialog.open&&dialog.contains(fields[0]))return;
       dialog.removeEventListener('close',cleanup);
       for(const node of fields)$('[name=secret]',node).value='';
-      if(!dialog.open)done?.();
     };
     dialog.addEventListener('close',cleanup);
     fields.forEach((node,i)=>{
@@ -189,7 +188,11 @@
         }
         prefs.aiEnabled=active;
         await save();
+        // The close event is queued. Refresh synchronously so the next
+        // interaction sees the settings that were just committed.
         dialog.close();
+        cleanup();
+        done?.();
       }catch{
         error.textContent=web?t('Could not save settings in this browser. Check site storage permissions.','浏览器无法保存设置，请检查本站的存储权限。'):
           t('Settings could not be saved. Check local storage or try a session-only key.','设置未能保存。请检查本机安全存储权限，或仅在本次使用密钥。');

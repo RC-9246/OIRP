@@ -295,3 +295,25 @@ domTest('reopening a record cannot duplicate an in-flight review and the visible
   assert.equal(el('[data-rv-grade]').disabled,false);
   assert.match(el('.report').textContent,/7\.0/);
 });
+
+domTest('a saved setting updates the result before a delayed dialog close event',async t=>{
+  const {w,d,el,options,prefs,calls,type}=fixture();t.after(()=>w.close());
+  w.oirpWeb=true;
+  d.close=()=>{d.open=false;};
+  const configure=w.Review.show(options);
+  configure();
+  el('[data-rv-enable]').click();
+  type('[data-rv-profile="primary"] [name="model"]','local-model');
+  type('[data-rv-profile="primary"] [name="secret"]','synthetic-test-value');
+  el('[data-rv-save]').click();await tick();
+  assert.equal(d.open,false);
+  assert.equal(prefs.aiEnabled,true);
+  assert.match(el('[data-rv-grade]').textContent,/Request review/);
+  assert.equal(el('[data-rv-profile="primary"] [name="secret"]').value,'');
+  configure();el('[data-rv-enable]').click();
+  d.dispatchEvent(new w.Event('close'));
+  assert.ok(d.open);
+  el('[data-rv-save]').click();await tick();
+  assert.match(el('[data-rv-grade]').textContent,/Set up AI/);
+  assert.equal(calls.length,0);
+});
