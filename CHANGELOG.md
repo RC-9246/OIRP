@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a delayed close event that could ignore an explicit answer after opening a second dialog. Added real Chrome and WebKit regression checks for cancellation and confirmation.
+- Extended the Windows entry test to run the three timed sections, with muted WAV playback and an accelerated clock.
+- Added automatic Pages updates after web changes land on main.
+
 ## 0.1.0-alpha.1 · Source preview
 
 ### Added

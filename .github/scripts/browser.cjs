@@ -113,6 +113,21 @@ async function test() {
     assert.deepEqual(preflight,[['OPTIONS','/v1/chat/completions']]);
     console.log('PASS CORS refusal stopped the request before POST');
 
+    // A queued close event from Options must never answer the next dialog.
+    const press=selector=>page.locator(selector).press('Enter');
+    await press('[data-start="writing"]');
+    await press('#begin');
+    await page.locator('#essay').fill('Keep this until confirmed.');
+    await press('#options');await press('#leave');
+    await page.locator('#dialog [data-close]').press('Enter');
+    assert.equal(await page.locator('#essay').inputValue(),'Keep this until confirmed.');
+    await press('#options');await press('#leave');
+    await page.evaluate(()=>new Promise(r=>setTimeout(r,100)));
+    await press('#affirm');
+    await page.locator('[data-start="writing"]').waitFor({timeout:4000});
+    await page.waitForFunction(async()=>!JSON.parse(await nativeCall('load')).active,undefined,{polling:100});
+    console.log('PASS Nested confirmation preserves cancellation and honours explicit discard');
+
     const answer = 'The clock is running during this synthetic test.';
     await page.locator('[data-start="writing"]').press('Enter');
     await page.locator('#begin').press('Enter');

@@ -14,7 +14,7 @@
 </p>
 <p align="center">
   <strong><a href="https://github.com/RC-9246/OIRP/releases">下载安装包和校验文件</a></strong> ·
-  <strong><a href="https://rc-9246.github.io/OIRP/app/">打开网页版</a></strong>（Pages 部署后可用） ·
+  <strong><a href="https://rc-9246.github.io/OIRP/app/">打开网页版</a></strong> ·
   <a href="https://github.com/RC-9246/OIRP/blob/main/README.zh-CN.md">在线指南</a>
   <br>
   <a href="README.md">English</a> · <strong>简体中文</strong>
@@ -22,7 +22,7 @@
 
 **OIRP 是独立开发的非官方雅思机考模拟器，与雅思考试主办方无隶属关系，未经其背书。** 项目名中的 Replica 指对机考操作体验的模拟。内置的 *Harbour* 试卷和对话均为原创。
 
-**Alpha 预览版。** 完整模拟前请先查看[实测范围与待验收项](docs/validation.md)。
+**Alpha 预览版。** 完整模拟前请先查看[实测范围与待验收项](docs/validation.md)。进度见[路线图](https://github.com/users/RC-9246/projects/2)，使用问题可到[讨论区](https://github.com/RC-9246/OIRP/discussions)交流。
 
 ## 开始使用
 

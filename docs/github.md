@@ -55,7 +55,7 @@ GitHub Free supports [rulesets for public repositories](https://docs.github.com/
 
 ## Guide and browser app
 
-Enable [GitHub Pages from Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) for this repository. Run **Actions → Pages → Run workflow** on `main`. The [workflow](../.github/workflows/pages.yml) exports the guide and a static app under `./app/`, rewrites repository links, and exercises the same browser test before uploading. The separate deployment job requires `pages: write` and `id-token: write` and uses the `github-pages` environment. Verify the deployment URL, browser entry, guide links and release assets after each update.
+Enable [GitHub Pages from Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) for this repository. Changes to the browser app, site, dialogue, licences and Pages build rules on `main` trigger deployment. To retry manually, choose **Actions → Pages → Run workflow** on `main`. The [workflow](../.github/workflows/pages.yml) exports the guide and a static app under `./app/`, rewrites repository links, and exercises the same browser test before uploading. The separate deployment job requires `pages: write` and `id-token: write` and uses the `github-pages` environment. Verify the deployment URL, browser entry, guide links and release assets after each update.
 
 Preview the exact static files locally from the repository root. Use a fresh output directory for each build.
 
@@ -78,4 +78,4 @@ Treat all pages sharing a web origin as one trust boundary. Keep sensitive work 
 
 ---
 
-**中文操作摘要**　公开仓库普通推送和 PR 会在三台标准托管机上运行检查，摘要记录校验值。首次三项检查均通过后，再导入仅限本仓库主分支的规则模板并核对状态。个人仓库用个人 Projects 路线图，免费方案可设置一条自动收录规则。仅从主分支手动运行 Desktop，版本留空可获取保留一天的测试包。填写新版本号会在三项验证成功后请求公开发布。Pages 需单独启用并手动部署，网页考试入口位于 `./app/`。实机测试、云端模型精度及公开网址均以真实记录为准。
+**中文操作摘要**　公开仓库普通推送和 PR 会在三台标准托管机上运行检查，摘要记录校验值。首次三项检查均通过后，再导入仅限本仓库主分支的规则模板并核对状态。个人仓库用个人 Projects 路线图，免费方案可设置一条自动收录规则。仅从主分支手动运行 Desktop，版本留空可获取保留一天的测试包。填写新版本号会在三项验证成功后请求公开发布。Pages 启用后会随主分支的网页相关变更自动部署，也可以手动重试，网页考试入口位于 `./app/`。实机测试、云端模型精度及公开网址均以真实记录为准。

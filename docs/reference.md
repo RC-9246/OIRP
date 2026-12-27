@@ -4,6 +4,8 @@ OIRP is an independent, unofficial simulator. The [IELTS Academic examples](http
 
 The [British Council China tutorial](https://www.chinaielts.org/about-ielts/computer/guide) shows a separate visual family. The standard video at 00:12–00:18 shows a wait instruction and a small central start control. At 00:24, 00:36 and 00:42 it shows a 4:3 work area, gradient background, dark header, central timer and black question tiles. [IDP’s older walkthrough](https://ielts.idp.com/prepare/article-how-computer-delivered-ielts-works) shows a bottom-left review box, rounded marking, volume and a final save notice. OIRP follows the newer, flat practice interface.
 
+[British Council Hong Kong](https://www.britishcouncil.hk/en/exam/ielts/prepare/ielts-computer-familiarisation-test) identifies early section completion as a familiarisation feature. In OIRP, only practice mode offers it. [PrepUp](https://www.chinaielts.org/prepare/ups/prepup) and the [mainland familiarisation entry](https://cdielts.gelielts.cn/) are further reference points. No registration was submitted. No gated screen was used as measurement evidence.
+
 ## Timed reference
 
 These public IDP Japan PNGs remained available after their referring article went offline. Coordinates are approximate pixels from the decoded image’s upper left. Zoom and browser viewport were unavailable. Do not rescale them to infer CSS positions.

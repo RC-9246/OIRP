@@ -14,7 +14,7 @@
 </p>
 <p align="center">
   <strong><a href="https://github.com/RC-9246/OIRP/releases">Download builds &amp; checksums</a></strong> ·
-  <strong><a href="https://rc-9246.github.io/OIRP/app/">Open Web app</a></strong> (once Pages is live) ·
+  <strong><a href="https://rc-9246.github.io/OIRP/app/">Open Web app</a></strong> ·
   <a href="https://github.com/RC-9246/OIRP#readme">Online guide</a>
   <br>
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
@@ -22,7 +22,7 @@
 
 **OIRP is an independent, unofficial IELTS practice simulator.** It is not affiliated with or endorsed by the IELTS owners. “Replica” refers to the practice experience. The project includes an original *Harbour* paper and dialogue.
 
-**Alpha preview.** See [verified behaviour and remaining checks](docs/validation.md) before using a full sitting.
+**Alpha preview.** Review the [tested features and limits](docs/validation.md) before a full sitting. Follow the [roadmap](https://github.com/users/RC-9246/projects/2) or ask in [Discussions](https://github.com/RC-9246/OIRP/discussions).
 
 ## Start here
 

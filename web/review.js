@@ -94,10 +94,12 @@
     };
     enabled.onchange=double.onchange=refresh; refresh();
     const cleanup=()=>{
+      if(dialog.open&&dialog.contains(fields[0]))return;
+      dialog.removeEventListener('close',cleanup);
       for(const node of fields)$('[name=secret]',node).value='';
       if(!dialog.open)done?.();
     };
-    dialog.addEventListener('close',cleanup,{once:true});
+    dialog.addEventListener('close',cleanup);
     fields.forEach((node,i)=>{
       const slot=slots[i];
       const url=$('[name=endpoint]',node),key=$('[name=secret]',node);
