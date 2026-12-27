@@ -147,13 +147,21 @@
       for(const [n,value] of entries)s.answers[n]=value;
       nav();store();return true;
     }
+    function rememberScroll(){
+      s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+    }
+    // Let the existing checkpoints persist the open part too. Scrolling
+    // never issues its own save or moves focus back to the active question.
+    listen(root,'scroll',e=>{
+      if(e.target.id==='left'||e.target.id==='right')rememberScroll();
+    },true);
     function go(n,focus=true){
       if(!active()){tick();return}
       settleJump();
       const target=position(n);
       if(target<0||target>=sequence().length)return;
       if(s.part!==target){
-        s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+        rememberScroll();
         s.part=target;s.focus=n;part();
       }else{ s.focus=n;nav() }
       if(writing()){

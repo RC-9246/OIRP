@@ -1,4 +1,8 @@
-param([string]$PublishRoot = "dist/windows")
+param(
+    [string]$PublishRoot = "dist/windows",
+    [ValidateSet('Normal','Hidden','Minimized')]
+    [string]$WindowStyle = 'Normal'
+)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath $PublishRoot).Path
 $exe = Join-Path $root "OIRP.exe"
@@ -28,6 +32,7 @@ $start = [System.Diagnostics.ProcessStartInfo]::new()
 $start.FileName = $exe
 $start.WorkingDirectory = $root
 $start.Arguments = "--smoke-test"
+$start.WindowStyle = $WindowStyle
 $start.UseShellExecute = $false
 $start.RedirectStandardOutput = $true
 $process = [System.Diagnostics.Process]::Start($start)
@@ -45,6 +50,7 @@ if ($process.ExitCode -ne 0) {
     $stages = @{
         1 = "initialization"; 2 = "unexpected application exit"; 3 = "WebView2 environment";
         4 = "English SAPI synthesis"; 5 = "local navigation"; 6 = "DPAPI, desktop bridge or WebView2 exam flow"
+        7 = "temporary profile cleanup"
     }
     throw "OIRP smoke check failed with code $($process.ExitCode) at $($stages[$process.ExitCode])."
 }

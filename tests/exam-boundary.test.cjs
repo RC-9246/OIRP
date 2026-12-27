@@ -15,7 +15,7 @@ const TRACK = 450000, LISTENING = TRACK * 4 + 120000, HOUR = 3600000;
 
 // Run the shared UI against the original demo paper, synthetic media and a
 // virtual clock. A window focus event is a public way to request catch-up.
-function start(t, skill, {elapsed = 0, play, reduced = false} = {}) {
+function start(t, skill, {elapsed = 0, play, reduced = false, saved} = {}) {
   const {window:w} = new JSDOM('<main></main><dialog id="dialog"></dialog><div id="toast" hidden></div>',
     {runScripts:'outside-only'});
   t.after(() => w.close());
@@ -45,7 +45,7 @@ function start(t, skill, {elapsed = 0, play, reduced = false} = {}) {
     play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
   }));
   const state = {discarded:false, results:[], onSave:null};
-  const session = w.Session.create(skill, 'strict', tracks.map(a => a.duration), epoch);
+  const session = saved || w.Session.create(skill, 'strict', tracks.map(a => a.duration), epoch);
   w.Exam.start({
     root:find('main'), session, tracks, tr:en => en,
     paper:{listening:w.LISTENING, reading:w.READING, writing:w.WRITING},
@@ -271,6 +271,38 @@ check('ten and five minute warnings occur on the boundary, with a readable statu
     assert.equal(find('.timer.blink'), null);
     assert.equal(find('#time-alert').textContent, '');
   }
+});
+
+check('reopening restores both panes at the last checkpoint even without a part switch', t => {
+  const ui = start(t,'reading');
+  const deadline = ui.state.saved.deadline;
+  ui.find('[data-nav="8"]').click();
+  const field = ui.find('[data-q="8"] input');
+  field.value = 'sample';
+  ui.send(field,'input');
+  const previous = ui.state.saved;
+  ui.find('#left').scrollTop = 128;
+  ui.find('#right').scrollTop = 570;
+  ui.send(ui.find('#left'),'scroll');
+  ui.send(ui.find('#right'),'scroll');
+  assert.equal(ui.state.saved,previous,'scrolling alone must not write to disk');
+  ui.refresh(6100);
+  const reopen = (snapshot, elapsed) => start(t,'reading',{elapsed, saved:JSON.parse(JSON.stringify(snapshot))});
+  const resumed = reopen(ui.state.saved,7200);
+  const offsets = page => ['#left','#right'].map(selector=>page.find(selector).scrollTop);
+  assert.deepEqual(offsets(resumed),[128,570]);
+  assert.equal(resumed.state.saved.focus,8);
+  assert.equal(resumed.find('[data-q="8"] input').value,'sample');
+  assert.equal(resumed.state.saved.deadline,deadline);
+  resumed.find('[data-part="1"]').click();
+  assert.deepEqual(offsets(resumed),[0,0]);
+  resumed.find('[data-part="0"]').click();
+  assert.deepEqual(offsets(resumed),[128,570]);
+  resumed.find('#left').scrollTop = 0;
+  resumed.find('#right').scrollTop = 64;
+  resumed.send(resumed.find('#right'),'scroll');
+  resumed.send(resumed.doc.defaultView,'blur');
+  assert.deepEqual(offsets(reopen(resumed.state.saved,8100)),[0,64]);
 });
 
 function scrollFixture(t,reduced = false) {
