@@ -19,7 +19,7 @@
 #exam:not([data-contrast=normal]) .topcontrols button:hover,.exam-options:not([data-contrast=normal]) .optbar button:hover{background-color:rgb(255 255 255 / 16%)}
 .volume{gap:9px;margin-right:14px}.volume input{width:100px;accent-color:var(--active)}
 .practicebar{gap:17px;background:var(--lightbg);border-bottom:1px solid var(--line);padding:3px 16px;font-size:14px}
-.practicebar button{gap:7px;height:32px;width:auto;padding:3px 10px}#submit{margin-left:auto;color:var(--active);font-weight:bold}
+.practicebar button{white-space:nowrap;gap:7px;height:32px;width:auto;padding:3px 10px}#submit{margin-left:auto;color:var(--active);font-weight:bold}
 #soundstatus{margin-left:auto;white-space:nowrap;color:var(--active);font-size:15px}
 #flag{gap:6px;font-size:15px;padding:6px 10px;border-radius:4px}
 #flag.on .ico{fill:#e9b04d;color:var(--ink)}
@@ -54,7 +54,7 @@
 .taker{gap:31px;line-height:20px}.taker b{width:94px;font:900 34px/1 Arial;letter-spacing:-1.1px;color:#c51532}
 #exam:not([data-contrast=normal]) .taker b{color:inherit}
 .timer{font-variant-numeric:tabular-nums;gap:4px;font-size:13px;line-height:18px}
-.topcontrols{gap:0}.topcontrols button,.device,.practicebar button{justify-content:center;border-radius:3px;width:56px;height:55px}
+.topcontrols{gap:0}.topcontrols button,.device{justify-content:center;border-radius:3px;width:56px;height:55px}
 .device{display:grid;place-items:center}.topcontrols #options{width:53px}
 #exam[data-contrast=normal] .topcontrols{color:#525353}
 .instruction{margin:1em 17px 1em 1em;padding:.75em 1em;border:1px solid var(--line);border-radius:4px;gap:1em;font-size:var(--size);background:var(--lightbg)}
@@ -82,7 +82,7 @@
 #exam[data-contrast=normal] #divider:hover span{background:#e1e1e1}
 .writing-task p{font-weight:700;margin-bottom:1.5em}.writing-task pre{white-space:pre-wrap}
 .essaybox{display:flex;flex-direction:column;gap:6px;overflow:auto;padding-top:3.5em;padding-bottom:5em;padding-right:calc(3.5em + 17px)}
-#essay{min-height:100px;max-height:calc(100% - 30px);flex:0 0 auto;resize:none;border:1px solid color-mix(in srgb,var(--ink) 70%,var(--paper));border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;padding:10px;outline:0}
+#essay{min-height:100px;max-height:calc(100% - 1.5em - 6px);flex:0 0 auto;resize:none;border:1px solid color-mix(in srgb,var(--ink) 70%,var(--paper));border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;padding:10px;outline:0}
 .arrows{position:absolute;right:32px;bottom:88px;gap:2px;z-index:3}
 #exam[data-skill=listening] .arrows{bottom:144px}
 .arrows button{justify-content:center;width:56px;height:55px;background:var(--ink);color:var(--paper);border-radius:3px}
@@ -143,3 +143,43 @@ dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
 #exam:has(#side:not([hidden])) .tablabel span{display:none}
 #exam[data-contrast=normal] .device,#exam[data-contrast=normal] .topcontrols button{height:56px}
 @media(max-width:900px){.parttab.expanded{max-width:56vw}.tablabel span{display:none}}
+@media(max-width:1100px),(max-height:680px){
+  /* Dock navigation in the existing footer, clear of text and scrollbars. */
+  #exam{--arrow-edge:0px;--review-width:55px}
+  #exam[data-skill] .arrows{position:relative;right:calc(var(--review-width) + 4px);bottom:auto;align-self:flex-end;flex:none;height:53px;margin-bottom:-53px}
+  .arrows button{width:45px;height:45px}
+  #check{width:var(--review-width);flex:none}
+  #sections{margin-right:100px}
+  .parttab:not(.expanded){min-width:max-content}
+  .workarea{margin-bottom:0}
+  .essaybox{padding-block:clamp(6px,calc(50vh - 260px),3.5em) 6px}
+  #essay{min-height:0;flex-shrink:1}
+  #count{flex:none}
+}
+@media(max-height:540px){
+  .examhead{height:44px;min-height:44px}
+  #exam[data-contrast] :is(.device,.topcontrols button){height:43px}
+  .instruction,#exam[data-skill=listening] .instruction{margin:4px 8px;padding:3px 8px;line-height:1.25;gap:6px}
+  .instruction>div:first-child{display:block}
+  #section-name{margin-right:.6em}
+  .pane:not(.essaybox),.solo .pane.answers{padding-block:6px 1em}
+}
+@media(max-width:650px){
+  .practicebar{gap:4px;padding:2px 4px}
+  .practicebar button{gap:3px;padding:3px 5px}
+  .tablabel{font-size:14px;gap:2px;padding:0 4px}
+  .expanded .tablabel{flex-basis:55px;padding-left:6px}
+  .pane.answers,.essaybox{--answer-gutter:8px}
+  #count{font-size:min(1em,3.2vw)}
+}
+@media(max-width:550px){
+  .taker b{display:none}
+  .examhead{padding:0 6px}
+  .volume input{width:62px}
+}
+@media(max-height:360px){
+  #exam{overflow-y:auto;scroll-padding-top:44px}
+  .examhead{position:sticky;top:0;background:var(--paper);z-index:3}
+  .workarea{flex:1 0 124px}
+  .pane{overscroll-behavior-y:auto}
+}

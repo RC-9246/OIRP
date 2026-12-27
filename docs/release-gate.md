@@ -10,8 +10,8 @@ The table lists the strongest evidence for each platform and the next check need
 |---|---|---|---|---|---|
 | E01 | Instructions and continuous LRW | PART | AUTO | AUTO | Native launch and timed sequence in [WebKit](../tests/mac-flow.js) and [WebView2](../windows/WindowsSmoke.cs). Complete one uninterrupted real-time human sitting per target. |
 | E02 | Sound and volume | PART | PART | PART | The headphone check completed on Mac and on one Windows PC with alpha.1. Hosted playback is muted. Test actual output and route changes. |
-| L01 | Four parts, single pass | PART | AUTO | PART | [Tracks](../tests/web-tracks.test.cjs), map jumps and audio error isolation. Confirm intelligibility and timing by ear. |
-| L02 | Listening review and expiry | AUTO | AUTO | AUTO | Four timed parts plus 120 seconds. Compare elapsed time with an independent clock on each installed build. |
+| L01 | Four parts, single pass | FAIL | AUTO | PART | A [hidden Mac window](validation.md#alpha2-evidence) required forward resynchronisation during muted playback. Verify an uninterrupted run, intelligibility and device changes by ear. |
+| L02 | Listening review and expiry | PART | AUTO | AUTO | Four timed parts plus 120 seconds. Compare elapsed time with an independent clock on each installed build. |
 | R01 | Three passages, 40 answers | AUTO | PART | AUTO | Whole paper and individual omissions in [paper tests](../tests/core.paper.test.cjs). Test uninterrupted 60 minutes with editing. |
 | W01 | Two tasks in one hour | PART | PART | PART | Two separate counts, answers retained and shared deadline. Check a complete hour with large responses and IME input. |
 | E03 | Warnings and automatic submission | AUTO | AUTO | AUTO | [Boundary tests](../tests/exam-boundary.test.cjs) cover stale dialogs and drops. Check both warnings in real time. |
@@ -34,8 +34,8 @@ The table lists the strongest evidence for each platform and the next check need
 | U09 | Keyboard and clipboard | AUTO | AUTO | AUTO | Internal paste and strict-mode limits require real keyboard verification on each OS. Operating system shortcuts remain available. |
 | U10 | Mark and review | PART | PART | AUTO | Marker preserved over a Mac restart. Retest relaunch after a multi-part selection. |
 | S01 | Speaking interview and device check | AUTO | AUTO | AUTO | Synthetic input only. Record an authorised human response after permission and verify refusal handling. |
-| S02 | Preparation and long turn | AUTO | AUTO | AUTO | [Interview tests](../tests/speaking.test.cjs) exercise start delays, preparation and maximum duration. Real microphone pending. |
-| S03 | Follow-up discussion | AUTO | AUTO | AUTO | Three scripted stages. Verify duration, audibility, independent playback and WAV export with consent. |
+| S02 | Preparation and long turn | AUTO | AUTO | PART | [Interview tests](../tests/speaking.test.cjs) exercise start delays, preparation and maximum duration. Real microphone pending. |
+| S03 | Follow-up discussion | AUTO | AUTO | PART | Three scripted stages with synthetic capture, replay and WAV export in Chromium. Verify duration, audibility, independent playback and WAV export with consent. |
 | M01 | Raw score and indicative band | PASS | PASS | PASS | [Conversion fixtures](../tests/core.test.cjs) verify public average anchors and monotonic half-bands for 0–40. Individual papers may differ. |
 | M02 | Writing assessment | AUTO | AUTO | AUTO | Both task weights and evidence withholding checked. [Calibration](../calibration/README.md) has no matched provider predictions for the 12 public writing labels. |
 | M03 | Speaking assessment | AUTO | AUTO | AUTO | [Evidence checks](../tests/grading-evidence.test.cjs) reject silence and invalid time ranges. No real provider or human pronunciation accuracy measurement. |

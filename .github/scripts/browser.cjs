@@ -191,6 +191,30 @@ async function test() {
     await press('[data-start="writing"]');await press('#begin');
     await page.locator('#essay').waitFor();
     assert.match(await page.locator('#left').textContent(),/Dear Sam,/);
+    // A small effective viewport can result from a high-DPI desktop.
+    // Typing and the counter must remain clear of question navigation.
+    const textSize = async value=>{
+      await press('#options');await press('#fontsize');
+      await press('[data-choice="'+value+'"]');await press('#dialog [data-close]');
+    };
+    await textSize(2);
+    await page.locator('#essay').fill('Please keep the receipt. '.repeat(100));
+    assert.equal(await page.locator('#count').innerText(),'Words: 400');
+    for(const [width,height] of [[972,633],[810,501],[810,425],[598,362],[446,265]]){
+      await page.setViewportSize({width,height});
+      const clear=await page.evaluate(()=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        const bar=rect('.arrows'),field=rect('#essay'),words=rect('#count');
+        return field.height>44 && words.top>=field.bottom-1 && words.bottom<=bar.top+1 &&
+          rect('#next').right<=rect('#check').left && rect('#sections').right<=bar.left;
+      });
+      assert(clear,'Writer and navigation overlap at '+width+' × '+height);
+    }
+    await page.setViewportSize({width:1280,height:800});
+    await press('#next');await press('#prev');
+    assert.equal(await page.locator('#count').innerText(),'Words: 400');
+    await textSize(0);
+    console.log('PASS small and high-DPI writing layouts, extra large type and both tasks');
     await press('#options');await press('#leave');await press('#affirm');
     await press('#papers');await press('[data-paper="0"]');
     assert.match(await page.locator('#papers').textContent(),/Harbour/);

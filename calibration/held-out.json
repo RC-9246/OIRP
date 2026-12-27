@@ -1,0 +1,204 @@
+{
+  "title": "Synthetic General Training exercise",
+  "items": [
+    {
+      "id": "Cedar",
+      "task": "GT1",
+      "prompt": "You volunteered at a weekend event. Someone there lent you an item of clothing. You took it home by mistake and just found damage. Write to Sam, the volunteer. Explain where you met and why you borrowed it, describe what happened to it and offer a remedy. Start Dear Sam, and write at least 150 words.",
+      "answer": "Dear Sam,\n\nI put my hand in the pocket of your blue jacket this morning and found the little map you drew for me on Saturday. You might remember the two of us standing by the gate at the boat race, trying to work out where to send a busload of children. It was pouring, my coat was in the bus, and you very kindly lent me yours.\n\nI'm afraid I still have it. I packed it away with the flags when we closed the gate. This morning I noticed a short tear in the lining, just above the left pocket. I suspect the hook on one of the flags caught the fabric.\n\nThere's a tailor next door to the bakery who did a beautiful job on a similar tear in my trousers. Would you be happy for me to take the jacket in tomorrow and pay for the repair? If you'd prefer to use your own tailor, just send me the bill.\n\nSorry for the trouble, and thanks again for getting me through the day.\n\nBest wishes,\nJo"
+    },
+    {
+      "id": "Hazel",
+      "task": "GT2",
+      "prompt": "Some people think towns should provide free loans of tools and household equipment. Others think public money would be better spent teaching people to repair things they own. Discuss both views and give your opinion with examples. Write at least 250 words.",
+      "answer": "Nowadays many people live in a small apartment and they don't have a space to keep all of their tools. The town can supply these items free for them. Other people thinks that teaching how to repair is more useful. I personally support the lessons because people can use this knowledge many times.\n\nOn the one hand, to borrow tools can help a family to save some money. My uncle, for example, bought an expensive ladder to paint the house and now it stays behind his door for three years. If there was a free place for borrowing he could use the ladder for one week and give back after. This plan can also avoid too many things which people throw away in future. But things will be broken sometimes and the town need to check them after every use.\n\nOn the other hand, people who learn to repair something can also teach their friends and children. There is a class near my flat for people to fix their clothes. In the first class we brought a shirt and replaced one button. Next time my sleeve was broken, I fixed it by myself with the same needle. Although the classes need a teacher and a room, all this people could save the cost of buying a new shirt.\n\nIn conclusion both ideas can save money for residents. I would spend more public money in classes because the residents will have the ability to make a repair without waiting for somebody else. It is good to have tools as well."
+    },
+    {
+      "id": "Rowan",
+      "task": "spoken transcript",
+      "prompt": "Transcript only. A learner describes a local place, tells a story about a repair and reflects on public services. There is no recording.",
+      "answer": "I go to the workshop by the station. It's open late on a Thursday, which is handy because I work shifts. I don't really go there for the tools any more. Most of the time I end up chatting to the regulars.\n\nLast winter I took in a lamp. The switch was sticking and, well, I'd convinced myself I'd have to throw the whole thing away. The woman at the desk asked me to show her what was wrong. She took the shade off, turned it round, and put it back on. That was it. The edge of the shade had been catching on the switch. I felt a bit silly at first, but she'd had exactly the same problem with hers.\n\nI suppose a service like that is fairly cheap to set up if you've got volunteers. Keeping it going is a different matter. You can't always count on the same handful of people to give up their evenings, especially if the council starts advertising it as a proper service. I'd pay someone to be there every week and let the volunteers come and go as they please."
+    }
+  ],
+  "method": "Independent estimates for original synthetic material. Reviewers A and B used separate sessions in the same model family. Reviewer C used DeepSeek through DSH and only saw the synthetic prompts and samples. None saw other ratings. Grade the hypothetical tasks separately. No human reference bands or production API test. Null means no audio evidence.",
+  "reviewers": [
+    "A",
+    "B",
+    "C"
+  ],
+  "scores": [
+    {
+      "id": "Cedar",
+      "key": "TA",
+      "bands": [
+        9,
+        9,
+        9
+      ],
+      "excerpts": [
+        "If you'd prefer to use your own tailor, just send me the bill.",
+        "Would you be happy for me to take the jacket in tomorrow and pay for the repair?",
+        "Would you be happy for me to take the jacket in tomorrow and pay for the repair?"
+      ]
+    },
+    {
+      "id": "Cedar",
+      "key": "CC",
+      "bands": [
+        9,
+        9,
+        9
+      ],
+      "excerpts": [
+        "I'm afraid I still have it.",
+        "I'm afraid I still have it. I packed it away with the flags when we closed the gate.",
+        "If you'd prefer to use your own tailor, just send me the bill."
+      ]
+    },
+    {
+      "id": "Cedar",
+      "key": "LR",
+      "bands": [
+        9,
+        9,
+        9
+      ],
+      "excerpts": [
+        "a short tear in the lining, just above the left pocket",
+        "a short tear in the lining, just above the left pocket",
+        "a short tear in the lining, just above the left pocket"
+      ]
+    },
+    {
+      "id": "Cedar",
+      "key": "GRA",
+      "bands": [
+        9,
+        9,
+        9
+      ],
+      "excerpts": [
+        "Would you be happy for me to take the jacket in tomorrow and pay for the repair?",
+        "If you'd prefer to use your own tailor, just send me the bill.",
+        "You might remember the two of us standing by the gate at the boat race"
+      ]
+    },
+    {
+      "id": "Hazel",
+      "key": "TR",
+      "bands": [
+        6,
+        7,
+        7
+      ],
+      "excerpts": [
+        "I personally support the lessons because people can use this knowledge many times.",
+        "I personally support the lessons because people can use this knowledge many times.",
+        "I would spend more public money in classes"
+      ]
+    },
+    {
+      "id": "Hazel",
+      "key": "CC",
+      "bands": [
+        6,
+        6,
+        7
+      ],
+      "excerpts": [
+        "It is good to have tools as well.",
+        "This plan can also avoid too many things which people throw away in future.",
+        "On the other hand, people who learn to repair something can also teach their friends and children."
+      ]
+    },
+    {
+      "id": "Hazel",
+      "key": "LR",
+      "bands": [
+        6,
+        6,
+        6
+      ],
+      "excerpts": [
+        "my sleeve was broken",
+        "my sleeve was broken",
+        "now it stays behind his door for three years"
+      ]
+    },
+    {
+      "id": "Hazel",
+      "key": "GRA",
+      "bands": [
+        6,
+        6,
+        6
+      ],
+      "excerpts": [
+        "the town need to check them after every use",
+        "Other people thinks that teaching how to repair is more useful.",
+        "Other people thinks that teaching how to repair is more useful."
+      ]
+    },
+    {
+      "id": "Rowan",
+      "key": "FC",
+      "bands": [
+        null,
+        null,
+        null
+      ],
+      "excerpts": [
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": "Rowan",
+      "key": "LR",
+      "bands": [
+        8,
+        8,
+        9
+      ],
+      "excerpts": [
+        "count on the same handful of people to give up their evenings",
+        "count on the same handful of people to give up their evenings",
+        "You can't always count on the same handful of people to give up their evenings"
+      ]
+    },
+    {
+      "id": "Rowan",
+      "key": "GRA",
+      "bands": [
+        8,
+        9,
+        9
+      ],
+      "excerpts": [
+        "I'd convinced myself I'd have to throw the whole thing away.",
+        "I'd convinced myself I'd have to throw the whole thing away.",
+        "The edge of the shade had been catching on the switch."
+      ]
+    },
+    {
+      "id": "Rowan",
+      "key": "P",
+      "bands": [
+        null,
+        null,
+        null
+      ],
+      "excerpts": [
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "observations": {
+    "Cedar": "All three reviewers judged the situation, apology, specific damage and two alternatives to be clear and appropriately informal. A ceiling score on this example says little about performance on borderline letters.",
+    "Hazel": "Two reviewers thought the examples and sustained preference supported 7 for TR. One wanted a clearer explanation of why transferable skills outweigh free access. Reviewers differed on cohesion around the last sentence and the link between savings and waste. All noted recurring agreement or phrasing issues, including 'my sleeve was broken' and 'Other people thinks'.",
+    "Rowan": "This invented transcript shows flexible everyday vocabulary. Two reviewers were more cautious about extrapolating from a brief written sample. It contains no evidence of pronunciation or spoken timing."
+  }
+}

@@ -92,6 +92,18 @@ module.exports = async function checkRecovery(browser,scope,corsOrigin,preflight
     await write(page);
     await press(page,'#submit');
     await press(page,'#affirm');
+    // The global settings button must reflect changes in the current result.
+    const grade = page.locator('[data-rv-grade]');
+    await grade.waitFor();
+    assert.equal((await grade.innerText()).trim(),'Request review');
+    for (const label of ['Set up AI','Request review']) {
+      await press(page,'#ai');
+      await page.locator('[data-rv-enable]').press('Space');
+      await press(page,'[data-rv-save]');
+      await page.locator('dialog').waitFor({state:'hidden'});
+      assert.equal((await grade.innerText()).trim(),label);
+      assert.equal(await page.locator('[data-rv-send]').count(),0);
+    }
     await press(page,'[data-rv-grade]');
     const send = page.locator('[data-rv-send]');
     await send.waitFor();
