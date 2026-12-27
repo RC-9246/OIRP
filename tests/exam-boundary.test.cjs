@@ -218,6 +218,23 @@ check('restoring at 06:51 does not replay the ten-minute flash', t => {
   assert.match(style.animation || style.animationName, /^(none|)$/);
 });
 
+check('a forward audio correction is checkpointed before the next periodic save', t => {
+  const {tracks, refresh, state} = start(t, 'listening');
+  const deadline = state.saved.deadline;
+  const writes = [];
+  state.onSave = snapshot => writes.push(snapshot);
+  refresh(1700);
+  assert.equal(writes.length, 0);
+  refresh(1900);
+  assert.ok(tracks[0].currentTime > 1.8);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].interruptions, ['Audio resynchronised after interruption.']);
+  assert.equal(writes[0].deadline, deadline);
+  refresh(3900);
+  assert.equal(writes.length, 1);
+  assert.equal(state.saved.interruptions.length, 1);
+});
+
 check('a pending recovery from the previous track cannot stop the new track', async t => {
   const {tracks, refresh, find} = start(t, 'listening');
   let rejectOld;
