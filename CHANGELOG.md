@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.5 · Preview
+
+- Fixed the macOS installer stalling while preparing local Listening audio. It renders one utterance at a time and retries a timed-out or temporarily busy voice once. Earlier exam data stays in place.
+- The exam screens, paper format, scoring rules, Web application and Windows host code are unchanged from alpha.4.
+
 ## 0.1.0-alpha.4 · Preview
 
 - Store multiple papers locally, edit one section at a time and link results to the attempted revision. Earlier single-paper imports can migrate. Back up the entire profile before upgrading.

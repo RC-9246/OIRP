@@ -2,6 +2,12 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
+## Mac installer follow-up
+
+The [alpha.4 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.4) and [main build](https://github.com/RC-9246/OIRP/actions/runs/52086330602) produced matching SHA-256 digests for all three ZIPs. Each archive and its sidecar was retrieved publicly and checked. All 51 deployed files matched the Web kit. After switching offline from the public site, an isolated browser downloaded and imported a single-section draft, rejected strict mode, saved both responses, opened the two manual prompt options and recovered the library on reload.
+
+Two attempts from the downloaded Mac installer stalled. On the first run two concurrent Samantha requests were idle for 231 seconds during Part 2. Individually those same lines rendered in 1.0 and 1.2 seconds. On retry, Parts 1–3 completed and four Daniel requests stalled for over a minute during Part 4. This identifies an observed failure pattern. It does not identify a specific fault in macOS. The installer now serialises voice calls and bounds each attempt. Hosted Mac jobs accept silent input and cannot verify real system synthesis.
+
 ## Alpha.4 candidate
 
 The [same-size comparison](visual-variants.md) covers separate public interface families, scrollbar variants and compact views. It records region-specific pixel differences and remaining deviations. See [motion](motion.md) for the jump alignment regression.
