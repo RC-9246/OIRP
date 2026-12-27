@@ -12,6 +12,7 @@ on:
       - 'NOTICE.md'
       - 'LICENSE'
       - '.github/scripts/pages.py'
+      - '.github/scripts/notices.py'
       - '.github/workflows/pages.yml'
 
 permissions:

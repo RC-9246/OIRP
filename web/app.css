@@ -17,6 +17,8 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:21px;letter-spacing:-.4px;font-weight:65
 #ai{border:1px solid var(--edge);padding:9px 13px}
 .stage{flex:1;padding-top:clamp(24px,4vh,44px)}
 .foot{padding:19px 0 23px;border-top:1px solid var(--edge);justify-content:space-between;color:#66787c;font-size:12px;gap:18px;margin-top:32px;line-height:1.5}
+.foot #licence{flex:none;text-decoration:underline;font-size:12px;padding:6px 0}
+#licence-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;max-height:36vh;overflow:auto;user-select:text}
 .foot span{gap:7px}.foot span:last-child{white-space:nowrap}
 .deskbar,.dividerlabel,.page-title,.tile>div,.choice{justify-content:space-between}
 .deskbar{gap:12px;margin-bottom:20px}.paperpicker{gap:14px;min-width:0}.paperpicker button{gap:9px;padding:8px;border-radius:6px;color:#264447;font-weight:570;font-size:15px;word-break:break-word;max-width:420px}

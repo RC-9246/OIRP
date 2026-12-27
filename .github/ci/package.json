@@ -1,5 +1,6 @@
 {
   "name": "oirp-dom-tests",
+  "license": "GPL-3.0-only",
   "private": true,
   "description": "Optional test dependencies only. The application does not load this package.",
   "devDependencies": {

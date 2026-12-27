@@ -10,6 +10,8 @@
     <ApplicationIcon>OIRP.ico</ApplicationIcon>
     <Company>OIRP contributors</Company>
     <Description>Independent, unofficial computer-based practice simulator.</Description>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <Copyright>© 2026 OIRP contributors · GPL-3.0-only with the WebView2 permission in licenses/WebView2-exception.txt</Copyright>
     <Version>0.1.0</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -29,7 +31,7 @@
     <Content Include="../web/*.js;../web/*.html;../web/*.css;../web/*.svg" Link="web/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../tools/listening.json" Link="tools/listening.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../LICENSE;../NOTICE.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../licenses/OIRP-legacy-MIT.txt;../licenses/WebView2-exception.txt;../licenses/ielts-on-computer-MIT.txt;../licenses/ielts-studio-MIT.txt;../licenses/pdfjs-dist.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="README.md" Link="Readme-Windows.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt;$(PkgMicrosoft_Web_WebView2)/NOTICE.txt"
              Link="third-party/WebView2/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

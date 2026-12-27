@@ -5,7 +5,7 @@
   <sub>Rehearse a timed IELTS Academic test offline, then review your answers at your own pace.</sub>
 </p>
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-green" alt="GPL-3.0-only licence"></a>
   <a href="https://github.com/RC-9246/OIRP/releases"><img src="https://img.shields.io/badge/macOS-13%2B-50575e" alt="macOS 13+"></a>
   <a href="windows/README.md"><img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64"></a>
   <a href="https://rc-9246.github.io/OIRP/app/"><img src="https://img.shields.io/badge/Web-offline%20cache-16845b" alt="Web with offline cache"></a>
@@ -128,4 +128,6 @@ See the [validation record](docs/validation.md), [interface references](docs/ref
 
 In a [blind calibration exercise](calibration/README.md), two reviewers from the same model family agreed on 11 of 12 criterion scores across three original scripts. This small sample measures agreement only. Accuracy against examiner scores remains unknown.
 
-[Build, test and contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/RC-9246/OIRP/issues) · [Changelog](CHANGELOG.md) · [MIT licence](LICENSE) · [Credits and required notices](NOTICE.md)
+OIRP and its original exercises use [GPL-3.0-only](LICENSE). Copies through `ded662f`, including Alpha.1–Alpha.5, retain the [previous MIT licence](licenses/OIRP-legacy-MIT.txt). The [section 7 permission](licenses/WebView2-exception.txt) covers only Microsoft's unmodified WebView2 SDK components and Runtime. Third-party components keep their own licences. For the matching source and build scripts, select **Source code** under the same tag in [Releases](https://github.com/RC-9246/OIRP/releases).
+
+[Build, test and contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/RC-9246/OIRP/issues) · [Changelog](CHANGELOG.md) · [Credits and required notices](NOTICE.md)

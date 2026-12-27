@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional permission under section 7 for WebView2: ../licenses/WebView2-exception.txt
 using Microsoft.Web.WebView2.Core;
 
 namespace OIRP;
@@ -52,6 +54,12 @@ internal static class WindowsSmoke
         (async()=>{
           if (!window.oirpWindows || !document.querySelector('#app button') ||
               !window.Exam || !window.Core || !window.Speaking || !window.Grader || !window.Review) throw Error();
+          document.querySelector('#licence').click();
+          for (let i=0;i<100 && !document.querySelector('#licence-text')?.textContent.includes('GNU GENERAL PUBLIC LICENSE');i++)
+            await new Promise(resolve=>setTimeout(resolve,50));
+          const notice=document.querySelector('#licence-text')?.textContent;
+          if (!notice?.includes('GNU GENERAL PUBLIC LICENSE') || !notice.includes('WebView2-exception.txt')) throw Error();
+          document.querySelector('#dialog [data-close]').click();
           window.oirpSmokeStage='legacy';
           const secret='界'.repeat(580000), data=JSON.stringify({test:secret});
           await nativeCall('savePaper',{data});

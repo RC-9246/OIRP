@@ -5,7 +5,7 @@
   <sub>离线完成一套限时雅思学术类机考，再按自己的节奏复盘。</sub>
 </p>
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 许可"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-green" alt="GPL-3.0-only 许可"></a>
   <a href="https://github.com/RC-9246/OIRP/releases"><img src="https://img.shields.io/badge/macOS-13%2B-50575e" alt="macOS 13+"></a>
   <a href="windows/README.md"><img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64"></a>
   <a href="https://rc-9246.github.io/OIRP/app/"><img src="https://img.shields.io/badge/Web-offline%20cache-16845b" alt="Web 离线缓存"></a>
@@ -129,4 +129,6 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 在一次[评分校准盲测](calibration/README.md)中，同一模型系列的两个评分者独立评阅了 3 篇原创答卷，12 项评分中有 11 项一致。这组小样本仅反映评分者之间的一致性，与真人考官评分相比的准确度仍未知。
 
-[构建、测试与贡献](CONTRIBUTING.md) · [反馈问题](https://github.com/RC-9246/OIRP/issues) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE) · [代码归属与第三方声明](NOTICE.md)
+OIRP 及其原创练习采用 [GPL-3.0-only](LICENSE)。截至 `ded662f` 的旧版本（含 Alpha.1 至 Alpha.5）保留[原 MIT 许可](licenses/OIRP-legacy-MIT.txt)。[第 7 条附加许可](licenses/WebView2-exception.txt)仅适用于微软原版 WebView2 SDK 指定组件及运行时。第三方组件沿用各自许可。请在[发行页](https://github.com/RC-9246/OIRP/releases)的同一版本标签下选择 **Source code**，获取对应源码和构建脚本。
+
+[构建、测试与贡献](CONTRIBUTING.md) · [反馈问题](https://github.com/RC-9246/OIRP/issues) · [变更记录](CHANGELOG.md) · [代码归属与第三方声明](NOTICE.md)

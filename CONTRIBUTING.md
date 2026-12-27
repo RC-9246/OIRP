@@ -45,7 +45,7 @@ See the [desktop setup guide](README.md) and [maintainer guide](docs/github.md).
 
 ## Material and data
 
-- Only submit original or appropriately licensed code, prompts and examples. Contributions are distributed under the [project MIT licence](LICENSE) with applicable [third-party notices](NOTICE.md). Identify provenance and preserve required notices.
+- Only submit original or appropriately licensed code, prompts and examples. By submitting your original contributions, you agree to distribute them under [GPL-3.0-only](LICENSE). For original code included in the Windows combination, also grant the [WebView2 permission](licenses/WebView2-exception.txt) to the extent you are authorised to do so. Identify third-party sources, check licence compatibility and preserve their [copyright and licence notices](NOTICE.md).
 - Keep official recordings, exam questions, protected logos, unlicensed screenshots and extracted test content out of the repository. To discuss official material, link to the public source.
 - Use [the paper tool](docs/papers.md) outside the checkout. Exclude recordings, OS voice output, account names, real responses, API keys, model logs, personal files and generated installers from commits and review attachments.
 - Separate raw marks, approximate band mappings, model consistency and measured accuracy. Read the [calibration notes](calibration/README.md) before suggesting score changes.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional permission under section 7 for WebView2: ../licenses/WebView2-exception.txt
 using Microsoft.Web.WebView2.Core;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -144,6 +146,10 @@ internal sealed class Bridge(Form owner,string profile, bool smoke, Cancellation
         if (smoke && operation is "record" or "ai" or "export" or "exportPaper" or "speak") throw new LocalError("Disabled during local checks.");
         switch (operation)
         {
+            case "licences":
+                string[] names=["NOTICE.md", "LICENSE", "licenses/OIRP-legacy-MIT.txt", "licenses/WebView2-exception.txt",
+                    "licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt", "licenses/pdfjs-dist.txt"];
+                return string.Join("\n\n", names.Select(noticePath=>File.ReadAllText(Path.Combine(AppContext.BaseDirectory,noticePath))));
             case "load" or "loadPaper" or "save" or "savePaper":
                 bool paper=operation.EndsWith("Paper",StringComparison.Ordinal);
                 await disk.WaitAsync(stop);

@@ -6,6 +6,8 @@ import json
 import re
 import sys
 
+from notices import UPSTREAM, check_notices, source_link, source_notice
+
 
 def read_file(path):
     path = Path(path)
@@ -53,7 +55,7 @@ def web_shell():
     </div></div>""")
 
 
-def application():
+def application(repo):
     # Copy only reviewed static file types from the immediate desktop web directory.
     # No content from nested user folders or system voice renders is considered.
     assets = {p.name: read_file(p) for p in sorted(Path('web').iterdir())
@@ -75,10 +77,11 @@ def application():
         'background_color': '#f5f7f6', 'theme_color': '#0e5752',
         'icons': [{'src': 'icon.png', 'sizes': '512x512', 'type': 'image/png'}],
     }, ensure_ascii=False, indent=2).encode('utf-8')
-    licences = [read_text('NOTICE.md'), read_text('LICENSE')]
-    licences.extend(read_text(p) for p in sorted(Path('licenses').glob('*.txt')))
-    if len(licences) < 4:
-        raise ValueError("Keep both upstream MIT notices with the app")
+    check_notices()
+    if {p.as_posix() for p in Path("licenses").glob("*.txt")} != UPSTREAM.keys():
+        raise ValueError("Review the Web licence list before publication")
+    licences = [read_text('NOTICE.md') + source_notice(repo), read_text('LICENSE')]
+    licences.extend(read_text(name) for name in sorted(UPSTREAM))
     assets['licences.txt'] = '\n\n'.join(licences).encode('utf-8')
 
     # Ensure the cached application can load without any non-local resources.
@@ -109,7 +112,12 @@ def site(repo):
         raise ValueError("Expected owner/repository")
     files = {name: read_text('site/' + name).replace('RC-9246/OIRP', repo).encode('utf-8')
              for name in ('index.html', 'style.css')}
-    files.update({'app/' + name: data for name, data in application().items()})
+    url = source_link(repo)
+    if url:
+        files["index.html"] = swap(files["index.html"].decode("utf-8"),
+            f'https://github.com/{repo}/tree/main" data-build-source',
+            f'{url}" data-build-source').encode("utf-8")
+    files.update({'app/' + name: data for name, data in application(repo).items()})
     return files
 
 

@@ -17,7 +17,8 @@ import zipfile
 import readiness
 
 SCRIPTS = Path(__file__).resolve().parent
-UPSTREAM = ("licenses/pdfjs-dist.txt", "licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt")
+UPSTREAM = ("licenses/OIRP-legacy-MIT.txt", "licenses/WebView2-exception.txt",
+            "licenses/pdfjs-dist.txt", "licenses/ielts-on-computer-MIT.txt", "licenses/ielts-studio-MIT.txt")
 WIN_NOTICES = ("third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
                "third-party/NET/10.0.16/LICENSE.TXT", "third-party/NET/10.0.16/THIRD-PARTY-NOTICES.TXT",
                "third-party/WindowsDesktop/10.0.16/LICENSE", "third-party/System.Speech/THIRD-PARTY-NOTICES.TXT",
@@ -149,7 +150,7 @@ class PackagingTests(unittest.TestCase):
                      "docs/distribution.md", "docs/dependencies.md", "docs/authoring.md", "docs/manual-grades.md",
                      "docs/library.md", "docs/paper-pdf.md"):
             self.fixture(name)
-        for name in UPSTREAM:
+        for name in ("LICENSE", "NOTICE.md", *UPSTREAM):
             self.fixture(name, (SCRIPTS.parents[1]/name).read_text(encoding="utf-8"))
         for name in ("icon", "home", "reading", "writing", "speaking", "library", "editor", "manual-review"):
             self.fixture(f"docs/images/{name}.png")
@@ -173,7 +174,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(entry.encode("ascii"), path.with_suffix(".zip.sha256").read_bytes())
         with zipfile.ZipFile(path) as pack:
             self.assertIsNone(pack.testzip())
-            for name in (*UPSTREAM, "docs/distribution.md", "docs/dependencies.md"):
+            for name in ("LICENSE", "NOTICE.md", *UPSTREAM, "docs/distribution.md", "docs/dependencies.md"):
                 self.assertIn("OIRP/" + name, pack.namelist())
             return {item.filename: item.external_attr >> 16 for item in pack.infolist()}
 
@@ -229,7 +230,8 @@ class PackagingTests(unittest.TestCase):
         self.mac_files()
         self.windows_files()
         self.fixture("licenses/other.txt")
-        for name, platform in zip(UPSTREAM, ("macOS-arm64", "windows-x64", "macOS-arm64")):
+        for i, name in enumerate(("LICENSE", *UPSTREAM)):
+            platform = ("windows-x64", "macOS-arm64")[i % 2]
             path = self.root / name
             original = path.read_bytes()
             path.unlink()
@@ -347,8 +349,35 @@ class PackagingTests(unittest.TestCase):
                 else:
                     self.assertNotIn(b"\r\n", data, name)
             notices = pack.read("OIRP/app/licences.txt").decode("utf-8")
-            for name in UPSTREAM:
+            for name in ("LICENSE", "NOTICE.md", *UPSTREAM):
                 self.assertIn((SCRIPTS.parents[1]/name).read_text(encoding="utf-8"), notices)
+
+    def test_corresponding_source_and_licence_survive_packaging(self):
+        self.mac_files()
+        self.windows_files()
+        sha = "abcd" * 10
+        url = f"https://github.com/example/OIRP/archive/{sha}.zip"
+        with patch.dict(os.environ, GITHUB_REPOSITORY="example/OIRP", GITHUB_SHA=sha):
+            for platform in ("macOS-arm64", "windows-x64", "web"):
+                with self.subTest(platform=platform):
+                    root = SCRIPTS.parents[1] if platform == "web" else self.root
+                    dest = self.root / "kits"
+                    subprocess.run([sys.executable, str(SCRIPTS / "kit.py"), platform, str(dest)],
+                                   cwd=root, check=True, capture_output=True)
+                    with zipfile.ZipFile(dest / f"OIRP-{platform}.zip") as kit:
+                        path = "app/licences.txt" if platform == "web" else "NOTICE.md"
+                        notice = kit.read("OIRP/" + path).decode()
+                        self.assertIn("GPL-3.0-only", notice)
+                        self.assertIn("WebView2-exception.txt", notice)
+                        self.assertIn(url, notice)
+                        if platform == "web":
+                            self.assertIn(url, kit.read("OIRP/index.html").decode())
+                        for name in ("LICENSE", *UPSTREAM):
+                            original = (SCRIPTS.parents[1] / name).read_text(encoding="utf-8")
+                            if platform == "web":
+                                self.assertIn(original, notice)
+                            else:
+                                self.assertEqual(kit.read("OIRP/" + name).decode(), original)
 
     def test_pages_is_static_and_rewrites_repository_links(self):
         site = self.root / "site"
