@@ -139,6 +139,27 @@ async function test() {
     console.log('PASS CORS refusal stopped the request before POST');
 
     const press=selector=>page.locator(selector).press('Enter');
+    // A local speech engine can fail after it finishes listing the voices.
+    // Neither built-in paper should accept a tone as proof it can speak.
+    await page.evaluate(async()=>{
+      const host=window.nativeCall, load=window.browserTracks;
+      const click=s=>document.querySelector(s).click();
+      window.browserTracks=async()=>Array.from({length:4},()=>({duration:450}));
+      window.nativeCall=async(op,p)=>op==='speak'?false:host(op,p);
+      try{
+        for(const id of [0,2]){
+          click('#papers');click('[data-paper="'+id+'"]');click('[data-start="listening"]');
+          await new Promise(r=>setTimeout(r,40));
+          const sound=document.querySelector('#soundcheck'), begin=document.querySelector('#begin');
+          if(!document.querySelector('#soundlabel').textContent.includes('Play the sample'))throw Error('Missing tracks');
+          await sound.onclick({currentTarget:sound});
+          if(!begin.disabled || !document.querySelector('#soundlabel').textContent.includes('local English voice'))
+            throw Error('An unavailable speech engine unlocked built-in paper '+id);
+          click('#cancel');
+        }
+      }finally{window.nativeCall=host;window.browserTracks=load}
+    });
+    console.log('PASS Local speech failure blocks both built-in listening papers');
     await press('#papers');
     await press('[data-paper="2"]');
     await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).prefs.general);

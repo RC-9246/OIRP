@@ -177,7 +177,8 @@
       writing:tr('Write at least 150 words for Task 1 and 250 for Task 2 in 60 minutes. Task 2 carries twice the weight of Task 1.','两题共用 60 分钟，第一题至少 150 词，第二题至少 250 词，后者权重为前者的两倍。'),
       speaking:tr('An offline scripted examiner leads a three-part interview. Use a made-up name. Prepare for one minute, then speak for up to two minutes in Part 2.','本地合成考官主持三阶段口试，请用化名。第二部分有 1 分钟准备时间，随后可陈述 1 至 2 分钟。')
     };
-    let ready=!listening,heard=!listening;
+    const needsVoice=window.oirpWeb&&listening&&(source===builtin||source===general);
+    let ready=!listening,heard=!listening,voiceFailed=false;
     page(`<div class="intro card">
       <button id="cancel" class="inline">${icon('left',16)} ${tr('Back','返回')}</button>
       <div class="introinfo">${h(source.track)} &nbsp; / &nbsp; ${h(source.title)} &nbsp; / &nbsp; ${mode(m)}</div>
@@ -186,7 +187,7 @@
       <div class="rulebox">${speaking?tr('Microphone access is used for a sound check and local recording. Clips are kept in memory until you quit. Save any clips you want from Results. Nothing is uploaded automatically.','需要麦克风权限以试音和本地录音。录音仅保留至退出应用，可在成绩页另存。不会自动上传。'):
         strict?tr('The timer continues if you leave. At zero your answers lock automatically. No pause, replay or external paste.','离开窗口或退出后计时继续。到时自动锁卷，不允许暂停、重播或从外部粘贴。'):tr('Practice mode allows pausing and early submission. Listening can be replayed.','练习模式可以暂停、提前提交和回放听力。')}
         ${skill==='full'?tr(' There are no breaks between these sections. Speaking is a separate session.',' 笔试三科连续进行，口语单独安排。'):''}</div>
-      ${window.oirpWeb&&listening&&(source===builtin||source===general)?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
+      ${needsVoice?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
       ${listening?`<div class="audio-test"><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
         <span id="soundlabel" role="status">${tr('Checking the four audio files…','正在检查四段音轨…')}</span></div>`:''}
       <div class="actions"><button id="begin" class="primary" ${listening?'disabled':''}>${speaking?tr('Allow microphone & check audio','允许使用麦克风并试音'):tr('Start test','开始考试')} ${icon('right',18)}</button></div>
@@ -198,6 +199,9 @@
       const update=()=>{
         if(stamp!==version)return;
         $('#begin').disabled=!(ready&&heard);
+        if(voiceFailed){
+          $('#soundlabel').textContent=tr('Install a local English voice, or import a paper with audio.','请安装本地英语语音，或导入含录音的试卷。');return;
+        }
         if(ready)$('#soundlabel').textContent=heard?tr('Ready. The test audio will play when you start.','试音完成，开始考试后播放正式音轨。'):tr('Play the sample to check your sound.','请先播放试音材料。');
       };
       Exam.loadTracks(source).then(list=>{
@@ -209,13 +213,10 @@
         try{
           const success=await nativeCall('speak',{text:'This is the headphone check. Adjust your volume until you hear these words clearly.'});
           if(success===false)throw Error('Sound check failed.');
-          heard=true;update();
+          voiceFailed=false;heard=true;update();
         }catch{
           if(stamp!==version)return;
-          if(window.oirpWeb&&source===builtin){
-            heard=false;$('#begin').disabled=true;
-            $('#soundlabel').textContent=tr('Install a local English voice, or import a paper with audio.','请安装本地英语语音，或导入含录音的试卷。');return;
-          }
+          if(needsVoice){voiceFailed=true;heard=false;update();return}
           const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();
           gain.gain.value=0.075;osc.frequency.value=520;osc.connect(gain).connect(ac.destination);osc.start();
           osc.stop(ac.currentTime+0.7);osc.onended=()=>ac.close();heard=true;update();
