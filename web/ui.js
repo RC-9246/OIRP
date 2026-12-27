@@ -46,9 +46,23 @@
   function ask(title,body,affirm='Continue',cancel='Cancel'){
     return new Promise(resolve=>{
       const d=modal(`<h2>${h(title)}</h2><div class="explain">${body}</div><div class="actions"><button class="light" data-close>${h(cancel)}</button><button class="primary" id="affirm">${h(affirm)}</button></div>`);
-      d.returnValue='';
-      $('#affirm').onclick=()=>d.close('yes');
-      d.addEventListener('close',()=>resolve(d.returnValue==='yes'),{once:true});
+      // A preceding modal can still have a queued close event after showModal.
+      // Only an explicit click confirms this particular question.
+      const answer=$('#affirm',d);
+      const finish=value=>{
+        d.removeEventListener('close',dismiss);
+        answer.onclick=null;
+        resolve(value);
+      };
+      const dismiss=()=>{
+        if(!d.open || !d.contains(answer))finish(false);
+      };
+      d.addEventListener('close',dismiss);
+      answer.onclick=()=>{
+        if(!d.open||!d.contains(answer))return;
+        finish(true);
+        d.close();
+      };
     });
   }
   globalThis.nativeCall=async(op,params={})=>{

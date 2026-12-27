@@ -1,6 +1,18 @@
 name: Pages
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'browser/**'
+      - 'site/**'
+      - 'tools/listening.json'
+      - 'licenses/**'
+      - 'NOTICE.md'
+      - 'LICENSE'
+      - '.github/scripts/pages.py'
+      - '.github/workflows/pages.yml'
 
 permissions:
   contents: read

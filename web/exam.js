@@ -260,7 +260,7 @@
       if(strict||!active())return;
       const elapsed=s.lengths.slice(0,s.part).reduce((a,b)=>a+b,0);
       s.sectionStartedAt=now()-elapsed*1000;s.deadline=s.sectionStartedAt+s.duration*1000;
-      delete s.brokenPart;stopAudio();store();tick();
+      delete s.brokenPart;broken=false;stopAudio();store();tick();
     }
     function build(){
       oldTime=Infinity;clip='';
