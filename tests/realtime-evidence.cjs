@@ -19,6 +19,15 @@ function realtimeFailures(trace){
   if(!Array.isArray(trace.peak)||trace.peak.length!==4||
     ![0,1,2,3].every(i=>Number.isFinite(trace.peak[i])&&trace.peak[i]>=448&&trace.peak[i]<=450.1))
     problems.push('media');
+  // A seek can reach the expected peak and even leave enough total seconds
+  // played. Require one continuous range per track in an uninterrupted run.
+  if(!Array.isArray(trace.played)||trace.played.length!==4||
+    ![0,1,2,3].every(i=>{
+      const ranges=trace.played[i];
+      if(!Array.isArray(ranges)||ranges.length!==1||!Array.isArray(ranges[0])||ranges[0].length!==2)return false;
+      const [start,end]=ranges[0];
+      return Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end<=450.1&&end-start>=448;
+    }))problems.push('played ranges');
   if(!Array.isArray(trace.playEvents)||trace.playEvents.length!==4||
     ![0,1,2,3].every(i=>trace.playEvents[i]?.[0]===i+1&&trace.playEvents[i]?.[1]===1))
     problems.push('playback');
