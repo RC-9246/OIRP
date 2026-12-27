@@ -1,0 +1,86 @@
+# OIRP Web
+
+[简体中文](#网页版使用指南) · [Project overview](../README.md)
+
+OIRP is an independent, unofficial IELTS practice simulator. It has no affiliation with the IELTS owners. Web uses the same papers, test engine and assessment protocol as the desktop applications. Use a desktop client for long timed sessions where background audio, persistent credentials or browser restrictions matter.
+
+## Run locally and go offline
+
+From the source root, build into a **new** directory. The command below serves only the generated public files on this computer. It does not publish anything.
+
+```sh
+python3 .github/scripts/pages.py RC-9246/OIRP ../oirp-web
+python3 -m http.server 8765 --bind 127.0.0.1 --directory ../oirp-web
+```
+
+On Windows, use `py -3` in place of `python3`. Open [the local application](http://127.0.0.1:8765/app/) in a recent desktop browser. Opening the source HTML directly skips Web packaging. Keep the same browser profile, address and port on later visits.
+
+1. Wait for **App cached** in the footer. Only static application files enter the offline cache. Save this exact app URL as a bookmark.
+2. Before starting an exam, disconnect or stop the local server, then reload the bookmark. Verify that the test desk opens and your headphones work. If it fails, reconnect and check that the browser allows service workers and site storage.
+3. Use one tab and keep the device awake. To update a local build, close its tabs, serve a fresh build on the same port and reopen it. Public hosts and browsers may check for updated static files. AI is off by default.
+
+## What survives a reload
+
+| Item | Behavior |
+| --- | --- |
+| Written work, history, settings and imported paper | Saved locally in IndexedDB, database `OIRP-Web`. Storage is shared by pages on the [same origin](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API), including other paths on a shared host. Use a dedicated local origin for sensitive work. |
+| Timed listening, reading and writing | Reopening uses the last committed snapshot and original deadline. At expiry the engine locks the answers when it next runs. Closing a tab cannot stop the clock. An abrupt shutdown may lose recent edits. [Browser warnings](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) are best effort. |
+| Speaking and API credentials | Live interview progress, clips and temporary keys disappear on reload or close. Export individual WAVs from Results first. The browser controls download completion. Exported files remain on disk until you remove them. |
+
+Private browsing, a full disk, site eviction or clearing site data can remove progress or prevent saves. After a save warning, keep the tab open and export available results. Clearing the site's storage can affect other apps on that origin. OIRP does not sync browser records with desktop clients.
+
+## Listening and speaking
+
+Install a local English voice before going offline. Built-in listening and examiner prompts use only voices the browser identifies as [local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). The original dialogue targets four 7½-minute parts. Voices, pause lengths, resumed word position and playback reliability vary by engine. Use an [authorized paper with embedded recordings](papers.md) for fixed listening audio. Browsers may require another user action to resume playback.
+
+Recording requires HTTPS or a trustworthy loopback origin, [microphone permission](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and Web Audio with AudioWorklet. Allow the prompt, read the test sentence and check playback. Recordings are 16 kHz, mono, 16-bit PCM WAV. No samples or digital silence will fail the check. If the device is unavailable, practice offers an unrecorded option. Strict interviews require working audio. Browser sleep, device changes and revoked permissions can interrupt an interview.
+
+## Optional AI review
+
+Enter the full OpenAI-compatible Chat Completions URL and model ID in **AI settings**. Use only a trusted endpoint designed for browser access. Prefer a temporary, limited key or a local service. Leave permanent provider secrets out of the browser, URL and model ID. Settings alone send no review. After a completed attempt, inspect the recipients and data types, then confirm each review. Text alone cannot establish pronunciation or timed fluency.
+
+- Remote services require HTTPS. Plain HTTP is limited to exact loopback hosts. Try `http://127.0.0.1:1234/v1/chat/completions` for an appropriately configured local server. IPv6 loopback may be blocked by browser content policy. Redirects, URL credentials, query strings and fragments are rejected.
+- For [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS), the server must accept the app's exact origin, an OPTIONS preflight and JSON POST with Content-Type and, when used, Authorization. Browsers may additionally restrict local network access. Respect these checks. If the provider does not support browser clients, use a desktop client.
+- The request omits browser cookies and referrer. Model replies bypass the app cache. The chosen provider controls its own retention and billing. A failed response does not prove that the provider received nothing. There is no automatic retry.
+
+Run `node --test tests/browser-host.test.cjs` for deterministic bridge and WAV checks. These use synthetic samples and substitute browser devices, storage and responses. For acceptance, also test the built app with the intended browser, offline reload, permissions allowed and denied, a real recording and an authorized endpoint.
+
+---
+
+# 网页版使用指南
+
+[English](#oirp-web) · [项目介绍](../README.zh-CN.md)
+
+OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无隶属关系。网页版与桌面版共用试卷、考试逻辑和评分协议。长时间严格模拟、需要安全保存密钥或浏览器限制较多时，建议使用桌面端。
+
+## 本机启动与离线使用
+
+在源码根目录运行上方两条命令，输出到一个新目录。Windows 可将 `python3` 改为 `py -3`。本地服务只提供生成的网站文件，仅在本机监听。通过近期的桌面浏览器打开[本机应用](http://127.0.0.1:8765/app/)，直接双击源码 HTML 会缺少网页端组件。
+
+1. 等待页脚显示“应用已缓存”，将该应用地址加入书签。离线缓存只保存应用静态文件。
+2. 考试前先断网或停止本机服务，再重新加载书签，检查首页和声音。失败时请重新连接，确认浏览器允许服务工作线程和网站存储。
+3. 只开一个标签页，保持设备唤醒。更新本机版本时，关闭旧页面，在同一端口提供新构建并重新打开。浏览器可能检查静态文件更新，AI 默认关闭。
+
+## 保存与恢复
+
+- **答卷、成绩、设置和导入试卷**保存在当前浏览器配置下的 IndexedDB 数据库 `OIRP-Web`。访问时保持相同的协议、主机和端口。[同源页面](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)可共享存储，同一托管域名下的不同路径也可能同源。敏感内容宜使用独立本机地址。
+- **听读写严格考试**按最近一次成功保存的状态和原截止时间恢复。退出不会暂停倒计时，过期后会在程序下次运行时锁卷。突然关页可能丢失最近输入，浏览器也可能不显示[退出提醒](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)。
+- **口语面试进度、录音和临时密钥**在刷新或关闭页面后失效。请提前在成绩页逐段导出 WAV，并检查下载是否完成。已下载文件需自行删除。
+
+隐私浏览、空间不足、系统回收或清除站点数据可能导致无法保存或进度丢失。遇到保存错误时请保持页面打开，导出已有结果。清除站点存储可能影响同源的其他应用。网页端与桌面端之间不自动同步。
+
+## 听力和口语
+
+离线前请安装英语语音。内置听力和口语考官只使用浏览器标记为[本地](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)的英语声音。原创听力四段各以 7 分 30 秒为目标，音色、停顿、恢复时的单词位置和播放稳定性会随语音引擎变化。需要固定音轨时，请[导入有授权录音的试卷](papers.md)。恢复播放时浏览器可能要求再次点击。
+
+录音需要 HTTPS 或可信的本机回环地址、[麦克风权限](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)，以及支持 AudioWorklet 的 Web Audio。允许访问后朗读试音句并回放。导出格式为 16 kHz 单声道 16 位 PCM WAV。未收到样本或样本全部为数字静音时试录失败。练习模式可在设备不可用时选择不录音，严格口试必须具备可用的音频设备。休眠、设备切换或撤销权限可能中断面试。
+
+## 可选 AI 估分
+
+在“AI 设置”填写兼容 OpenAI 的 Chat Completions 完整接口和模型 ID。仅使用可信且支持浏览器的服务，优先使用权限受限的短期密钥或本地服务。请勿在浏览器、地址或模型名中填写长期密钥。仅保存配置不会发送作答。交卷后先核对接收方与发送内容，再逐次确认。仅凭转写稿无法判断发音和实际流利度。
+
+- 远端要求 HTTPS。普通 HTTP 只允许精确的本机回环地址，例如已启用相应服务的 `http://127.0.0.1:1234/v1/chat/completions`。部分浏览器的内容策略可能阻止 IPv6 回环。拒绝跳转，以及带登录信息、查询参数或片段的地址。
+- 服务端需通过 [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) 允许当前网页来源、OPTIONS 预检和 JSON POST，并按需允许 Content-Type 和 Authorization 请求头。浏览器也可能限制本地网络访问。请保留这些保护，服务端不支持浏览器时可使用桌面端。
+- 评分请求不附带浏览器 Cookie 和来源页地址。模型响应不进入应用缓存。数据保留和费用由所选服务决定。响应失败时服务端仍可能已经收到内容，应用不会自动重发。
+
+执行 `node --test tests/browser-host.test.cjs` 可验证通信接口与 WAV 格式。自动化测试采用合成样本和模拟设备、存储及服务响应。实际验收还需在目标浏览器检查离线刷新、麦克风允许与拒绝、真实录音和授权服务连接。

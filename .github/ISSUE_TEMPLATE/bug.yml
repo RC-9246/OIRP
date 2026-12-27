@@ -1,0 +1,59 @@
+name: App problem
+description: Report a reproducible problem using the original practice paper.
+title: "[App] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a fictional example. Please keep private data, assessment content and security details out of public issues.
+        For security concerns see [SECURITY.md](https://github.com/RC-9246/OIRP/blob/main/SECURITY.md).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS on Apple silicon
+        - Windows x64
+        - Web
+        - Multiple platforms
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OS, browser if applicable, and OIRP release or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Strict
+        - Practice
+        - Before or after a session
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Shortest steps from opening OIRP
+      description: Include the skill, question number and time remaining if relevant. Use the bundled paper where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behaviour
+      description: For layout problems include window size, font size and contrast mode. Remove identifying details.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public report
+      options:
+        - label: I removed credentials, private paths, candidate information, recordings and restricted material.
+          required: true

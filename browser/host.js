@@ -1,0 +1,356 @@
+// Browser implementation of the desktop bridge. Loaded by the Web build only.
+(() => {
+  'use strict';
+  const MiB = 1024 ** 2;
+  let strict = false;
+
+  // Complete saves only on transaction commit. Keep a failed write from
+  // poisoning subsequent saves and never silently fall back to volatile data.
+  let connection, queue = Promise.resolve();
+  function openStore() {
+    if (connection) return Promise.resolve(connection);
+    return new Promise((resolve,reject) => {
+      const request = indexedDB.open('OIRP-Web',1);
+      let blocked = false;
+      request.onupgradeneeded = () => request.result.createObjectStore('local');
+      request.onblocked = request.onerror = () => {
+        blocked = true;
+        reject(Error('Browser storage is unavailable. Close other OIRP tabs and allow site data.'));
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        if (blocked) { db.close(); return; }
+        db.onversionchange = db.onclose = () => {
+          db.close();
+          if (connection === db) connection = undefined;
+        };
+        connection = db;
+        resolve(db);
+      };
+    });
+  }
+  function store(op, data) {
+    const id = op.endsWith('Paper') ? 'paper' : 'session';
+    const write = op.startsWith('save');
+    const run = queue.then(async () => {
+      if (write) {
+        if (typeof data !== 'string' || data.length > 160*MiB ||
+            new Blob([data]).size > 160*MiB) throw Error('Invalid document or over 160 MiB.');
+        if (data) {
+          if (id === 'paper') JSON.parse(data);
+          else {
+            // Exam keys in the paper are legitimate. Session data must not
+            // persist tokens, raw microphone clips or in-memory key status.
+            const state = JSON.parse(data, (name,value) =>
+              /^(?:apiKey|key|secret|authorization|token|base64|clips|recordings)$/i.test(name) ? undefined : value);
+            for (const profile of state.prefs?.profiles || []) profile.useStored = false;
+            data = JSON.stringify(state);
+          }
+        }
+      }
+      const db = await openStore();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction('local', write ? 'readwrite' : 'readonly');
+        const local = tx.objectStore('local');
+        const action = !write ? local.get(id) : data ? local.put(data,id) : local.delete(id);
+        tx.oncomplete = () => resolve(write ? true : action.result ?? '');
+        tx.onabort = () => reject(Error('Local storage failed. Check available space and site permissions.'));
+      });
+    });
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  function download({name,data,base64}) {
+    if (typeof data !== 'string' || typeof name !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,150}\.(json|wav)$/.test(name) || base64 !== name.endsWith('.wav'))
+      throw Error('Invalid export.');
+    const content = base64 ? Uint8Array.from(atob(data),c=>c.charCodeAt(0)) : data;
+    const file = new Blob([content],{type:base64?'audio/wav':'application/json'});
+    const link = document.createElement('a');
+    link.download = name;
+    link.href = URL.createObjectURL(file);
+    try {
+      document.body.append(link);
+      link.click();
+      return true; // Browser decides where or whether to save.
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    }
+  }
+
+  // The page's review dialog obtains per-recipient consent before calling ai.
+  // No provider request is made for settings, availability or offline checks.
+  const keys = new Map(), requests = new Set();
+  function recipient({slot,endpoint}) {
+    if (!['primary','secondary'].includes(slot) || typeof endpoint !== 'string' ||
+        !/^https?:\/\/[!-~]{1,4088}$/.test(endpoint) || /[\\?#@]/.test(endpoint))
+      throw Error('Invalid reviewer URL.');
+    const url = new URL(endpoint);
+    const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+    if (url.href !== endpoint || url.port === '0' || (!local && url.protocol !== 'https:'))
+      throw Error('Only HTTPS or exact loopback addresses can be used.');
+    return {local, saved:keys.get(slot)?.endpoint === endpoint ? keys.get(slot).key : ''};
+  }
+  function checkKey(key,endpoint) {
+    if (typeof key !== 'string' || !/^[!-~]{0,8192}$/.test(key) || (key && endpoint.includes(key)))
+      throw Error('Invalid key.');
+  }
+  async function readResponse(response,key) {
+    const limit = 8*MiB;
+    if (!response.ok || response.redirected || Number(response.headers.get('content-length')) > limit)
+      throw Error('Review unavailable.');
+    const reader = response.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true});
+    let size = 0, text = '';
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw Error('Review too large.');
+      text += decoder.decode(value,{stream:true});
+    }
+    text += decoder.decode();
+    // Never surface a provider error body or a directly reflected API key.
+    JSON.parse(text,(name,value) => {
+      if (key && (name.includes(key) || (typeof value === 'string' && value.includes(key))))
+        throw Error('Unsafe provider response.');
+      return value;
+    });
+    return text;
+  }
+  async function review(params) {
+    const {local,saved} = recipient(params);
+    const {body,endpoint,useStored} = params;
+    if (!window.isSecureContext) throw Error('Use HTTPS or localhost.');
+    if (!local && navigator.onLine === false) throw Error('Browser offline. Reconnect and retry.');
+    if (useStored && !saved) throw Error('Re-enter the temporary key for this address.');
+    const key = useStored ? saved : params.key ?? '';
+    checkKey(key,endpoint);
+    if (typeof body !== 'string' || body.length > 96*MiB || new Blob([body]).size > 96*MiB)
+      throw Error('Maximum request size is 96 MiB.');
+    const payload = JSON.parse(body);
+    if (typeof payload?.model !== 'string' || !payload.model.trim() ||
+        !Array.isArray(payload.messages) || !payload.messages.length ||
+        !payload.messages.every(m => m && typeof m === 'object' && !Array.isArray(m)))
+      throw Error('Missing model or messages.');
+    const headers = {'Content-Type':'application/json',Accept:'application/json'};
+    if (key) headers.Authorization = 'Bearer ' + key;
+    const controller = new AbortController();
+    requests.add(controller);
+    const timeout = setTimeout(() => controller.abort(),180000);
+    try {
+      const response = await fetch(endpoint,{
+        method:'POST',headers,body,mode:'cors',credentials:'omit',cache:'no-store',
+        redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal
+      });
+      return await readResponse(response,key);
+    } catch {
+      throw Error('Review failed. Check network access, CORS, model and temporary key.');
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+      requests.delete(controller);
+    }
+  }
+
+  // Explicitly choose an installed English voice. Never invoke the browser's
+  // default fallback, which may be backed by a hosted service.
+  let stopVoice;
+  function speak(text) {
+    stopVoice?.();
+    const synth = window.speechSynthesis;
+    if (!synth || !window.SpeechSynthesisUtterance || typeof text !== 'string' || !text.trim())
+      throw Error('Offline voice unavailable.');
+    return new Promise((resolve,reject) => {
+      let timeout, utterance;
+      function finish(result) {
+        clearTimeout(timeout);
+        synth.removeEventListener?.('voiceschanged',start);
+        if (utterance) utterance.onend = utterance.onerror = null;
+        stopVoice = undefined;
+        if (result === true) resolve(true);
+        else {
+          if (utterance) synth.cancel();
+          if (result === false) resolve(false);
+          else reject(Error('Install and enable an offline English voice.'));
+        }
+      }
+      stopVoice = () => finish(false);
+      function start() {
+        if (utterance) return;
+        const voice = synth.getVoices().find(v => v.localService === true && /^en(?:[-_]|$)/i.test(v.lang));
+        if (!voice) return;
+        clearTimeout(timeout);
+        timeout = setTimeout(() => finish(),60000);
+        utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        utterance.onend = () => finish(true);
+        utterance.onerror = () => finish();
+        try { synth.speak(utterance); } catch { finish(); }
+      }
+      timeout = setTimeout(() => finish(),2000);
+      synth.addEventListener?.('voiceschanged',start);
+      start();
+      if (!utterance && !synth.addEventListener) finish();
+    });
+  }
+
+  const targetRate = 16000;
+  async function wav({parts,frames,rate}) {
+    if (!frames) throw Error('No microphone samples.');
+    const samples = new Float32Array(frames);
+    let offset = 0;
+    for (const part of parts) { samples.set(part,offset); offset += part.length; }
+    let mono = samples;
+    if (rate !== targetRate) {
+      // Use Web Audio's sample-rate converter with the actual hardware rate.
+      const offline = new OfflineAudioContext(1,Math.max(1,Math.round(frames*targetRate/rate)),targetRate);
+      const source = offline.createBufferSource();
+      source.buffer = offline.createBuffer(1,frames,rate);
+      source.buffer.copyToChannel(samples,0);
+      source.connect(offline.destination);
+      source.start();
+      mono = (await offline.startRendering()).getChannelData(0);
+    }
+    const bytes = new Uint8Array(44 + mono.length*2);
+    const view = new DataView(bytes.buffer);
+    const tag = (position,s) => bytes.set(new TextEncoder().encode(s),position);
+    const u32 = (position,n) => view.setUint32(position,n,true);
+    const u16 = (position,n) => view.setUint16(position,n,true);
+    tag(0,'RIFF'); u32(4,bytes.length-8); tag(8,'WAVEfmt '); u32(16,16);
+    u16(20,1); u16(22,1); u32(24,targetRate); u32(28,targetRate*2);
+    u16(32,2); u16(34,16); tag(36,'data'); u32(40,bytes.length-44);
+    let hasSignal = false;
+    for (let i=0;i<mono.length;i++) {
+      const value = Math.max(-1,Math.min(1,mono[i]));
+      const pcm = Math.round(value*(value<0?32768:32767));
+      if (pcm) hasSignal = true;
+      view.setInt16(44+2*i,pcm,true);
+    }
+    if (!hasSignal) throw Error('Microphone returned digital silence.');
+    let binary = '';
+    for (let i=0;i<bytes.length;i+=16384)
+      binary += String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(binary);
+  }
+
+  let mic;
+  function release(capture) {
+    if (!capture) return;
+    if (mic === capture) mic = undefined;
+    clearTimeout(capture.limit);
+    capture.stream?.getTracks().forEach(track => track.stop());
+    capture.node?.port.close();
+    capture.source?.disconnect();
+    capture.node?.disconnect();
+    capture.context.close().catch(()=>{});
+    capture.finish?.(false);
+  }
+  async function record() {
+    if (mic || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia ||
+        !window.AudioContext || !window.AudioWorkletNode || !window.OfflineAudioContext)
+      throw Error('Recording needs HTTPS or localhost, microphone permission and Web Audio.');
+    const context = new AudioContext();
+    const capture = mic = {context,parts:[],frames:0,level:0,rate:context.sampleRate};
+    try {
+      // Start the audio context inside the user gesture. A suspended context
+      // can otherwise leave the UI waiting forever after permission is granted.
+      const ready = context.resume().then(() => true,() => false);
+      capture.stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
+      if (mic !== capture) throw Error('Cancelled.');
+      try {
+        const startup = Promise.all([ready,context.audioWorklet.addModule('./pcm-worker.js')]);
+        const blocked = new Promise((_,reject) => {
+          capture.limit = setTimeout(() => reject(Error('Audio blocked.')),5000);
+        });
+        const [running] = await Promise.race([startup,blocked]);
+        if (!running || mic !== capture || context.state !== 'running') throw Error('Audio blocked.');
+      } finally { clearTimeout(capture.limit); }
+      const track = capture.stream.getAudioTracks()[0];
+      if (!track || track.readyState !== 'live') throw Error('Microphone unavailable.');
+      capture.source = context.createMediaStreamSource(capture.stream);
+      const node = capture.node = new AudioWorkletNode(context,'oirp-capture',{
+        channelCount:1,channelCountMode:'explicit',outputChannelCount:[1]
+      });
+      node.port.onmessage = ({data}) => {
+        if (mic !== capture) return;
+        if (data === 'done') { capture.finish?.(true); return; }
+        capture.parts.push(data);
+        capture.frames += data.length;
+        let sum = 0;
+        for (const sample of data) sum += sample*sample;
+        capture.level = Math.min(1,Math.sqrt(sum/data.length));
+      };
+      node.onprocessorerror = track.onended = () => release(capture);
+      capture.limit = setTimeout(() => release(capture),150000);
+      capture.source.connect(node);
+      node.connect(context.destination);
+      return true;
+    } catch {
+      release(capture);
+      throw Error('Check microphone permission and audio support.');
+    }
+  }
+  async function stopRecord() {
+    const capture = mic;
+    if (!capture?.node || capture.finish) throw Error('Recording unavailable.');
+    try {
+      const flushed = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve(false),2000);
+        capture.finish = ok => { clearTimeout(timer); resolve(ok); };
+        capture.node.port.postMessage('stop');
+      });
+      if (!flushed) throw Error('Microphone interrupted.');
+    } finally { release(capture); }
+    return wav(capture);
+  }
+
+  function warn(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  window.addEventListener('pagehide',() => {
+    keys.clear();
+    for (const request of requests) request.abort();
+    stopVoice?.();
+    release(mic);
+  });
+  window.addEventListener('pageshow',event => {
+    // A suspended page can have stale exam time and discarded input devices.
+    if (event.persisted) window.location.reload();
+  });
+  window.oirpWeb = true;
+  window.oirpHost = async (op,params={}) => {
+    if (strict && ['ai','keySet','keyHas','savePaper','export'].includes(op))
+      throw Error('Unavailable during a timed test.');
+    switch (op) {
+      case 'load': case 'save': case 'loadPaper': case 'savePaper':
+        return store(op,params.data);
+      case 'setStrict':
+        if (typeof params.value !== 'boolean') throw Error('Missing mode.');
+        strict = params.value;
+        if (strict) {
+          window.addEventListener('beforeunload',warn);
+          for (const request of requests) request.abort();
+        } else window.removeEventListener('beforeunload',warn);
+        return true;
+      case 'export': return download(params);
+      case 'record': return record();
+      case 'stopRecord': return stopRecord();
+      case 'level': return mic?.level ?? 0;
+      case 'speak': return speak(params.text);
+      case 'stopSpeech': stopVoice?.(); return true;
+      case 'keyHas': return Boolean(recipient(params).saved);
+      case 'keySet':
+        recipient(params);
+        checkKey(params.key,params.endpoint);
+        if (params.key) keys.set(params.slot,{endpoint:params.endpoint,key:params.key});
+        else keys.delete(params.slot);
+        return true;
+      case 'ai': return review(params);
+      default: throw Error('Unsupported browser operation.');
+    }
+  };
+})();

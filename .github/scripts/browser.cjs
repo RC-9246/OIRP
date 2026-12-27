@@ -1,0 +1,147 @@
+// Real Chromium against the built release files, with loopback-only synthetic data.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const {createHash} = require('node:crypto');
+const deps = process.env.OIRP_TEST_MODULES || path.resolve('.github/ci/node_modules');
+const {chromium} = require(path.resolve(deps, 'playwright-core'));
+const site = path.resolve(process.argv[2] || 'dist/site');
+const assets = new Map();
+const types = {html:'text/html', js:'text/javascript', css:'text/css', txt:'text/plain',
+  png:'image/png', svg:'image/svg+xml', webmanifest:'application/manifest+json'};
+for (const name of ['index.html','style.css', ...fs.readdirSync(path.join(site,'app')).map(name=>'app/'+name)]) {
+  const mime = types[name.split('.').pop()];
+  assert(mime, 'Unexpected static asset '+name);
+  assets.set('/OIRP/'+name, {mime, data:fs.readFileSync(path.join(site,name))});
+}
+const server = http.createServer((req,res)=>{
+  const asset = assets.get(req.url.endsWith('/') ? req.url + 'index.html' : req.url);
+  if (!asset || req.method !== 'GET') {res.writeHead(404).end();return}
+  res.writeHead(200,{'Content-Type':asset.mime,'Cache-Control':'no-store'}).end(asset.data);
+});
+const preflight = [];
+const denied = http.createServer((req,res)=>{
+  preflight.push([req.method, req.url]);
+  res.writeHead(403).end(); // Deliberately omit CORS permission.
+});
+async function listen(service) {
+  await new Promise((ok,fail)=>service.once('error',fail).listen(0,'127.0.0.1',ok));
+  return 'http://127.0.0.1:'+service.address().port;
+}
+async function checkCache(page, scope) {
+  const info = await page.evaluate(async()=>{
+    const reg = await navigator.serviceWorker.ready;
+    const stores = await caches.keys();
+    const paths = {};
+    for (const name of stores) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        const payload = await (await cache.match(request)).arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',payload));
+        paths[request.url] = Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('');
+      }
+    }
+    return {paths,stores,scope:reg.scope};
+  });
+  assert.equal(info.scope,scope);
+  assert.equal(info.stores.length,1);
+  assert(info.stores[0].startsWith('oirp-static:'+scope+':'));
+  const expected = {};
+  for (const [name,asset] of assets) {
+    if (name.startsWith('/OIRP/app/') && name !== '/OIRP/app/sw.js')
+      expected[new URL(name,scope).href] = createHash('sha256').update(asset.data).digest('hex');
+  }
+  assert.deepEqual(info.paths,expected);
+}
+async function test() {
+  const origin = await listen(server);
+  const corsOrigin = await listen(denied);
+  const scope = origin+'/OIRP/app/';
+  const options = process.env.OIRP_HEADLESS ? {executablePath:process.env.OIRP_HEADLESS} : {channel:'chrome'};
+  const browser = await chromium.launch({...options,headless:true,
+    args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
+      '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+  try {
+    const context = await browser.newContext({viewport:{width:1360,height:860}});
+    const page = await context.newPage();
+    const errors = [];
+    context.on('request', req=>{
+      const url = new URL(req.url());
+      if (url.protocol.startsWith('http') && ![origin,corsOrigin].includes(url.origin)) errors.push('non-local request');
+    });
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('dialog',dialog=>dialog.accept());
+    page.on('console',msg=>{
+      if (/content security policy/i.test(msg.text())) {errors.push(msg.text());console.warn(msg.text())};
+    });
+    page.setDefaultTimeout(18000);
+    await page.goto(origin+'/OIRP/');
+    for (const width of [320,390,1360]) {
+      await page.setViewportSize({width,height:860});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),
+        'Guide content exceeds the '+width+'px viewport');
+    }
+    await page.locator('.start a[href="./app/"]').press('Enter');
+    await page.locator('[data-start="full"]').waitFor();
+    assert.equal(page.url(),scope);
+    await page.waitForFunction(()=>document.documentElement.dataset.oirpCache==='ready' && navigator.serviceWorker.controller,undefined,{polling:100});
+    assert(await page.evaluate(()=>window.oirpWeb && OIRPScript.length===4 && typeof browserTracks==='function'));
+    await checkCache(page,scope);
+    console.log('PASS Browser app startup and complete, scoped static cache');
+
+    // Exercise the real AudioWorklet with Chrome's virtual capture device.
+    const clip = await page.evaluate(async()=>{
+      await nativeCall('record');
+      await new Promise(r=>setTimeout(r,1500));
+      const wav = atob(await nativeCall('stopRecord'));
+      return {magic:wav.slice(0,4),type:wav.slice(8,12),bytes:wav.length,level:await nativeCall('level')};
+    });
+    assert.equal(clip.magic,'RIFF');
+    assert.equal(clip.type,'WAVE');
+    assert(clip.bytes>1000);
+    assert.equal(clip.level,0);
+    console.log('PASS Synthetic microphone and PCM capture');
+
+    const deniedReview = await page.evaluate(async endpoint=>{
+      const body = JSON.stringify({model:'test',messages:[{role:'user',content:'synthetic'}]});
+      try {await nativeCall('ai',{slot:'primary',endpoint,body});return 'unexpected success'}
+      catch(e){return e.message}
+    },corsOrigin+'/v1/chat/completions');
+    assert.match(deniedReview,/CORS/i);
+    assert.deepEqual(preflight,[['OPTIONS','/v1/chat/completions']]);
+    console.log('PASS CORS refusal stopped the request before POST');
+
+    const answer = 'The clock is running during this synthetic test.';
+    await page.locator('[data-start="writing"]').press('Enter');
+    await page.locator('#begin').press('Enter');
+    await page.locator('#essay').fill(answer);
+    assert.equal(await page.locator('#pause').count(),0);
+    await page.waitForFunction(async value=>JSON.parse(await nativeCall('load')).active?.answers[1]===value,answer,{polling:100});
+    const deadline = await page.evaluate(async()=>JSON.parse(await nativeCall('load')).active.deadline);
+    assert(Number.isFinite(deadline));
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator('#essay').waitFor();
+    assert.equal(await page.locator('#essay').inputValue(),answer);
+    const restored = await page.evaluate(async()=>JSON.parse(await nativeCall('load')).active);
+    assert.equal(restored.deadline,deadline);
+    assert.equal(restored.mode,'strict');
+    assert(restored.interruptions.length>0);
+    await checkCache(page,scope);
+    console.log('PASS Offline reload recovered the exact strict deadline and writing answer');
+
+    // Simulate a prolonged suspension in a disposable browser context.
+    await page.clock.setFixedTime(new Date(deadline+1000));
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('[data-rv-skill="writing"]').waitFor();
+    await page.waitForFunction(async()=>JSON.parse(await nativeCall('load')).history[0]?.results[0]?.expired,undefined,{polling:100});
+    await checkCache(page,scope);
+    assert.deepEqual(errors,[]);
+    console.log('PASS Offline timed submission and static-only cache after use');
+  } finally {await browser.close()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{
+  for (const service of [server,denied]) {service.close(); service.closeAllConnections()}
+});

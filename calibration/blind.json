@@ -1,0 +1,24 @@
+[
+  {
+    "id": "amber",
+    "task": 1,
+    "track": "Academic",
+    "prompt": "The table gives the annual number of visits, in thousands, to three branches of a fictional city's library service in 2010, 2015 and 2020. Summarise the main features and make relevant comparisons.",
+    "table": [["Branch","2010","2015","2020"],["Hill","92","81","64"],["Port","38","57","86"],["Market","46","44","45"]],
+    "answer": "The table compares annual attendance at three city libraries at five-year intervals from 2010 to 2020. Overall, visits to the Hill branch declined while those to Port more than doubled. This reversed their relative positions by the end of the period. The figure for Market, in contrast, changed very little.\n\nAt 92,000 visits, Hill attracted exactly twice as many visitors as Market in 2010. Port was the least visited branch that year, recording just 38,000 visits. By 2015 it had overtaken Market, whose attendance had slipped to 44,000. However, it still received 24,000 fewer visits than Hill.\n\nThe gap between Hill and Port closed rapidly in the second half of the decade. Visits to Port rose by a further 29,000 to 86,000, whereas Hill saw a drop of 17,000 to 64,000. With Market ending the period at 45,000 visits, the combined figure for the three libraries was 195,000, an increase of 19,000 over the decade."
+  },
+  {
+    "id": "cobalt",
+    "task": 2,
+    "track": "Academic",
+    "prompt": "Some towns have proposed closing one central street to cars every Saturday so that people can use the space for leisure. Do the advantages of this plan outweigh the disadvantages? Give reasons and include relevant examples.",
+    "answer": "In some town people want a street without the cars in Saturday. In my opinion it is a good idea for spend free time but there is some problems.\n\nFirstly, the car make noise and it is hard to talk together. There is a street near my house where I go with my sister and when we are talking the cars is always coming. So I think if there is no car it is good and we can sit outside and talking. Children can play also. Some people will come for playing and they can buy a drink. It give money for the shops.\n\nOn the other side, the other street will have many car. A person who living there is not very happy and it can be a problem. They should put the sign so the cars know to go other place. My father he must go to work on Saturday and maybe he cannot come in the shop. This is bad for him.\n\nIn conclusion there is advantages and disadvantages but I like this idea because is good for people. The town can try it and we will see."
+  },
+  {
+    "id": "linen",
+    "task": 2,
+    "track": "Academic",
+    "prompt": "Some towns have proposed closing one central street to cars every Saturday so that people can use the space for leisure. Do the advantages of this plan outweigh the disadvantages? Give reasons and include relevant examples.",
+    "answer": "A street that functions as a useful shortcut on a Monday may serve little purpose as a traffic corridor on a Saturday. I would support a weekly closure in a town with a suitable alternative route, chiefly because of the people it would allow to use the centre.\n\nA family can usually find somewhere to take a child to play. It is considerably harder to find a place where a child can play while a grandparent sits comfortably nearby and a parent does the shopping. A central street could meet all three needs. In my town, for instance, the library and the market face each other across two lanes of traffic. During the annual fair, when the road is closed, the library puts out chairs and runs a reading circle on the pavement. The appeal of doing this every Saturday is that families could plan around it instead of treating it as a rare outing.\n\nThere would be a cost. Traffic diverted down a residential lane could easily make that lane more dangerous than the original street ever was. A weekly closure would also disadvantage anyone who depends on being dropped at a particular shop. Neither concern can be answered by simply counting the people who attend the street activities. The council should first identify a route that can take the extra traffic and agree on accessible drop-off points with local disability groups.\n\nWhere these arrangements are possible, a modest detour seems a fair price for a shared space in a location that people already visit. Where they are impossible, I would choose a different street."
+  }
+]

@@ -1,0 +1,3 @@
+html[data-oirp-cache=ready] .foot > span:last-child::after {content:"· App cached";color:#11645d}
+html[lang^=zh][data-oirp-cache=ready] .foot > span:last-child::after {content:"· 应用已缓存"}
+@media(max-width:760px){.foot{flex-wrap:wrap}}

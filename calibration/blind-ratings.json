@@ -1,0 +1,16 @@
+{
+  "method": "Two independent AI reviews of the original responses in blind.json, using the same model family and no human reference grades. Each received the questions and responses without the other ratings. These results measure agreement only. They are not predictions from the user's endpoint or human labels.",
+  "order": ["TA or TR", "CC", "LR", "GRA"],
+  "reviews": [
+    {
+      "amber": {"bands":[8,9,8,9],"note":"Chronology, overview and arithmetic are strong. Equating visits with individual visitors may overstate the comparison. TA and LR could reach 9 under a less literal reading."},
+      "cobalt": {"bands":[5,6,5,5],"note":"Benefits and costs are separated, but the comparison is barely developed. Repeated generic wording, agreement errors and incomplete clauses limit control. Abrupt links put CC near 5–6."},
+      "linen": {"bands":[8,9,9,9],"note":"The reading circle illustrates the benefit, and access concerns receive concrete answers. The size of the detour needs a firmer basis for a possible TR 9."}
+    },
+    {
+      "amber": {"bands":[8,8,8,9],"note":"Accurate comparisons and overview, but visitors need not equal visits. A pronoun has a briefly unclear referent. GRA is near 8–9."},
+      "cobalt": {"bands":[5,6,5,5],"note":"Both sides appear. The preference lacks comparative justification. Vocabulary repeats and agreement errors recur. Vague references leave CC near 5–6."},
+      "linen": {"bands":[8,9,9,9],"note":"The example and safeguards support the judgement. Precise vocabulary and sustained grammatical control. Limited consideration of feasibility leaves TR near 8–9."}
+    }
+  ]
+}

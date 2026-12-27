@@ -1,0 +1,173 @@
+name: Desktop
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave blank for test kits. Enter a new vMAJOR.MINOR.PATCH to publish a public release from main.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  desktop:
+    if: github.event.repository.private == false
+    name: ${{ matrix.title }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - title: macOS arm64
+            image: macos-15
+            kit: macOS-arm64
+          - title: Windows x64
+            image: windows-2025
+            kit: windows-x64
+          - title: Web
+            image: ubuntu-24.04
+            kit: web
+    runs-on: ${{ matrix.image }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      OIRP_FIXTURE_AUDIO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install locked test helpers without lifecycle scripts
+        run: npm ci --prefix .github/ci --ignore-scripts --no-audit --no-fund
+      - if: runner.os == 'macOS'
+        name: Prepare four silent test tracks
+        run: |
+          python .github/scripts/fixture.py "$RUNNER_TEMP/oirp-audio"
+          echo "OIRP_AUDIO_DIR=$RUNNER_TEMP/oirp-audio" >> "$GITHUB_ENV"
+      - name: Run shared exam, media, marking and DOM tests
+        run: node .github/scripts/test.cjs
+      - name: Check archive rules and static site
+        run: python .github/scripts/checks.py
+      - name: Check deployment inputs
+        run: python .github/scripts/pages.py "${{ github.repository }}" dist/site
+      - if: runner.os == 'Linux'
+        name: Open the site and test offline recovery, synthetic microphone and CORS
+        run: node .github/scripts/browser.cjs dist/site
+      - if: runner.os == 'macOS'
+        name: Build the signed local application and run WebKit checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n Install-macOS.command
+          bash mac/test.sh
+          bash mac/build.sh "$RUNNER_TEMP/OIRP.app" "$OIRP_AUDIO_DIR"
+          codesign --verify --strict "$RUNNER_TEMP/OIRP.app"
+          bash tools/smoke-mac.sh
+      - if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - if: runner.os == 'Windows'
+        name: Check native policies and build a self-contained Windows application
+        shell: pwsh
+        run: |
+          dotnet run --project windows/Checks/Checks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish windows/OIRP.csproj -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o dist/windows
+      - if: runner.os == 'Windows'
+        name: Launch the published Windows app with an isolated profile
+        shell: pwsh
+        run: pwsh -NoProfile -File windows/smoke.ps1 -PublishRoot dist/windows
+      - name: Assemble ZIP, verify contents and calculate SHA-256
+        run: python .github/scripts/kit.py ${{ matrix.kit }} dist/kit
+      # A normal PR or push records the digest in the summary and stores no packages.
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit-${{ matrix.kit }}
+          path: dist/kit/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  release:
+    name: Publish tested release
+    needs: desktop
+    if: >-
+      github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.version != '' &&
+      needs.desktop.result == 'success'
+    permissions:
+      contents: write
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a new version and the exact main commit tested
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Use vMAJOR.MINOR.PATCH"; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$VERSION" <<<"$tags"; then
+            echo "Choose a new tag. Existing tags and releases stay unchanged."
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: kit-*
+          path: kits
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify ZIP checksums and publish all kits together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd kits
+          for platform in macOS-arm64 windows-x64 web; do
+            file="OIRP-$platform.zip"
+            sha256sum "$file" | cmp - "$file.sha256"
+            unzip -tq "$file"
+          done
+          cat > ../notes.md <<EOF
+          OIRP is an independent, unofficial IELTS practice simulator with no affiliation to the owners of IELTS.
+
+          - macOS arm64 kit — open Install-macOS.command with Apple Command Line Tools present. English system voices render the tracks locally.
+          - Windows x64 kit — extract the whole folder, then start OIRP.exe. WebView2 and an English system voice are required.
+          - Web kit — extract it and follow START.txt to serve the included site on localhost. Microphone and speech support vary by browser.
+
+          [Source commit](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) · [Automated build checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          The three ZIPs include their own dependencies or build instructions. Compare each ZIP to its adjacent SHA-256 file before use. Hosted checks do not verify a physical microphone, an AI provider or exam-score accuracy.
+          EOF
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "OIRP $VERSION" --notes-file ../notes.md \
+            OIRP-macOS-arm64.zip OIRP-macOS-arm64.zip.sha256 \
+            OIRP-windows-x64.zip OIRP-windows-x64.zip.sha256 \
+            OIRP-web.zip OIRP-web.zip.sha256
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft \
+            --jq 'if (.isDraft == false and (.assets | length == 6)) then .url else error("Release not verified") end' >> "$GITHUB_STEP_SUMMARY"

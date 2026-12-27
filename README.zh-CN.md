@@ -1,0 +1,110 @@
+<h1 align="center">
+  <img src="docs/images/icon.png" alt="" width="52" height="52" align="absmiddle"> OIRP — Open IELTS Replica Project
+</h1>
+<p align="center">
+  <sub>离线完成一套限时雅思学术类机考，再按自己的节奏复盘。</sub>
+</p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 许可"></a>
+  <a href="https://github.com/RC-9246/OIRP/releases"><img src="https://img.shields.io/badge/macOS-13%2B-50575e" alt="macOS 13+"></a>
+  <a href="windows/README.md"><img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64"></a>
+  <a href="https://rc-9246.github.io/OIRP/app/"><img src="https://img.shields.io/badge/Web-offline%20cache-16845b" alt="Web 离线缓存"></a>
+  <a href="https://github.com/RC-9246/OIRP/actions/workflows/desktop.yml"><img src="https://github.com/RC-9246/OIRP/actions/workflows/desktop.yml/badge.svg" alt="桌面端持续集成"></a>
+  <a href="https://github.com/RC-9246/OIRP/releases"><img src="https://img.shields.io/github/v/release/RC-9246/OIRP?include_prereleases" alt="GitHub 发布版本"></a>
+</p>
+<p align="center">
+  <strong><a href="https://github.com/RC-9246/OIRP/releases">下载安装包和校验文件</a></strong> ·
+  <strong><a href="https://rc-9246.github.io/OIRP/app/">打开网页版</a></strong>（Pages 部署后可用） ·
+  <a href="https://github.com/RC-9246/OIRP/blob/main/README.zh-CN.md">在线指南</a>
+  <br>
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+**OIRP 是独立开发的非官方雅思机考模拟器，与雅思考试主办方无隶属关系，未经其背书。** 项目名中的 Replica 指对机考操作体验的模拟。内置的 *Harbour* 试卷和对话均为原创。
+
+**Alpha 预览版。** 完整模拟前请先查看[实测范围与待验收项](docs/validation.md)。
+
+## 开始使用
+
+无需注册，也无需接入 AI。建议用桌面端完成整场模拟，听力音轨在本机生成，录音和文件保存由系统处理。可在 [Releases](https://github.com/RC-9246/OIRP/releases) 查看已发布的压缩包及对应的 SHA-256 校验文件，也可从源码运行。
+
+| 平台 | 首次使用 |
+| --- | --- |
+| **macOS 13+ · Apple 芯片** | 解压 `OIRP-macOS-arm64.zip` 或打开源码目录。安装 Apple 命令行工具（`xcode-select --install`）和 Daniel、Karen、Moira、Samantha 四个英语语音。运行一次 `Install-macOS.command`，它会生成听力音轨、在本机编译签名并打开 `OIRP.app`，可能需要几分钟。 |
+| **Windows x64** | 完整解压 `OIRP-windows-x64.zip`，打开 `OIRP.exe`。安装包已含 .NET 10。请确保系统已安装 WebView2 运行时和英语 SAPI 桌面语音。首次启动会生成四段音轨。[Windows 安装和源码构建](windows/README.md) |
+| **Web** | 首次联网打开[网页版](https://rc-9246.github.io/OIRP/app/)，等页脚显示“应用已缓存”。也可解压 `OIRP-web.zip`，在其中的 `OIRP` 文件夹按下方步骤启动本机服务。录音和离线缓存需要 HTTPS 或 localhost。 |
+
+<details>
+<summary>在本机运行网页版</summary>
+
+请先安装 Python 3。Windows 用户可将 `python3` 换成 `py -3`。从源码运行时，在源码根目录执行以下命令，使用一个尚未创建的输出目录。
+
+```sh
+python3 .github/scripts/pages.py RC-9246/OIRP dist/site
+cd dist/site
+```
+
+如果已解压 Web 压缩包，直接进入其中的 `OIRP` 文件夹即可。执行以下命令启动服务器，再打开[本机网页版](http://127.0.0.1:8765/app/)。
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+缓存完成后，先断网刷新一次确认可用。只开一个考试标签页，保持在前台并避免设备休眠。内置听力需要浏览器能识别的本地英语语音，语速和刷新后的衔接可能有偏差。需要固定播放节奏时，可导入带录音的试卷。浏览器可能清理离线缓存和 IndexedDB 数据。刷新页面会丢失录音，最新编辑也可能丢失，清除网站数据或更换访问地址前请导出重要成绩。[网页版指南](docs/web.md)
+
+</details>
+
+## 用 Harbour 模拟一场考试
+
+听、读、写连续进行，预留 **2 小时 32 分钟**。选择 **严格考试 → 开始全科模拟**，核对虚构的考生信息后点**确认资料无误**。按 **耳机试音 → 开始考试 → Play** 启动计时。每科到时自动交卷，中途退出也会继续计时。
+
+时间有限时，可以选单科或切换到**练习模式**，允许暂停、重播和提前交卷。试题为英文，点 **中文** 可切换菜单和反馈语言。
+
+| 科目 | 操作 |
+| --- | --- |
+| **听力 · 32 分钟** | 4 部分共 40 题，音频只播一次，最后留 2 分钟检查。支持填空、选择和拖放标签。 |
+| **阅读 · 60 分钟** | 3 篇文章与 40 道题分栏显示。用 Tab 和 Shift+Tab 在输入框间移动，标记待检查题目，选中文字后高亮或记笔记。在 Options 中调整字号和对比度。 |
+| **写作 · 60 分钟** | 两题共用一小时，可随时切换，分别统计词数。两篇分别至少写 150 词和 250 词。编辑器会请求系统关闭拼写检查和自动纠错。 |
+| **口语 · 单独进行，11–14 分钟** | 先检查麦克风，再进行自我介绍与问答。第二部分准备 1 分钟，最多陈述 2 分钟，之后还有追问和讨论。三个阶段均由离线脚本引导。离开前请将需要的片段导出为 WAV。 |
+
+| [考试首页](docs/images/home.png) | [阅读](docs/images/reading.png) |
+| :---: | :---: |
+| ![Harbour 试卷和单科选择](docs/images/home.png) | ![文章和问题分栏显示](docs/images/reading.png) |
+| [**写作**](docs/images/writing.png) | [**口语**](docs/images/speaking.png) |
+| ![写作任务和答题区](docs/images/writing.png) | ![录音面试界面](docs/images/speaking.png) |
+
+## 查看成绩与接入自己的 AI
+
+**成绩记录**显示按答案表计算的听读原始分，换算的分档仅供参考。可以把成绩导出为 JSON 文件并自行保管。写作和口语的 AI 估分默认关闭。
+
+1. 在 **AI 设置** 中启用可选评分。填写兼容 OpenAI Chat Completions 的完整接口地址，例如 `http://127.0.0.1:1234/v1/chat/completions`，也可使用可信的 HTTPS 服务。填入模型 ID，按需填写密钥。网页版还受服务端 CORS 授权和浏览器网络访问策略限制。
+2. 仅当模型能接收音频时勾选 WAV。可选配第二个模型独立复校。保存设置不会发送答卷。
+3. 在**成绩记录**里选择**申请评分**，逐一核对接收地址、提示词和待发送内容摘要，再点**发送并评分**。请先了解服务商的费用与数据留存规则。
+
+写作按每题四项标准要求模型提供证据、理由和修改建议，第二题权重为第一题的两倍。完整口语估分需要三部分的录音和支持音频的模型。**仅提供转写稿时只评词汇和语法。** 证据不足、置信度低或复校分歧过大时，相关分数可能留空。
+
+## 题库与隐私
+
+- **导入试卷**接受完整的学术类或培训类 JSON 试卷。[编卷指南](docs/papers.md)提供模板、打包工具和校验方法。请仅使用原创或授权材料。项目不附带官方题库或录音。
+- 答卷和导入试卷保存在本地文件或浏览器存储中，可能含有可直接读取的文本和答案。请妥善保管导出文件和录音，确保有权将相关内容发送给评分服务。
+- 桌面端可选用 macOS 钥匙串或 Windows 当前用户的 DPAPI 保存密钥。网页版密钥只保留在当前页面的内存中，建议使用短期密钥。不要把密钥写进网址、报告或公开议题。[安全与隐私说明](SECURITY.md)
+
+## 同类项目对比
+
+以下仅比较[所核查版本的源码与许可](docs/upstream.md)中涉及的部分使用场景。
+
+| 项目 | 所核查版本的侧重点 | OIRP 的做法 |
+| --- | --- | --- |
+| [ielts-on-computer](https://github.com/aknahin/ielts-on-computer) | 听力与学术类阅读 | 在四科模拟器中移植了该项目的导航、批注和判分逻辑。 |
+| [ielts-studio](https://github.com/Richienv/ielts-studio) | 浏览器连考与口语录音 | 移植计时逻辑，支持用自己的模型接口评估 WAV 录音。 |
+| [ielts-mastery-hub](https://github.com/open-lingua/ielts-mastery-hub) | 桌面题库和内容管理 | 在 Harbour 之外保留一套导入试卷，口试单独启动。 |
+| [ielts-prep](https://github.com/Luxshan2000/ielts-prep) | 实时语音交互与本地语音模型 | 使用系统语音和脚本追问，无需另开模型服务。 |
+| [ists](https://github.com/aimerfeng/ists) | 学习计划、资料导入和错题复习 | 写作两题统一计时，另有录音口试。 |
+
+## 验证与贡献
+
+[验收记录](docs/validation.md)、[界面参考资料](docs/reference.md)和[官方公开教程对照表](docs/official-matrix.md)列出了测试范围和已知差异。自动化测试无法证明界面与真实考场完全相同，也无法确认实际麦克风的录音质量。
+
+在一次[评分校准盲测](calibration/README.md)中，同一模型系列的两个评分者独立评阅了 3 篇原创答卷，12 项评分中有 11 项一致。这组小样本仅反映评分者之间的一致性，与真人考官评分相比的准确度仍未知。
+
+[构建、测试与贡献](CONTRIBUTING.md) · [反馈问题](https://github.com/RC-9246/OIRP/issues) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE) · [代码归属与第三方声明](NOTICE.md)

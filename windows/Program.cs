@@ -1,0 +1,175 @@
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace OIRP;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        bool smoke=args is ["--smoke-test"];
+        ApplicationConfiguration.Initialize();
+        try
+        {
+            using var running=new Mutex(true,smoke ? null : @"Local\OIRP.Desktop.v1",out var owner);
+            if (!owner && !smoke)
+            {
+                MessageBox.Show("OIRP is already open. Return to the existing window.","OIRP");
+                return 0;
+            }
+            string root=smoke ? Directory.CreateTempSubdirectory("oirp-smoke-").FullName
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OIRP");
+            Directory.CreateDirectory(root);
+            int result;
+            using (var app=new Client(root,smoke))
+            {
+                Application.Run(app);
+                result=app.Result;
+            }
+            if (smoke)
+            {
+                // WebView2 subprocesses may briefly retain handles on their profile.
+                for (int i=0;i<20;i++)
+                {
+                    try { Directory.Delete(root,true); break; }
+                    catch (IOException) { Thread.Sleep(150); }
+                    catch (UnauthorizedAccessException) { Thread.Sleep(150); }
+                }
+            }
+            return result;
+        }
+        catch
+        {
+            if (!smoke) MessageBox.Show("OIRP could not start. Check your local profile and extract the full archive.","OIRP");
+            return 1;
+        }
+    }
+}
+
+internal sealed class Client : Form
+{
+    private readonly Label stage=new() { Dock=DockStyle.Fill, Text="Starting OIRP…",
+        TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.FromArgb(14,87,82),
+        Font=new Font("Segoe UI",15,FontStyle.Regular) };
+    private readonly WebView2 view=new() { Dock=DockStyle.Fill };
+    private readonly CancellationTokenSource exit=new();
+    private readonly string profile;
+    private readonly bool smoke;
+    private readonly Bridge host;
+    internal int Result {get; private set;}
+
+    internal Client(string root,bool automated)
+    {
+        profile=root;
+        smoke=automated;
+        host=new Bridge(this,root,smoke,exit.Token);
+        Result=smoke ? 2 : 0;
+        Text="OIRP";
+        StartPosition=FormStartPosition.CenterScreen;
+        BackColor=Color.White;
+        var bounds=Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1400,900);
+        Size=new Size(Math.Min(1440,bounds.Width-36),Math.Min(940,bounds.Height-48));
+        MinimumSize=new Size(Math.Min(920,bounds.Width),Math.Min(610,bounds.Height));
+        Controls.Add(view);
+        Controls.Add(stage);
+        stage.BringToFront();
+        Shown+=async (_,_)=>await Start();
+    }
+
+    private async Task Start()
+    {
+        int reason=3;
+        try
+        {
+            var browserOptions=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+            var environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(profile,"Browser"),browserOptions);
+            var controller=environment.CreateCoreWebView2ControllerOptions();
+            controller.IsInPrivateModeEnabled=true;
+            await view.EnsureCoreWebView2Async(environment,controller);
+            view.AllowExternalDrop=false;
+            var browser=view.CoreWebView2;
+            var settings=browser.Settings;
+            settings.AreDevToolsEnabled=false;
+            settings.AreDefaultContextMenusEnabled=false;
+            settings.AreBrowserAcceleratorKeysEnabled=false;
+            settings.AreHostObjectsAllowed=false;
+            settings.IsStatusBarEnabled=false;
+            settings.IsPinchZoomEnabled=false;
+            settings.IsSwipeNavigationEnabled=false;
+            settings.IsZoomControlEnabled=false;
+            browser.Profile.IsGeneralAutofillEnabled=false;
+            browser.Profile.IsPasswordAutosaveEnabled=false;
+            browser.Profile.PreferredColorScheme=CoreWebView2PreferredColorScheme.Light;
+            browser.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!=Resources.Entry || e.IsRedirected;
+            browser.FrameNavigationStarting+=(_,e)=>e.Cancel=true;
+            browser.NewWindowRequested+=(_,e)=>e.Handled=true;
+            browser.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+            browser.DownloadStarting+=(_,e)=>e.Cancel=true;
+            reason=4;
+            string? tracks=null;
+            try
+            {
+                IProgress<string> progress=new Progress<string>(s=>{ if (!IsDisposed) stage.Text=s; });
+                tracks=await Task.Run(()=>Listening.Render(profile,progress,exit.Token),exit.Token);
+            }
+            catch (Exception ex) when (!smoke && !exit.IsCancellationRequested)
+            {
+                string note=ex is LocalError ? ex.Message : "Check installed English desktop voices and available storage.";
+                MessageBox.Show(this,"Offline listening could not be prepared. "+note+
+                    "\n\nReading and writing are still available.","OIRP",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            }
+            exit.Token.ThrowIfCancellationRequested();
+            stage.Text="Opening your local test…";
+            reason=5;
+            var resources=await Task.Run(()=>new Resources(tracks),exit.Token);
+            resources.Attach(browser);
+            await host.Attach(browser);
+            var loaded=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            browser.NavigationCompleted+=(_,e)=>loaded.TrySetResult(e.IsSuccess);
+            browser.Navigate(Resources.Entry);
+            if (!await loaded.Task.WaitAsync(TimeSpan.FromSeconds(45),exit.Token))
+                throw new LocalError("The local application could not open. Check the extracted web files.");
+            stage.Hide();
+            view.Show();
+            view.BringToFront();
+            view.Focus();
+            if (!smoke) return;
+            reason=6;
+            await WindowsSmoke.Run(browser,profile,exit.Token);
+            Result=0;
+            Close();
+        }
+        catch (OperationCanceledException) when (exit.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Result=reason;
+            if (IsDisposed) return;
+            if (!smoke)
+            {
+                var message=ex switch {
+                    LocalError=>ex.Message,
+                    WebView2RuntimeNotFoundException=>"Install the Microsoft Edge WebView2 Evergreen Runtime, then reopen OIRP.",
+                    _=>"Check the complete OIRP installation, current WebView2 runtime and write access to your Windows profile."
+                };
+                MessageBox.Show(this,message,"OIRP",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
+            Close();
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!smoke && host.Strict && e.CloseReason==CloseReason.UserClosing &&
+            MessageBox.Show(this,"Quit this timed session? The clock will keep running. Unsaved recordings will be lost.",
+            "OIRP",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+            e.Cancel=true;
+        base.OnFormClosing(e);
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        exit.Cancel();
+        host.Dispose();
+        base.OnFormClosed(e);
+    }
+}

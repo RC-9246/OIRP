@@ -1,0 +1,121 @@
+/* All end-of-test views are separate from the timed test styles. */
+.rv, .rv-config {
+  --rv-ink:#182634; --rv-main:#115f57; --rv-muted:#556570; --rv-edge:#d8e1df;
+  color:var(--rv-ink); line-height:1.5; font-size:15px; text-align:left;
+  overflow-wrap:anywhere;
+}
+.rv *, .rv-config * { box-sizing:border-box; }
+.rv [hidden], .rv-config [hidden] { display:none !important; }
+.rv h3, .rv-config h3, .rv-config h2 { margin:0; font-weight:650; line-height:1.35; }
+.rv h3, .rv-config h3 { font-size:17px; }
+.rv-config h2 { font-size:23px; }
+.rv p, .rv-config p { margin:5px 0; line-height:1.55; font-size:inherit; }
+.rv summary, .rv-config summary { color:var(--rv-main); cursor:pointer; font-weight:600; }
+.rv button, .rv-config button { font-family:inherit; cursor:pointer; }
+.rv button:disabled, .rv-config button:disabled { opacity:.55; cursor:default; }
+.rv-flex, .rv-group { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.rv-flex { justify-content:space-between; }
+.rv :is(button,label,summary):focus-visible, .rv-config :is(button,summary):focus-visible { outline:3px solid #157aab; outline-offset:2px; }
+.rv-group button, .rv .rv-clip button, .rv-config .actions button { min-height:38px; padding:8px 15px; font-size:14px; }
+.rv .rv-check, .rv-config .rv-check { display:flex; align-items:center; gap:8px; margin:0; cursor:pointer; font-size:14px; font-weight:500; }
+.rv .rv-check input, .rv-config .rv-check input { appearance:auto; accent-color:var(--rv-main); width:16px; height:16px; margin:0; flex-shrink:0; cursor:pointer; }
+.rv-mini, .rv-config .rv-mini { font-size:13px; color:var(--rv-muted); }
+.rv-config .rv-mini:empty,.rv-config .rv-error:empty { display:none; }
+.rv-error, .rv-config .rv-error { margin:8px 0; color:#9c3429; font-size:14px; font-weight:550; }
+.rv .rv-note, .rv-config .rv-note { display:flex; align-items:center; gap:10px; margin:12px 0; background:#edf6f3; color:#164d46; border-radius:8px; padding:14px 16px; font-size:14px; }
+.rv-note svg { flex-shrink:0; }
+.rv-transcript textarea, .rv-config input:not([type=checkbox]) {
+  display:block; width:100%; margin-top:6px; padding:10px 12px; line-height:1.4; font:inherit; font-size:14px;
+  border:1px solid #9fafa9; border-radius:7px; color:var(--rv-ink); font-weight:400; background:white;
+}
+.rv-transcript textarea:focus, .rv-config input:not([type=checkbox]):focus {
+  outline:2px solid #167b71; outline-offset:1px;
+}
+.rv-transcript textarea::placeholder, .rv-config input::placeholder { color:#697977; }
+.rv-transcript textarea { resize:vertical; min-height:90px; max-height:380px; }
+.rv-transcript { display:block; font-weight:600; margin:18px 0; }
+dialog.rv-dialog { width:min(626px,94vw); max-width:94vw; padding:0; max-height:90vh; background:white; border-radius:15px; border:none; }
+.rv-config { padding:24px 28px 0; max-height:89vh; overflow:auto; overscroll-behavior:contain; }
+.rv-config > p, .rv-config section>p { font-size:14px; color:var(--rv-muted); }
+.rv-config section>p.rv-error { color:#9c3429; }
+.rv-config > .rv-flex, .rv-config > h2 { margin-bottom:8px; }
+.rv-config section { margin:20px 0 14px; padding-bottom:14px; border-bottom:1px solid var(--rv-edge); }
+.rv-config section > .rv-flex { margin:8px 0; }
+.rv-config label:not(.rv-check) { display:block; margin:10px 0; font-size:14px; font-weight:600; }
+.rv-config .rv-switch { margin:17px 0 12px; font-weight:650; font-size:15px; }
+.rv-pair { display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+.rv-config .rv-pair label:not(.rv-check) { margin:0; }
+.rv-config button:not(.primary,.light) { background:transparent; border:none; margin:0; padding:5px 7px; font-weight:550; color:var(--rv-main); font-size:13px; border-radius:5px; }
+.rv-config button:not(.primary,.light):hover { background:#e7f3ef; }
+.rv-config button[data-rv-clear] { color:#903b27; }
+.rv-config .rv-actions { padding:12px 0 20px; background:white; border-top:1px solid var(--rv-edge); position:sticky; bottom:0; }
+.rv-config .actions { display:flex; justify-content:flex-end; gap:10px; margin:0; }
+.rv-config .rv-actions p { margin:0 0 8px; }
+.rv-config code { display:block; color:var(--rv-main); font-size:13px; padding:5px 0; }
+.rv-config details { font-size:14px; margin-top:8px; }
+.rv-config pre { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.5 ui-monospace,Menlo,monospace; color:#334855; }
+.rv .rv-top { margin:5px 0 18px; }
+.rv-top strong { font-size:20px; }
+.rv .rv-top p, .rv .rv-toolbar p { color:var(--rv-muted); font-size:14px; margin:3px 0 0; }
+.rv-skills { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); gap:12px; margin:16px 0 18px; }
+.rv-skills button {
+  display:grid; text-align:left; border:1px solid var(--rv-edge); border-radius:11px; padding:15px 18px;
+  background:#fff; color:var(--rv-ink); font-variant-numeric:tabular-nums; line-height:1.3;
+  grid-template-columns:1fr auto; gap:5px 8px; align-items:center;
+}
+.rv-skills button:hover { border-color:var(--rv-main); }
+.rv-skills button[aria-pressed=true] { border-color:#197368; background:#eff8f5; box-shadow:inset 0 0 0 1px #197368; color:#0e534c; }
+.rv-skills button > span { display:flex; align-items:center; gap:7px; font-size:15px; font-weight:650; }
+.rv-skills button > strong { font-size:26px; font-weight:650; grid-area:1/2/3/3; }
+.rv-skills button > small { grid-area:2/1; color:var(--rv-muted); font-size:13px; font-weight:450; }
+.rv [data-rv-body] { padding:20px 24px; border-radius:12px; border:1px solid var(--rv-edge); background:white; }
+.rv .rv-toolbar { margin-bottom:15px; }
+.rv .rv-toolbar > div:first-child { flex:1 1 300px; }
+.rv-part { border-top:1px solid var(--rv-edge); }
+.rv-part > summary { padding:14px 4px; font-size:16px; }
+.rv-part > summary span { float:right; font-variant-numeric:tabular-nums; font-size:14px; }
+.rv table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px; text-align:left; margin-bottom:15px; }
+.rv th, .rv td { vertical-align:top; padding:10px; border-bottom:1px solid #e8eeed; line-height:1.45; }
+.rv th { background:#f2f6f5; color:#43534e; font-size:13px; font-weight:600; }
+.rv .rv-part th:first-child { width:6%; }
+.rv .rv-part th:nth-child(2) { width:43%; }
+.rv .rv-part th:last-child { width:14%; }
+.rv td small { display:block; color:var(--rv-muted); margin-top:5px; font-size:13px; }
+.rv .rv-no, .rv .rv-mark { font-weight:650; }
+.rv .rv-mark { color:#9c3629; }
+.rv [data-rv-item=correct] .rv-mark { color:#0f6858; }
+.rv [data-rv-item=blank] .rv-mark { color:#6e6352; }
+.rv-essay, .rv-clip { border-top:1px solid var(--rv-edge); padding:18px 0; }
+.rv-essay p { white-space:pre-wrap; }
+.rv-essay summary { font-size:14px; margin:10px 0; }
+.rv-count { font-size:14px; color:var(--rv-main); font-weight:550; }
+.rv-count.under { color:#8f5315; }
+.rv .rv-chart { margin-top:12px; }
+.rv .rv-chart caption { color:var(--rv-muted); font-weight:600; margin-bottom:8px; }
+.rv-clip { display:grid; align-items:center; gap:16px; grid-template-columns:minmax(240px,1fr) minmax(210px,37%) auto; font-size:14px; }
+.rv-clip audio { width:100%; height:36px; }
+.rv-clip p { margin:2px 0 0; }
+.rv .report { margin:20px 0; font-size:14px; }
+.rv .report .card { padding:18px 20px; border:1px solid var(--rv-edge); border-radius:11px; margin-top:14px; }
+.rv .report h3 { color:var(--rv-main); }
+.rv .report h4 { font-size:16px; margin:14px 0 4px; }
+.rv .report section > div { padding:8px 0; border-top:1px solid var(--rv-edge); }
+.rv .report blockquote { border-left:3px solid #65a697; padding:5px 12px; margin:8px 0; background:#f4f8f7; }
+.rv .report ul { padding-left:21px; margin:10px 0; color:var(--rv-muted); }
+.rv .report li { margin:3px 0; }
+.rv .report del { color:#963327; }
+.rv .report ins { color:var(--rv-main); }
+@media(max-width:960px) {
+  .rv-skills button { padding:12px; gap:6px; }
+  .rv-skills button > strong { font-size:22px; }
+  .rv .rv-part th:nth-child(2) { width:39%; }
+  .rv th,.rv td { padding:8px; }
+  .rv-clip { gap:10px; grid-template-columns:minmax(180px,1fr) 220px auto; }
+}
+@media(max-width:690px) {
+  .rv .rv-clip { display:flex; flex-wrap:wrap; }
+  .rv-pair { grid-template-columns:1fr; }
+  .rv [data-rv-body] { padding:12px; }
+  .rv-part { overflow:auto; }
+  .rv-part table { min-width:590px; }
+}

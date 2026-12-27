@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security or privacy concern
+    url: https://github.com/RC-9246/OIRP/blob/main/SECURITY.md
+    about: Find out how to request a private channel. Keep sensitive details out of the issue tracker.
+  - name: Preparing a local paper
+    url: https://github.com/RC-9246/OIRP/blob/main/docs/papers.md
+    about: Read the English or Chinese guide and check the format before reporting an import problem.

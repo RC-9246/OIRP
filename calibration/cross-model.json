@@ -1,0 +1,14 @@
+{
+  "method": "A third independent review via DSH / DeepSeek of the three original synthetic responses in blind.json, with neither prior scores nor candidate information. No endpoint integration or human validation is implied.",
+  "order": ["TA or TR", "CC", "LR", "GRA"],
+  "third": {
+    "amber": [8, 8, 8, 9],
+    "cobalt": [6, 6, 5, 5],
+    "linen": [9, 9, 9, 9]
+  },
+  "criteriaCompared": 12,
+  "agreementWithFirst": 9,
+  "agreementWithSecond": 10,
+  "unanimous": 9,
+  "largestDifference": 1
+}

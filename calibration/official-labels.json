@@ -1,0 +1,29 @@
+{
+  "writing": {
+    "source": "https://ielts.org/cdn/Sample-tests/ielts-academic-writing-sample-tasks-2023.pdf",
+    "note": "Each page number points to examiner comments for a single Academic writing task. No combined Writing band is reported.",
+    "labels": [
+      {"id":"W1A-A","page":9,"band":5},
+      {"id":"W1A-B","page":10,"band":6},
+      {"id":"W1B-A","page":11,"band":6},
+      {"id":"W1B-B","page":12,"band":7},
+      {"id":"W1C-A","page":13,"band":5},
+      {"id":"W1C-B","page":15,"band":7},
+      {"id":"W1C-C","page":17,"band":8.5},
+      {"id":"W2A-A","page":18,"band":4},
+      {"id":"W2A-B","page":20,"band":6.5},
+      {"id":"W2A-C","page":22,"band":8.5},
+      {"id":"W2B-A","page":24,"band":5.5},
+      {"id":"W2B-B","page":26,"band":7.5}
+    ]
+  },
+  "speaking": {
+    "source": "https://ielts.org/organisations/ielts-for-organisations/understanding-ielts-scoring/resources-for-setting-your-ielts-scores",
+    "note": "IDs correspond to the order of examples in the Speaking section. Confirm page order before comparison. Examples may be excerpts.",
+    "labels":[
+      {"id":"S01","band":5},{"id":"S02","band":5},{"id":"S03","band":6},{"id":"S04","band":6},
+      {"id":"S05","band":6.5},{"id":"S06","band":7},{"id":"S07","band":7},{"id":"S08","band":7.5},
+      {"id":"S09","band":8},{"id":"S10","band":8},{"id":"S11","band":8.5},{"id":"S12","band":9}
+    ]
+  }
+}

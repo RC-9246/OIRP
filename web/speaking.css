@@ -1,0 +1,221 @@
+/* A self-contained interview surface for OIRP. */
+.sp {
+  --sp-ink: #182634;
+  --sp-soft: #536876;
+  --sp-line: #d7e1e4;
+  --sp-teal: #11645d;
+  --sp-mint: #e6f4ef;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  position: relative;
+  color: var(--sp-ink);
+  background: #f7f9fa;
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.sp *, .sp *::before, .sp *::after { box-sizing: border-box; }
+.sp svg { width: 20px; height: 20px; flex: none; }
+.sp .sp-header, .sp .sp-title, .sp .sp-caption, .sp .sp-actions,
+.sp .sp-steps, .sp .sp-steps li, .sp .sp-level, .sp .sp-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sp .sp-header {
+  flex: none;
+  justify-content: space-between;
+  background: #fff;
+  padding: 11px clamp(18px, 3vw, 48px);
+  border-bottom: 1px solid var(--sp-line);
+}
+.sp .sp-title { font-size: 18px; font-weight: 650; gap: 9px; }
+.sp .sp-title svg { color: var(--sp-teal); }
+.sp .sp-title small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sp-soft);
+  padding-inline-start: 12px;
+  margin-inline-start: 4px;
+  border-left: 1px solid var(--sp-line);
+}
+.sp .sp-main {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 5vh, 60px) 24px;
+}
+.sp .sp-body, .sp .sp-confirm > div {
+  width: min(650px, 100%);
+  text-align: center;
+  background: #fff;
+  border: 1px solid var(--sp-line);
+  border-radius: 12px;
+  padding: clamp(25px, 5vh, 54px) clamp(22px, 4vw, 58px);
+  box-shadow: 0 4px 14px rgba(24,38,52,.035);
+  overflow-wrap: anywhere;
+}
+.sp .sp-body.sp-wide { width: min(890px, 100%); }
+.sp .sp-glyph, .sp .sp-steps b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sp-teal);
+  background: var(--sp-mint);
+  border-radius: 50%;
+}
+.sp .sp-glyph { width: 62px; height: 62px; margin: 0 auto 18px; }
+.sp .sp-glyph svg { width: 29px; height: 29px; }
+.sp .sp-caption { justify-content: center; font-weight: 600; color: var(--sp-teal); font-size: 19px; }
+.sp .sp-body h2, .sp .sp-confirm h2 {
+  font: 650 clamp(23px, 2.4vw, 31px)/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -.025em;
+  margin: 0;
+  color: var(--sp-ink);
+}
+.sp .sp-body p, .sp .sp-confirm p {
+  max-width: 440px;
+  margin: 13px auto 0;
+  color: var(--sp-soft);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.sp .sp-body blockquote {
+  padding: 17px 22px;
+  margin: 23px 0 0;
+  font-size: 19px;
+  line-height: 1.45;
+  color: var(--sp-ink);
+  background: #f5f8f8;
+  border: 0;
+  border-radius: 7px;
+}
+.sp .sp-level { justify-content: center; margin-top: 25px; color: var(--sp-soft); font-size: 14px; }
+.sp .sp-level progress {
+  -webkit-appearance: none;
+  appearance: none;
+  width: min(220px, 55%);
+  height: 8px;
+  background: #e1e9e8;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  accent-color: var(--sp-teal);
+}
+.sp .sp-level progress::-webkit-progress-bar { background: #e1e9e8; }
+.sp .sp-level progress::-webkit-progress-value { background: var(--sp-teal); border-radius: 8px; transition: width .12s; }
+.sp .sp-actions { justify-content: center; margin-top: 25px; flex-wrap: wrap; gap: 9px; }
+.sp .sp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 550 15px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--sp-ink);
+  padding: 11px 17px;
+  border-radius: 7px;
+  border: 1px solid #c4d1d5;
+  background: #fff;
+  cursor: pointer;
+  box-shadow: none;
+}
+.sp .sp-button svg { width: 17px; height: 17px; }
+.sp .sp-button:hover { background: #f1f6f5; border-color: #7fa5a0; }
+.sp .sp-button:focus-visible, .sp .sp-split textarea:focus-visible { outline: 3px solid #61ada6; outline-offset: 3px; }
+.sp .sp-button.sp-primary { background: var(--sp-teal); border-color: var(--sp-teal); color: #fff; }
+.sp .sp-button.sp-primary:hover { background: #0a4e48; }
+.sp .sp-button.sp-plain { color: var(--sp-soft); border-color: transparent; }
+.sp .sp-button.sp-danger { color: #aa2736; }
+.sp .sp-button:disabled { cursor: default; opacity: .5; }
+.sp .sp-steps {
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0 0 24px;
+  gap: clamp(14px, 3.5vw, 42px);
+}
+.sp .sp-steps li { list-style: none; gap: 9px; color: var(--sp-soft); font-size: 14px; font-weight: 550; }
+.sp .sp-steps b { width: 27px; height: 27px; font-size: 13px; background: #e9eef0; color: #52616b; }
+.sp .sp-steps b svg { width: 16px; height: 16px; }
+.sp .sp-steps .sp-current { color: var(--sp-teal); }
+.sp .sp-steps .sp-current b { background: var(--sp-teal); color: #fff; }
+.sp .sp-steps .sp-past b { background: var(--sp-mint); color: var(--sp-teal); }
+.sp .sp-time { padding-top: 17px; }
+.sp .sp-time time { color: var(--sp-ink); font-size: 24px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.sp .sp-foot { justify-content: center; flex-wrap: wrap; gap: 3px 18px; color: var(--sp-soft); font-size: 13px; margin-top: 20px; }
+.sp .sp-split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 28px;
+  text-align: left;
+  margin-top: 23px;
+}
+.sp .sp-card {
+  white-space: pre-wrap;
+  font-size: 17px;
+  line-height: 1.55;
+  padding: 19px 20px;
+  background: #f2f7f6;
+  border-left: 3px solid var(--sp-teal);
+  border-radius: 0 7px 7px 0;
+  text-align: left;
+  overflow-y: auto;
+  max-height: 48vh;
+}
+.sp .sp-body > .sp-card { margin-top: 22px; }
+.sp .sp-card::first-line { font-weight: 600; }
+.sp .sp-note, .sp .sp-split label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sp .sp-split textarea, .sp .sp-note > div {
+  width: 100%;
+  flex: 1;
+  background: #fff;
+  white-space: pre-wrap;
+  min-height: 150px;
+  max-height: 43vh;
+  overflow-y: auto;
+  padding: 12px 15px;
+  border: 1px solid #bdcdd2;
+  border-radius: 7px;
+  color: var(--sp-ink);
+  font: 400 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  resize: none;
+}
+.sp .sp-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(16,25,36,.34);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.sp .sp-confirm[hidden] { display: none; }
+.sp .sp-confirm > div { width: min(510px,100%); }
+@media (max-width: 720px) {
+  .sp .sp-split { grid-template-columns: 1fr; gap: 15px; }
+  .sp .sp-main { padding: 18px 12px; }
+  .sp .sp-steps { gap: 10px; }
+  .sp .sp-steps li { font-size: 12px; gap: 4px; }
+  .sp .sp-steps b { width: 21px; height: 21px; font-size: 12px; }
+  .sp .sp-body { padding: 20px 15px; }
+}
+@media (max-height: 760px) {
+  .sp .sp-main { padding-block: 18px; }
+  .sp .sp-steps { margin-bottom: 14px; }
+  .sp .sp-body.sp-wide { padding-block: 20px; }
+  .sp .sp-split { margin-top: 12px; }
+  .sp .sp-card { font-size: 16px; line-height: 1.45; padding: 14px; }
+  .sp .sp-level { margin-top: 15px; }
+  .sp .sp-time { padding-top: 8px; }
+  .sp .sp-foot { margin-top: 12px; }
+}

@@ -1,0 +1,95 @@
+{
+  "scope": "Local audit only. No providers contacted.",
+  "shortRule": {
+    "cases": 4,
+    "passed": 4,
+    "rows": [
+      {
+        "name": "Two short attempts",
+        "expected": 1,
+        "actual": 1,
+        "pass": true
+      },
+      {
+        "name": "Contradiction in Task 1",
+        "expected": null,
+        "actual": null,
+        "pass": true
+      },
+      {
+        "name": "Contradiction in Task 2",
+        "expected": null,
+        "actual": null,
+        "pass": true
+      },
+      {
+        "name": "Absent Task 2",
+        "expected": null,
+        "actual": null,
+        "pass": true
+      }
+    ]
+  },
+  "independentAgreement": {
+    "scripts": 3,
+    "pairedCriteria": 12,
+    "identicalCriteria": 11,
+    "meanAbsoluteCriterionDifference": 0.08333333333333333,
+    "maxCriterionGap": 1,
+    "tasks": [
+      {
+        "id": "amber",
+        "means": [
+          8.5,
+          8.25
+        ],
+        "illustrativeBands": [
+          8.5,
+          8.5
+        ]
+      },
+      {
+        "id": "cobalt",
+        "means": [
+          5.25,
+          5.25
+        ],
+        "illustrativeBands": [
+          5.5,
+          5.5
+        ]
+      },
+      {
+        "id": "linen",
+        "means": [
+          8.75,
+          8.75
+        ],
+        "illustrativeBands": [
+          9,
+          9
+        ]
+      }
+    ]
+  },
+  "officialComparisons": {
+    "writing": {
+      "available": 12,
+      "scored": 0,
+      "abstained": 0,
+      "missing": 12,
+      "mae": null,
+      "bias": null,
+      "withinHalf": null
+    },
+    "speaking": {
+      "available": 12,
+      "scored": 0,
+      "abstained": 0,
+      "missing": 12,
+      "mae": null,
+      "bias": null,
+      "withinHalf": null
+    }
+  }
+}

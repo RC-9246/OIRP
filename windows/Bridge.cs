@@ -1,0 +1,176 @@
+using Microsoft.Web.WebView2.Core;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Runtime.InteropServices;
+
+namespace OIRP;
+
+internal sealed class Bridge(Form owner,string profile, bool smoke, CancellationToken stop) : IDisposable
+{
+    private readonly LocalFiles local=new(profile);
+    private readonly Examiner voice=new();
+    private readonly SemaphoreSlim disk=new(1);
+    private readonly Dictionary<int,StringBuilder> incoming=[];
+    private readonly JsonSerializerOptions options = new() { Encoder=JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private Microphone? mic;
+    internal bool Strict {get;private set;}
+    private const int Chunk=256*1024;
+
+    // OEM and evergreen WebView2 builds vary in their IPC limits. Keep both
+    // directions below a single megabyte while allowing large embedded audio.
+    private const string Script="""
+    (() => {
+      if (location.href !== 'https://oirp.local/index.html' || top !== self) return;
+      const pending=new Map();
+      let counter=0;
+      window.oirpWindows=true;
+      window.oirpHost=(op,params={})=>new Promise((resolve,reject)=>{
+        const id=++counter;
+        const msg=JSON.stringify({...params,op});
+        pending.set(id,{resolve,reject,parts:[]});
+        for(let i=0;i<msg.length;){
+          let j=Math.min(i+262144,msg.length);
+          if (j<msg.length && /[\uD800-\uDBFF]/.test(msg[j-1])) j--;
+          chrome.webview.postMessage(id+':'+(j===msg.length?'!':'+')+msg.slice(i,j));
+          i=j;
+        }
+      });
+      chrome.webview.addEventListener('message',event=>{
+        if(typeof event.data!=='string')return;
+        const msg=event.data, i=msg.indexOf(':'), id=Number(msg.slice(0,i)), data=pending.get(id);
+        if(!data)return;
+        data.parts.push(msg.slice(i+2));
+        if(msg[i+1]==='+')return;
+        pending.delete(id);
+        try {
+          const result=JSON.parse(data.parts.join(''));
+          if(msg[i+1]==='!')data.resolve(result);
+          else data.reject(new Error(result));
+        } catch { data.reject(new Error('Invalid desktop response.')); }
+      });
+    })();
+    """;
+
+    internal async Task Attach(CoreWebView2 browser)
+    {
+        await browser.AddScriptToExecuteOnDocumentCreatedAsync(Script);
+        browser.WebMessageReceived+=async (_,args)=>{
+            if (args.Source!=Resources.Entry || browser.Source!=Resources.Entry) return;
+            int id=0;
+            string response;
+            bool success=false;
+            try
+            {
+                string text=args.TryGetWebMessageAsString();
+                int colon=text.IndexOf(':');
+                if (colon<1 || colon+1>=text.Length || !int.TryParse(text.AsSpan(0,colon),out id)
+                    || id<1 || text[colon+1] is not ('!' or '+')) return;
+                if (!incoming.TryGetValue(id,out var data))
+                {
+                    if (incoming.Count>=8) throw new LocalError("Too many pending requests.");
+                    incoming.Add(id,data=new StringBuilder());
+                }
+                data.Append(text,colon+2,text.Length-colon-2);
+                if (data.Length>Policy.MaxFile+1024*1024) throw new LocalError("Local message too large.");
+                if (text[colon+1]=='+') return;
+                incoming.Remove(id);
+                // Return from the WebView callback before opening any modal dialog.
+                await Task.Yield();
+                if (stop.IsCancellationRequested) return;
+                using var json=JsonDocument.Parse(data.ToString());
+                var value=await Dispatch(json.RootElement);
+                response=JsonSerializer.Serialize(value,options);
+                success=true;
+            }
+            catch (Exception error)
+            {
+                incoming.Remove(id);
+                response=JsonSerializer.Serialize(error is LocalError ? error.Message : "The local action failed. Check your settings and try again.");
+            }
+            if (stop.IsCancellationRequested || owner.IsDisposed) return;
+            try
+            {
+                if (browser.Source!=Resources.Entry) return;
+                for (int offset=0;offset<response.Length;)
+                {
+                    int n=Math.Min(Chunk,response.Length-offset);
+                    if (char.IsHighSurrogate(response[offset+n-1])) n--;
+                    char marker=offset+n<response.Length ? '+' : success ? '!' : '?';
+                    browser.PostWebMessageAsString($"{id}:{marker}"+response.Substring(offset,n));
+                    offset+=n;
+                }
+            }
+            catch (Exception error) when (error is InvalidOperationException or COMException) { }
+        };
+    }
+
+    private async Task<object> Dispatch(JsonElement input)
+    {
+        string Get(string key) => input.GetProperty(key).GetString() ?? throw new LocalError("Missing field.");
+        bool Flag(string key) => input.TryGetProperty(key,out var flag) && flag.ValueKind==JsonValueKind.True;
+        Provider Reviewer()=>new(profile,Get("slot"),Get("endpoint"));
+        string operation=Get("op");
+        Policy.EnforceMode(operation,Strict);
+        if (smoke && operation is "record" or "ai" or "export" or "speak") throw new LocalError("Disabled during local checks.");
+        switch (operation)
+        {
+            case "load" or "loadPaper" or "save" or "savePaper":
+                bool paper=operation.EndsWith("Paper",StringComparison.Ordinal);
+                await disk.WaitAsync(stop);
+                try
+                {
+                    if (operation.StartsWith("load",StringComparison.Ordinal)) return await Task.Run(()=>local.Read(paper),stop);
+                    string data=Get("data");
+                    await Task.Run(()=>local.Write(paper,data),stop);
+                    return true;
+                }
+                finally { disk.Release(); }
+            case "export":
+                string name=Policy.ExportName(Get("name"));
+                var bytes=Flag("base64") ? Convert.FromBase64String(Get("data")) : Encoding.UTF8.GetBytes(Get("data"));
+                if (bytes.Length>Policy.MaxFile) throw new LocalError("Export too large.");
+                using (var dialog=new SaveFileDialog {FileName=name, AddExtension=true, DefaultExt=Path.GetExtension(name)[1..], OverwritePrompt=true, RestoreDirectory=true})
+                {
+                    if (dialog.ShowDialog(owner)!=DialogResult.OK) return false;
+                    if (!Path.GetExtension(dialog.FileName).Equals(Path.GetExtension(name),StringComparison.OrdinalIgnoreCase))
+                        throw new LocalError("Keep the original export extension.");
+                    await File.WriteAllBytesAsync(dialog.FileName,bytes,stop);
+                }
+                return true;
+            case "setStrict":
+                Strict=input.GetProperty("value").GetBoolean();
+                Native.SetThreadExecutionState(Strict ? 0x80000003 : 0x80000000);
+                return true;
+            case "speak": return await voice.Ask(Get("text"));
+            case "stopSpeech": voice.Stop(); return true;
+            case "record":
+                if (mic!=null) throw new LocalError("Already recording.");
+                mic=new Microphone();
+                try { mic.Start(); } catch { mic.Dispose(); mic=null; throw; }
+                return true;
+            case "level": return mic?.Level ?? 0;
+            case "stopRecord":
+                var active=mic ?? throw new LocalError("No active recording.");
+                mic=null;
+                using (active) return active.Finish();
+            case "keySet": Reviewer().Set(Get("key")); return true;
+            case "keyHas": return Reviewer().Has();
+            case "ai":
+                return await Reviewer().Send(Get("body"),Flag("useStored"),
+                    input.TryGetProperty("key",out var key) ? key.GetString() ?? "" : "",stop);
+            default: throw new LocalError("Unsupported desktop operation.");
+        }
+    }
+
+    private static class Native
+    {
+        [DllImport("kernel32.dll")] internal static extern uint SetThreadExecutionState(uint flags);
+    }
+    public void Dispose()
+    {
+        Native.SetThreadExecutionState(0x80000000);
+        mic?.Dispose();
+        voice.Dispose();
+    }
+}

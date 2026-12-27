@@ -1,0 +1,316 @@
+import AppKit
+import UniformTypeIdentifiers
+import WebKit
+
+@MainActor
+final class ExamView: WKWebView {
+    // The page supplies its own highlight / note actions. Do not expose web search,
+    // translation, spelling or externally supplied services in a context menu.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let allowed: Set<String> = ["copy:", "cut:", "paste:", "selectAll:", "undo:", "redo:"]
+        for item in menu.items where !allowed.contains(item.action.map(NSStringFromSelector) ?? "") {
+            menu.removeItem(item)
+        }
+    }
+}
+
+@main
+@MainActor
+final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate,
+                    WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+    private var window: NSWindow!
+    private var view: ExamView!
+    private var store: Store!
+    private var media: SpeechAndMic!
+    private var entry: URL!
+    private let files = DispatchQueue(label: "org.oirp.local.documents", qos: .userInitiated)
+    private var strict = false
+    private var activity: NSObjectProtocol?
+    private var exiting = false
+    #if UITEST
+    private var suite: Suite!
+    #endif
+
+    static func main() {
+        let app = NSApplication.shared
+        let client = Client()
+        app.setActivationPolicy(.regular)
+        app.delegate = client
+        withExtendedLifetime(client) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        do {
+            let profile: URL
+            #if UITEST
+            suite = try Suite()
+            profile = suite.output.appendingPathComponent("profile", isDirectory: true)
+            #else
+            profile = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)
+                .appendingPathComponent("OIRP", isDirectory: true)
+            #endif
+            store = try Store(directory: profile)
+            media = SpeechAndMic(directory: profile)
+            guard let directory = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) else {
+                throw BridgeError("Missing resources.")
+            }
+            entry = directory.appendingPathComponent("index.html")
+            guard FileManager.default.fileExists(atPath: entry.path) else {
+                throw BridgeError("Missing app files. Rebuild OIRP with the web directory.")
+            }
+            installMenu()
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            config.mediaTypesRequiringUserActionForPlayback = []
+            config.allowsAirPlayForMediaPlayback = false
+            config.preferences.javaScriptCanOpenWindowsAutomatically = false
+            if #available(macOS 14.0, *) { config.allowsInlinePredictions = false }
+            if #available(macOS 15.0, *) { config.writingToolsBehavior = .none }
+            config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "oirp")
+            view = ExamView(frame: .zero, configuration: config)
+            view.allowsBackForwardNavigationGestures = false
+            view.allowsMagnification = false
+            view.navigationDelegate = self
+            view.uiDelegate = self
+            #if UITEST
+            let size = suite.size
+            #else
+            let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+            let size = NSSize(width: min(1440, screen.width - 38), height: min(930, screen.height - 54))
+            #endif
+            window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled, .resizable, .miniaturizable, .closable],
+                              backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.title = "OIRP"
+            window.minSize = NSSize(width: 900, height: 570)
+            window.collectionBehavior = [.fullScreenPrimary]
+            window.contentView = view
+            window.delegate = self
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(view)
+            NSApp.activate(ignoringOtherApps: true)
+            view.loadFileURL(entry, allowingReadAccessTo: directory)
+        } catch {
+            #if UITEST
+            fputs("Unable to initialize the OIRP UI test. Verify the bundle and test paths.\n", stderr)
+            exit(1)
+            #else
+            let alert = NSAlert()
+            alert.messageText = "OIRP could not start"
+            alert.informativeText = (error as? BridgeError)?.message ?? "Check Application Support access and try again."
+            alert.runModal()
+            NSApp.terminate(nil)
+            #endif
+        }
+    }
+
+    private func installMenu() {
+        let bar = NSMenu()
+        func menu(_ name: String) -> NSMenu {
+            let sub = NSMenu(title: name)
+            let item = NSMenuItem()
+            item.submenu = sub
+            bar.addItem(item)
+            return sub
+        }
+        let main = menu("OIRP")
+        main.addItem(withTitle: "About OIRP", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        main.addItem(.separator())
+        main.addItem(withTitle: "Hide OIRP", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        main.addItem(withTitle: "Quit OIRP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = menu("Edit")
+        for (label, action, key) in [("Undo","undo:","z"), ("Redo","redo:","Z"), ("Cut","cut:","x"),
+                                     ("Copy","copy:","c"), ("Paste","paste:","v"), ("Select All","selectAll:","a")] {
+            edit.addItem(withTitle: label, action: NSSelectorFromString(action), keyEquivalent: key)
+        }
+        let win = menu("Window")
+        win.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        let fullscreen = win.addItem(withTitle: "Toggle Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fullscreen.keyEquivalentModifierMask = [.command, .control]
+        win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        NSApp.mainMenu = bar
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        NSApp.terminate(nil)
+        return false
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if strict && !exiting {
+            let alert = NSAlert()
+            alert.messageText = "Leave this timed test?"
+            alert.informativeText = "The clock will keep running. A recording in progress will be lost."
+            alert.addButton(withTitle: "Stay")
+            alert.addButton(withTitle: "Quit OIRP")
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        }
+        return .terminateNow
+    }
+    func applicationWillTerminate(_ note: Notification) {
+        media?.discard()
+        media?.stopSpeech()
+        files.sync {}
+        setStrict(false)
+    }
+
+    private func setStrict(_ value: Bool) {
+        strict = value
+        if value && activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                             reason: "OIRP timed examination")
+        } else if !value, let token = activity {
+            ProcessInfo.processInfo.endActivity(token)
+            activity = nil
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        let local = action.targetFrame?.isMainFrame == true && matchesEntry(action.request.url)
+        decisionHandler(local && !(strict && webView.url != nil) ? .allow : .cancel)
+    }
+    private func matchesEntry(_ address: URL?) -> Bool {
+        guard let url = address, url.isFileURL else { return false }
+        return url.standardizedFileURL.path == entry.standardizedFileURL.path
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if UITEST
+        suite.start(webView)
+        #endif
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        media.discard()
+        media.stopSpeech()
+        setStrict(false)
+        webView.reload()
+    }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        guard frame.isMainFrame, !strict, matchesEntry(webView.url) else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.allowedContentTypes = [.json, .wav, .mp3, .mpeg4Audio, .plainText]
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny) // Only the explicit, local AVAudioRecorder bridge may record audio.
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn) }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor (String?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = prompt
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        input.stringValue = defaultText ?? ""
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn ? input.stringValue : nil) }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping Reply) {
+        guard message.frameInfo.isMainFrame, message.webView === view, matchesEntry(view.url),
+              let input = message.body as? [String: Any], let op = input["op"] as? String else {
+            reply(nil, "Request rejected.")
+            return
+        }
+        do {
+            if strict && ["ai", "keySet", "keyHas", "savePaper", "export"].contains(op) {
+                throw BridgeError("Unavailable during a timed test.")
+            }
+            switch op {
+            case "load", "loadPaper", "save", "savePaper":
+                let file: Store.File = op.hasSuffix("Paper") ? .paper : .session
+                let store = self.store!
+                let contents = input["data"] as? String
+                files.async {
+                    do {
+                        if op.hasPrefix("load") {
+                            let text = try store.read(file)
+                            DispatchQueue.main.async { reply(text, nil) }
+                        } else {
+                            guard let data = contents else { throw BridgeError("Document is missing.") }
+                            try store.write(file, text: data)
+                            DispatchQueue.main.async { reply(true, nil) }
+                        }
+                    } catch {
+                        let reason = (error as? BridgeError)?.message ?? "Could not read or save local data."
+                        DispatchQueue.main.async { reply(nil, reason) }
+                    }
+                }
+            case "setStrict":
+                guard let value = input["value"] as? Bool else { throw BridgeError("Missing test mode.") }
+                setStrict(value)
+                reply(true, nil)
+            case "export": try export(input, reply)
+            case "speak": try media.speak(input["text"] as? String ?? "", reply: reply)
+            case "stopSpeech": media.stopSpeech(); reply(true, nil)
+            case "record": media.record(reply)
+            case "level": reply(media.level(), nil)
+            case "stopRecord": reply(try media.stopRecord(), nil)
+            case "keyHas": reply(try Provider(input).hasKey(), nil)
+            case "keySet":
+                guard let key = input["key"] as? String else { throw BridgeError("Missing key.") }
+                try Provider(input).set(key)
+                reply(true, nil)
+            case "ai":
+                let request = try Provider(input).request(input)
+                ReviewCall { result, error in reply(result, error) }.start(request)
+            #if UITEST
+            case "snapshot": try suite.snapshot(view, name: input["name"] as? String ?? "", reply: reply)
+            case "finishTest":
+                try suite.finish(input["data"] as? String ?? "")
+                exiting = true
+                reply(true, nil)
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            #endif
+            default: throw BridgeError("Unsupported action.")
+            }
+        } catch {
+            reply(nil, (error as? BridgeError)?.message ?? "The local operation failed.")
+        }
+    }
+
+    private func export(_ input: [String: Any], _ reply: @escaping Reply) throws {
+        guard let name = input["name"] as? String, Policy.safeName(name),
+              let text = input["data"] as? String, text.utf8.count <= Policy.maxFile,
+              let bytes = (input["base64"] as? Bool == true) ? Data(base64Encoded: text) : Data(text.utf8) else {
+            throw BridgeError("Invalid file name or content.")
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        if let type = UTType(filenameExtension: (name as NSString).pathExtension) { panel.allowedContentTypes = [type] }
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let url = panel.url else { reply(false, nil); return }
+            do {
+                try bytes.write(to: url, options: .atomic)
+                reply(true, nil)
+            } catch { reply(nil, "Could not export to this location.") }
+        }
+    }
+}

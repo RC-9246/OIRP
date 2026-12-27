@@ -1,0 +1,570 @@
+[
+  [
+    {
+      "speaker": "Moira",
+      "text": "Welcome to the listening test. There are four parts. You will hear each recording once only. You will have time to read each set of questions, and to check your answers. At the end of the test you will have two minutes to check all your answers.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Moira",
+      "text": "Part one. You will hear a man calling a print studio to ask about a workshop for a group of friends. First, you have some time to look at questions one to five.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions one to five.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Karen",
+      "text": "North Quay Print Studio, Nina speaking. What can I do for you?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Oh, hi. I'm calling about the weekend workshops you run. It's my sister's birthday next month, and she keeps talking about a bag she saw in your window. The one with the pattern printed on it by hand. Could I book a session for a group of us to make something similar?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Certainly. We do private groups on Saturdays. I can look up which dates are still free. Have you been to one of our workshops before?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "I came along for an evening class last winter. There might be a record of me on your system. My first name is Paul.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "And the surname?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Kelton. That's K, E, L, T, O, N.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Ah, here you are. I've still got your email, so I can send the booking details straight through. Were you thinking of any particular Saturday in July?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "The eleventh would be ideal. That's her actual birthday.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Let me see. Oh, a local school has booked the studio for that whole weekend. We could do the following Saturday, the eighteenth, or there's a morning session on the twenty-fifth.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Her children will be on holiday by then. Let's go for the eighteenth, please.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Fine. Now, how many of you are there? We have a maximum of eight in a private group, so that everyone gets a turn with the equipment.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Let's see. I'd counted seven, but my brother's just had to drop out because he's working. So there'll be six of us, including me.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Great. We can all fit round one table. For a group like yours, we usually ask you to agree on a theme in advance. We prepare some wooden blocks that you can use to make a pattern. Do you remember what was on the bag in the window?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "There were some red flowers, I think, and a sort of border in green.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "That's right. The border was made with a set of leaves. Those are quite popular because you can arrange them in so many different ways. We also have birds, if you want a bit more of a challenge.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Well, we're mostly beginners. Could we do the leaves? I know my sister particularly liked that border.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Of course. We'll provide the bags, and the ink as well. What you will need is a piece of material to test your design on. A small square cut from an old sheet is fine.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "I've got some striped linen left over from making curtains. Would that do?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "The stripes might make it difficult to see your pattern. Something plain would be better, and it needs to be cotton, so it takes the ink in the same way as the bag.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Right. I can find some of that.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "Before you hear the rest of the conversation, you have some time to look at questions six to ten.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions six to ten.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Could you tell me where we need to go on the day? Is it the shop on the quay?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "That's just where we sell things. We used to teach upstairs, but it got rather crowded. We've moved the workshops to the Old Mill. If you come along the path by the river, it's the brick building just before you get to the bridge.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "I know it. There's a little clock on the roof. And what time should we get there?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "About a quarter to ten. That gives you time to have a cup of coffee and put your things away. We start at ten with a short session of drawing. Nothing complicated. It's just a way of finding out how your pattern could fit on the bag before you get the ink out.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "My sister will love that. What about lunch? Do we bring our own?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "A light lunch is included. There's a dining room upstairs if it rains, but if it stays dry, we set up tables in the garden. It's nice to get some fresh air after a morning in the studio.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Is there somewhere to put a small cake? It's a surprise, so I'd rather my sister didn't see it until we're all sitting down to eat.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "If you bring it to the side door when you arrive, someone from the kitchen will take it off your hands. We can provide a knife and some plates. Just remind me in the morning.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Lovely. Do we take the bags home with us or do they need to dry overnight?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "They'll be ready by four as long as you put them in the right place. There's a long rack beside the window. Use the top shelf for anything you've finished. The others are for the practice pieces, which don't need so much air.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Right. And how much do I need to pay now?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "For individual bookings we take ten pounds per person up front, but there's a flat deposit for a private group. That's forty-five pounds altogether. The balance is due when you arrive. I'll put a payment link in the confirmation email.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "That's perfect. I'll look out for it. Thanks for all your help.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "My pleasure, Paul. See you next month.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "That is the end of part one. You now have half a minute to check your answers.",
+      "gap": 30.0
+    }
+  ],
+  [
+    {
+      "speaker": "Moira",
+      "text": "Part two. You will hear a park ranger welcoming a group of visitors to East Bank Park. First, you have some time to look at questions eleven to fifteen.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions eleven to fifteen.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Good morning, everyone. If I could just get those of you at the back to come a bit closer, then I won't have to compete with the noise from the road. Thank you. My name's Jo, and I'm one of the rangers here at East Bank Park. I'll be taking you round the site in a few minutes. First, though, let me tell you a little about the place and what you can do here.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "East Bank looks green and peaceful now, but when I was growing up, this whole stretch of the river was hidden behind a very high fence. There was a factory here that made parts for ships. When it shut down, a sports association came up with plans for a competition track on the site. The council had other ideas. They'd been hearing from residents who lived only a few streets away but had never seen the river, let alone walked along its banks. Giving those people a way back to the water was what finally persuaded the council to open the site to the public. We do collect donations for repairs, but there's no charge for coming in.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "People who visit us for the first time often ask about the huge trees along the path. They look as if they've been here for centuries. In fact, they're a fairly common variety that grows extremely quickly. And although the bird life is certainly interesting, you'll find just as many species at the nature reserve up the road.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "What you won't see anywhere else in this region is the way we've designed the ground beneath your feet. After a period of heavy rain, water from the river can flow into a series of shallow basins under the playing fields. We can hold it there for several days, then release it slowly when the river level falls. That takes some of the pressure off the streets on the opposite bank. Our maintenance team gives a talk about how the system works on the first Sunday of every month.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Now, if you're planning to watch the birds, we've got binoculars at the office. There's a page about them on our website, but we don't take bookings. Just come in and ask. We used to ask for five dollars as a guarantee. These days we simply hold on to something with your name and photo on it, like a driver's license, until you return the equipment.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "There's quite a lot going on over the summer. A few of you may remember the evening walks we introduced last year, when we went out with a guide to listen for bats. Those are back by popular demand. Something we haven't tried before is bringing in a professional photographer to teach you how to take pictures of animals without disturbing them. You don't need a special camera for that. A phone will do.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Some of our regular visitors have been asking when the canoe trips will start again. I'm afraid the landing stage is still being repaired, so those are on hold. We will, however, be adding a completely new activity for our younger visitors. They'll be working with a local carpenter to build little wooden boats, then testing them in a shallow pool. And finally, the outdoor concerts that have ended our summer program for the past six years will continue as usual.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "Before you hear the rest of the talk, you have some time to look at questions sixteen to twenty.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions sixteen to twenty.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Right, could everyone take out the map you picked up at the entrance? There are a few places I'd like you to mark on it before we set off. Hold it with the river at the top. That's north. We're just inside the main gate, facing the river, and the office is on our right.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Quite a few people have come by bike today. There's no need to leave your bikes outside the park. From where we're standing, go straight ahead across the first path that runs from left to right. The bicycle racks are immediately beyond that crossing, on the central path, well before you get to the lawn.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Now look for the lawn itself. That's the large open square in the middle of your map. If you're meeting friends for lunch, the picnic shelter is directly to the west of the lawn, at the same level on your map. It's about halfway between the main gate and the river. Don't go all the way up to the northwest corner. That's a quiet area where we ask people not to eat.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "For anyone who's booked a practical class, the workshop is quite easy to find. Go back to the office on your map. Follow the path north from there and cross the first junction. The workshop is the first building on this path after the junction. If you look across to your left, you'll be able to see the bicycle racks.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "We've also got a bird hide. That's a little wooden building where you can watch the birds through narrow openings. It's right beside the water. There are two buildings along the bank, one on either side of the jetty. The one you want is the one to the east of the jetty, near the top right corner of your map.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "And finally, do make sure you have enough water. There's a drinking fountain on the path that runs between the bird hide and the workshop. It's halfway between those two buildings, directly opposite the picnic shelter, with the lawn in between.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Samantha",
+      "text": "Good. If you'll all follow me, we'll start by going down to the river.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "That is the end of part two. You now have half a minute to check your answers.",
+      "gap": 30.0
+    }
+  ],
+  [
+    {
+      "speaker": "Moira",
+      "text": "Part three. You will hear two students, Maya and Ben, discussing a project for their history course. First, you have some time to look at questions twenty-one to twenty-five.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions twenty-one to twenty-five.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Karen",
+      "text": "Ben, have you got a minute to go through the presentation? I thought we could start by explaining how we ended up doing an oral history of the market, when we'd actually set out to compare the cost of food in three different towns.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Yes. Otherwise it looks as though we just abandoned the idea halfway through. I mean, we'd even booked our train tickets.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "I know. And the other group looking at food prices were concentrating on supermarkets, so there wouldn't have been any overlap.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "The problem was the accounts we found in the town archives. There were pages of figures, but when we looked closely, the payments were for renting the stalls. There was nothing about what the traders charged their customers.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Exactly. We could have visited every market in the county and still not got the information we needed. Then we met that retired fish seller who remembered what it was like working there. It made more sense to ask people about their experiences.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "And we got a good response to that notice in the local paper. I rather expected most of the people who got in touch to be living nearby.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Yes, only one of them had to come any distance. What I hadn't bargained for was hearing so much about growing up behind a stall.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Same here. I thought we'd be talking to people who'd gone into the business after leaving school. In fact, nearly everyone we spoke to had started helping out by the age of ten. They could describe exactly where they stood and what they did, even if they couldn't remember what anything cost.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "I think the interviews got better as we went on. Remember how we sent that first couple all the questions a week beforehand?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Oh, yes. They'd written out their answers. It was quite hard to get them to say anything else. I had more luck putting two old photographs on the table and asking what had changed.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "That didn't really work for me. They'd spend ages trying to identify someone in the background. The thing that made the biggest difference was learning to wait. It's so tempting to jump in with another question the moment someone stops talking.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Definitely. Some of the best stories came after what felt like a very long silence. That was the most useful thing I learnt.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "And it was one of those stories that made us take another look at the library map. I'm glad the librarian was so happy for us to copy it.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Yes. From the way the stalls were numbered, I'd assumed everyone was on there. Then that woman told us about the people who sold fruit from baskets along the wall.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "And none of them were shown. The extra strip along the side that I thought was a plan for a new row of stalls was actually just a space for deliveries.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "We should mention that. What about the fire, though? Half the people we interviewed said the market opened again the next morning. The rest insisted it was closed for a week.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "I checked the newspaper, but it just says trade was disrupted. We could go back and ask everyone again.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "I'm not sure we'd get any further. Perhaps the interesting question is why their memories differ. If you worked outside, the damage to the roof might not have affected you at all.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Good point. Let's make that an example of how your position in the market could shape your version of events.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "Before you hear the rest of the discussion, you have some time to look at questions twenty-six to thirty.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions twenty-six to thirty.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Right. We've got ten minutes for the presentation itself. What are we going to do for the opening? I wondered about asking somebody in the room to tell us about the last time they went to a market.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "We might get a very long answer. You know that recording I made when I went back on Saturday? You can hear the traders calling out to each other and the wheels of the carts on the stones. What if we start with about fifteen seconds of that, before we put up the first slide?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "That would bring the place to life. Let's do that. Then I can take over for the bit about our methods. I've made a slide with the number of interviews and the age range of the participants.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "We ought to say something about who we missed, too. We put our notice in the local paper, so anyone who'd moved away years ago was unlikely to see it. We might have heard rather different stories from them.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Right, I'll add that point. Now, the section on daily routines. I was going to cut the quotation from the woman who ran the flower stall. It takes up most of the slide.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Oh, keep it. She describes getting up at three in the morning as the worst thing about the job. We've also got that lovely bit where the baker says being out in the streets before anyone else was his favourite part of the day.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Ah, so we could put their words side by side. That works much better than just listing the times when things happened.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Exactly. Then we move on to changes in transport. I've plotted the decline in the number of horses coming into the square, but the figures for the middle years are a bit doubtful.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Could we show that picture of the first delivery van instead? The horse and cart in the background tell you that the two methods were being used at the same time.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "Yes, I'll take the graph out and put that in its place. How shall we finish?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "I suppose we could just summarise our findings, but I think we need to leave people with something to think about. We heard a great deal from traders and almost nothing from customers. What would happen if someone did the same study from the shoppers' point of view?",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Karen",
+      "text": "That's a good one to end on. It shows where the work could go next. Let's write that on the last slide.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "That is the end of part three. You now have half a minute to check your answers.",
+      "gap": 30.0
+    }
+  ],
+  [
+    {
+      "speaker": "Moira",
+      "text": "Part four. You will hear part of a lecture on the history of the natural ice trade. First, you have some time to look at questions thirty-one to thirty-five.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions thirty-one to thirty-five.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Daniel",
+      "text": "When you reach into a freezer for a handful of ice, you're unlikely to give much thought to where it came from. Yet, for much of the nineteenth century, keeping food cool in summer involved a remarkable chain of events that began months earlier, sometimes hundreds of miles away. Today I'd like to look at how that chain worked, from the selection of a frozen pond to the arrival of a block of ice at someone's front door.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Let's begin with the problem facing a merchant who wanted to go into the ice business. You might expect the first consideration to be the depth of the water, or perhaps the size of the pond. In practice, even a comparatively small pond could supply a great deal of ice. What mattered most was how quickly the merchant could get a heavy, rather short-lived product to a large number of customers. In the districts we're considering, a pond beside a railway was much more attractive than one several miles from the nearest station. A horse might spend half a day taking a single load over a rough road, while a train could carry the entire day's harvest to the city in a few hours.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "There were also differences in the quality of the ice itself. Buyers wanted regular blocks that would fit closely together. Even a slight ripple on the surface of the water could leave a ridge as it froze. So, given a choice between an open pond and one surrounded by hills, merchants tended to choose the latter. The hills provided protection from the wind, and the result was a much flatter surface.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Preparing a pond began well before the ice was thick enough to cut. One of the first jobs, repeated several times in a bad winter, was clearing away the snow. This might seem odd. We tend to associate a white landscape with extreme cold. Yet a blanket of snow traps air and acts as an excellent insulator. Take it off, and the ice beneath can grow considerably faster.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Once the surface could support the weight of a horse, the work of dividing it into blocks began. Imagine a heavy wooden frame with a row of metal blades fixed underneath. Draw it from one bank to the other and it leaves a series of parallel lines. Turn the frame through a right angle and repeat the operation. What you have now is a grid, with each rectangle representing a block of a standard size. A second tool was then used to deepen the cuts.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Workers separated whole sheets along these lines and floated them towards a narrow channel leading to the shore. To stop the ice drifting off course, they strung a number of logs together with short lengths of chain. The logs formed a flexible barrier that could be moved as the area of open water grew. Near the shore, the sheets were broken up into individual blocks and lifted out.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "Before you hear the rest of the lecture, you have some time to look at questions thirty-six to forty.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "Now listen and answer questions thirty-six to forty.",
+      "gap": 0.9
+    },
+    {
+      "speaker": "Daniel",
+      "text": "The next problem was how to keep those blocks until people wanted them. The ice house was a deceptively simple building. From the outside, it looked much like an ordinary wooden barn, often painted white to reflect sunlight. Inside, however, there was a second wall, separated from the first by a space of perhaps thirty centimetres. What went into that space depended on what was cheap and plentiful locally. In districts where timber was being cut for construction, the obvious choice was sawdust. There was a steady supply from the mills, which were often only too pleased to get rid of it.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Insulation alone wasn't enough. Some melting was inevitable, and if the water collected around the lowest layer of blocks, the loss of ice could accelerate. The builders paid particular attention to drainage. They gave the floor a gentle slope towards an opening at one end, allowing the water to escape without admitting much warm air.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Now let's follow a block into town. Deliveries usually took place early in the day. A driver following a regular route needed to know which houses to stop at and how large a piece to cut. Knocking on every door would have taken far too long. Instead, each household was given a square card with a different number printed along each of its four edges. The customer put the card in a front window, turning it so that the number at the top showed the weight required. No card meant no delivery that day.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "What difference did all this make to the people who bought the ice? Well, a kitchen ice box was essentially a cupboard with a special compartment for the block at the top. Cold air circulated around the food below. It couldn't keep everything fresh indefinitely, but even a few extra days could change a household's shopping habits. In one set of family accounts, for example, the cost of butter barely changed from one month to the next. Yet after the purchase of an ice box, the entry for butter appears just once a week instead of every other day. The family could buy a larger quantity at a time without worrying that it would spoil.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Daniel",
+      "text": "Finally, why did this elaborate trade decline? Machines capable of making ice were available long before most households were willing to buy the product. At first, people were suspicious of anything described as artificial. But as towns expanded towards the lakes and ponds that supplied them, there was growing anxiety about pollution. Freezing, it turned out, was no guarantee that water was clean. Companies making ice in factories began advertising the care they took over their water supply, and what had once seemed a disadvantage became a powerful selling point.",
+      "gap": 0.38
+    },
+    {
+      "speaker": "Moira",
+      "text": "That is the end of part four. You now have half a minute to check your answers to part four.",
+      "gap": 30.0
+    },
+    {
+      "speaker": "Moira",
+      "text": "That is the end of the recording. You now have two minutes to check all your answers.",
+      "gap": 1.2
+    }
+  ]
+]

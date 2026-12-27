@@ -1,0 +1,39 @@
+name: Exam interaction or marking discrepancy
+description: Compare the simulator with a public guide or a reproducible original example.
+title: "[Fidelity] "
+body:
+  - type: dropdown
+    id: section
+    attributes:
+      label: Area
+      options: [Listening, Reading, Writing, Speaking, Navigation, Timing, Import, Feedback]
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Public reference or original exercise
+      description: Give a public guide URL with the page or timestamp, an acceptance ID, or an OIRP item number.
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What differs and how to check it
+      description: Identify the desktop, app version and mode. Distinguish different official tutorial editions where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: What would resolve the discrepancy?
+      description: Describe an observable result or a small test using invented responses.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Source rights
+      options:
+        - label: I am sharing public links and original examples only, with no live exam content or personal data.
+          required: true
