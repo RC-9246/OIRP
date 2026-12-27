@@ -319,16 +319,19 @@
     return `<p class="rv-note">${clips.length?t('Recordings are held in memory for this session. Save any WAV files you want to keep before leaving.','录音仅在本次会话的内存中保留。离开前请将需要保留的片段导出为 WAV。'):
       t('No recordings are available. A transcript supports vocabulary and grammar feedback only.','没有可用录音。仅凭转写稿只能评估词汇与语法。')}</p>
       <label class="rv-transcript">${t('Your transcript · optional','口语转写稿 · 可选')}
-        <textarea data-rv-transcript rows="4" maxlength="50000" spellcheck="false" placeholder="${t('Type or paste your own words for a text review. This draft is not saved.','可输入或粘贴你说的话，用于文本评分。草稿不会保存。')}">${h(transcript)}</textarea>
+        <textarea data-rv-transcript rows="4" maxlength="50000" spellcheck="false" placeholder="${t('Type or paste your own words for a text review. The draft stays in memory until you quit or reload.','可输入或粘贴你说的话，用于文本评分。草稿只保留在内存中，退出或刷新后清除。')}">${h(transcript)}</textarea>
       </label>${items}`;
   }
 
+  // UI state belongs to this in-memory attempt only. Never include draft
+  // transcripts, request callbacks or the active tab in saved/exported data.
+  const sessions=new WeakMap();
   function show({root,record,paper,prefs,save,tr:t,back,clips=[],startSpeaking}) {
     const results=record.results;
     clips=Array.isArray(clips)?clips:[];
-    let selected=results[0]?.skill;
-    const scores=new Map(),busy=new Set();
-    let transcript='';
+    if(!sessions.has(record))sessions.set(record,{selected:results[0]?.skill,transcript:'',busy:new Map()});
+    const session=sessions.get(record),busy=session.busy,scores=new Map();
+    let {selected,transcript}=session;
     for(const row of results){
       if(!row.report && ['listening','reading'].includes(row.skill) && paper?.[row.skill]){
         row.report=Core.score(paper[row.skill],row.answers,row.skill,paper.track);
@@ -377,19 +380,28 @@
       </div>${alert}<div class="rv-skills">${cards}</div>`;
       for(const b of $$('[data-rv-skill]',page))b.onclick=()=>{
         if(selected===b.dataset.rvSkill)return;
-        selected=b.dataset.rvSkill;
+        session.selected=selected=b.dataset.rvSkill;
         header();section();
       };
       get('[data-rv-export]').onclick=()=>saveFile({name:'OIRP-results.json',data:documentFor(record),base64:false});
       if(speak)get('[data-rv-speak]').onclick=()=>startSpeaking();
     }
-    const openSettings=()=>settings({prefs,save,tr:t,done:()=>{if(page.parentNode===root)section();}});
+    const openSettings=()=>settings({prefs,save,tr:t,done:()=>{
+      // Keep the current skill, transcript draft and objective filters intact.
+      if(page.parentNode===root && (selected==='writing'||selected==='speaking'))section();
+    }});
+    // Reopening a result while a provider is working must not allow a
+    // duplicate submission. Notify the latest mounted view when it completes.
+    function refresh(skill){
+      if(page.isConnected&&page.parentNode===root){header();if(selected===skill)section();}
+    }
+    for(const skill of busy.keys())busy.set(skill,refresh);
     function askForReview(skill,input){
       const profiles=prefs.aiEnabled?prefs.profiles?.filter(p=>slots.includes(p.slot)):[];
       if(!profiles?.length)return openSettings();
       consent(input,profiles,t,async recipients=>{
         if(busy.has(skill)||!prefs.aiEnabled)return;
-        busy.add(skill);
+        busy.set(skill,refresh);
         if(selected===skill)section();
         try{
           const chosen=recipients.map(({slot,model,endpoint,audio,useStored})=>{
@@ -409,8 +421,9 @@
         }catch(error){
           toast(error?.message||t('Review unavailable.','暂时无法评分。'));
         }finally{
+          const update=busy.get(skill);
           busy.delete(skill);
-          if(page.parentNode===root){header();if(selected===skill)section();}
+          update?.(skill);
         }
       });
     }
@@ -457,7 +470,7 @@
       };
       if(!writing){
         const field=get('[data-rv-transcript]');
-        field.oninput=()=>{transcript=field.value;};
+        field.oninput=()=>{session.transcript=transcript=field.value;};
         for(const audio of $$('[data-rv-audio]',body)){
           const clip=clips[Number(audio.dataset.rvAudio)];
           if(clip.base64)audio.src='data:audio/wav;base64,'+clip.base64;
@@ -471,6 +484,7 @@
     }
     page.innerHTML='<div data-rv-summary></div><section data-rv-body></section>';
     header();section();
+    return openSettings;
   }
   globalThis.Review=Object.freeze({settings,show});
 })();

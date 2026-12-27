@@ -19,7 +19,7 @@ node calibration/bench.cjs
 | Blind review | Two independent AI reviewers agreed on 11 of the 12 criterion pairs for three original scripts | Both reviewers used the same model family. The average absolute criterion difference was 0.083 bands. Scores can agree and still be wrong. |
 | Published reference grades | 12 writing and 12 speaking labels indexed, zero predictions submitted | Accuracy, bias and coverage against external grades remain unknown. A missing measurement is represented by null. |
 
-[blind.json](blind.json) contains the original prompts, table and responses. [blind-ratings.json](blind-ratings.json) records the two sets of bands, explanatory summaries and uncertainty. The reviewers saw the work independently before the ratings were compared. They did not use the configured endpoint or the production request pipeline. The set is very small and offers no blind audio benchmark or General Training coverage. Do not tune an offset against it.
+[blind.json](blind.json) contains the original prompts, table and responses. [blind-ratings.json](blind-ratings.json) records the two sets of bands, explanatory summaries and uncertainty. The reviewers saw the work independently before the ratings were compared. They did not use the configured endpoint or the production request pipeline. This first set is small and covers only Academic writing. Do not tune an offset against it.
 
 ## Compare additional independent ratings
 
@@ -48,3 +48,17 @@ The client withholds low-confidence ratings and detects identical task submissio
 ## Third blind review
 
 A separate [DeepSeek review via DSH](cross-model.json) received only the original synthetic tasks and responses. The three ratings agree on 9 of 12 criteria. The third review matches the first on 9 and the second on 10. Differences of one band involve the first report’s cohesion, the weaker essay’s degree of development and how fully the stronger essay justifies its proposal. Recalculate with `node --test tests/cross-model.test.cjs`. These three short samples measure agreement only. They cannot establish scoring accuracy, replace a human examiner or validate an audio model. No account keys were used to perform this comparison.
+
+## General Training and transcript follow-up
+
+[Three further synthetic samples](held-out.json) were frozen before review. A and B saw the responses separately and used the same model family. C reviewed the synthetic tasks and responses independently through DSH with DeepSeek. Nobody saw another reviewer's grades first. This exercise did not involve an examiner, a production endpoint or real speech.
+
+| Sample | Criteria in order | A | B | C |
+|---|---|---|---|---|
+| Cedar · informal letter | TA, CC, LR, GRA | 9, 9, 9, 9 | 9, 9, 9, 9 | 9, 9, 9, 9 |
+| Hazel · discussion essay | TR, CC, LR, GRA | 6, 6, 6, 6 | 7, 6, 6, 6 | 7, 7, 6, 6 |
+| Rowan · invented transcript | LR, GRA | 8, 8 | 8, 9 | 9, 9 |
+
+All three agreed on six of ten rateable criteria. Two additional spoken criteria were withheld by everyone. The strongest disagreements concerned the development and cohesion of the essay, and the limits of extrapolating from a brief written transcript. The letter is a single ceiling example. It gives little evidence about borderline work.
+
+Run `node --test tests/held-out.test.cjs` to verify all 30 excerpts against the original texts and replay the frozen scores through the weighting and missing-audio rules. The replay supplies test-only explanations. It combines the two separate writing samples solely to check the arithmetic. No offset or confidence threshold was fitted to these data.

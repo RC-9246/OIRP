@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0-alpha.2 · Candidate
+## 0.1.0-alpha.3 · Preview
+
+- Kept the answer box, word count and question text clear of the navigation buttons in compact windows. At very short heights, scroll to reach the footer.
+- Updated the current result when changing AI settings from the top bar. Switching language now retains the selected skill and the in-memory transcript draft. Reopening an attempt while a review is running keeps its send button disabled.
+- Added a blind comparison of two General Training answers and one invented transcript. All three reviewers abstained on pronunciation and timed fluency.
+- Recorded an interruption during an unaccelerated, hidden-window Mac listening check. Keep the application in view and the computer awake.
+
+## 0.1.0-alpha.2 · Preview
 
 - Added the original Bellhaven General Training pilot and an editable template. Both papers use the same listening and speaking materials.
 - Kept the last question and dropdown arrows clear on dense reading pages. Added a native clock check during timed Mac sessions and recovered warnings after short rendering delays.

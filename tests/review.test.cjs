@@ -246,3 +246,52 @@ domTest('browser bridge gets one approved request and forgets the token on pageh
   assert.equal(requests.length,2);assert.equal(requests[1][1].headers.Authorization,undefined);
   assert.doesNotMatch(JSON.stringify(saved),/memory-only-fixture/);
 });
+
+domTest('a result retains its skill and unsaved transcript across language changes only in memory',async t=>{
+  const {w,el,options,prefs,record,type,saved,calls}=fixture();t.after(()=>w.close());
+  record.results.push({skill:'speaking',elapsed:720,answers:{}});
+  w.Review.show(options);
+  el('[data-rv-skill="speaking"]').click();
+  const draft='An invented transcript that should stay in this session.';
+  type('[data-rv-transcript]',draft);
+  prefs.lang='zh';
+  w.Review.show({...options,tr:(_,zh)=>zh});
+  assert.equal(el('[data-rv-skill="speaking"]').getAttribute('aria-pressed'),'true');
+  assert.equal(el('[data-rv-transcript]').value,draft);
+  assert.match(el('[data-rv-grade]').textContent,/配置 AI/);
+  options.save();
+  assert.ok(!saved.join('').includes(draft));
+  assert.ok(!JSON.stringify(record).includes(draft));
+  assert.equal(calls.length,0);
+  // A reload creates a new record object with the same timestamp.
+  w.Review.show({...options,record:JSON.parse(JSON.stringify(record))});
+  el('[data-rv-skill="speaking"]').click();
+  assert.equal(el('[data-rv-transcript]').value,'');
+});
+
+domTest('reopening a record cannot duplicate an in-flight review and the visible result updates',async t=>{
+  const {w,el,d,options,prefs,calls}=fixture();t.after(()=>w.close());
+  Object.assign(prefs,{aiEnabled:true,profiles:[first]});
+  const real=w.nativeCall;
+  let release,requests=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  w.nativeCall=async(op,payload)=>{
+    if(op==='ai'){requests++;await gate;}
+    return real(op,payload);
+  };
+  w.Review.show(options);
+  el('[data-rv-grade]').click();await tick();
+  el('[data-rv-send]').click();await tick();
+  assert.equal(requests,1);
+  options.root.remove();
+  const root=w.document.createElement('main');
+  w.document.body.append(root);
+  w.Review.show({...options,root});
+  assert.equal(el('[data-rv-grade]').disabled,true);
+  el('[data-rv-grade]').click();await tick();
+  assert.equal(d.open,false);assert.equal(requests,1);
+  release();await tick();await tick();
+  assert.equal(calls.filter(([op])=>op==='ai').length,1);
+  assert.equal(el('[data-rv-grade]').disabled,false);
+  assert.match(el('.report').textContent,/7\.0/);
+});

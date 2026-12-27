@@ -126,7 +126,7 @@
     $('#allResults').onclick=history;
     $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();showResult(record)};
     const startSpeaking=record.skill==='full'&&source?()=>instructions('speaking',record):undefined;
-    Review.show({root:$('#review'),record,paper:source,prefs,save,tr,back:history,clips:recordings.get(record.startedAt)||[],startSpeaking});
+    $('#ai').onclick=Review.show({root:$('#review'),record,paper:source,prefs,save,tr,back:history,clips:recordings.get(record.startedAt)||[],startSpeaking});
   }
   function completed(s){
     state.active=null;

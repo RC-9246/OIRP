@@ -2,7 +2,19 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
-## Next alpha candidate
+## Compact layout and review follow-up
+
+At 810 × 501 CSS pixels with extra large text, the old navigation covered part of the writing counter. At smaller heights it could cover the editor. In narrow or short windows the arrows now share the bottom strip. At 360 px high or less, scroll to the footer while the timer stays visible. These are OIRP accommodations for small displays.
+
+In Chromium, two sets of 280 layout checks passed with overlay and space-reserving scrollbars, plus 24 scripted flows using a simulated host. A separate Apple silicon WebKit test typed 396 synthetic words at five window sizes from 446 × 265 through 972 × 633, changed tasks and retained the response and unobstructed count. At 1280 × 800 the sampled 29 rectangles and eight sets of motion properties in Chromium remained unchanged from alpha.2. Physical display tests remain open.
+
+The result page once kept showing the previous AI setting after a change in the top bar. The [browser regression](../.github/scripts/web-recovery.cjs) now changes it twice, checks the button text and verifies that no request is sent on cancellation. [Result tests](../tests/review.test.cjs) also change language and reopen a result during an in-flight synthetic review. The transcript draft stays in the live session and the pending action stays disabled until completion. A full restart cannot determine whether an earlier provider finished. Check the provider before resubmitting. See also the [General Training and transcript comparison](../calibration/README.md#general-training-and-transcript-follow-up).
+
+## Alpha.2 evidence
+
+The [public alpha.2 release](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.2) targets [3fbf82e](https://github.com/RC-9246/OIRP/commit/3fbf82e3b71222cdea179a6e132f744167e69a30). The three [main builds](https://github.com/RC-9246/OIRP/actions/runs/52068013241) and [release rebuilds](https://github.com/RC-9246/OIRP/actions/runs/52068800421) produced matching ZIP digests. A public download check verified all three kits, the three checksum files, archive integrity, licences and the authored web assets. All 34 deployed site files matched the Web kit. The Mac kit built on Apple silicon. No commercial signing certificate was used.
+
+One 32-minute Listening run in a deliberately hidden Mac test window finished in 1,920.986 seconds, reached review at 1,800.969 seconds and marked the submitted sample correctly. The longest observed gap was 9.980 seconds. The muted media clock needed forward resynchronisation. This run **failed the uninterrupted playback condition** even though all four files reached the end. Keep the test visible. A separate offline Chromium interview ran for 775 seconds with a synthetic microphone and a local test voice bridge. All three parts replayed, one WAV export matched the expected size and no recording returned after reload. Neither test establishes hardware sound quality.
 
 On the Mac development machine, 154 shared checks passed with real local WAV fixtures, including a Swift transport fixture that sends only synthetic material to two test responders. The new [deadline suite](../tests/exam-boundary.test.cjs) covers stale drops and dialogs, atomic swaps, track changes, keyboard focus, warnings and reduced motion. Isolated WebKit and Chrome confirmed a stationary passage while scrolling the answer pane. [Motion measurements](motion.md) describe the reference and remaining differences.
 
@@ -22,7 +34,7 @@ The [Bellhaven pilot](../web/bellhaven.js) uses the same Listening and Speaking 
 
 A separate operator tested the public alpha.1 x64 download on a physical Windows PC. Its SHA-256 was `33a5169ebb48286d0b57217c42b1c7a2849c992c64668ebb80b25e7c7a5d6694`. The isolated smoke command returned 0. In an ordinary new profile the operator reviewed and submitted one marked Reading answer (1/40), switched between two sample essays (10 and 12 words), completed a headphone check and paused, resumed and submitted a practice Listening section. The Speaking test stopped at the microphone prompt. No environmental sound was recorded.
 
-At 810 × 501 CSS pixels, the section buttons extended below the window. A local Chromium reproduction placed the English buttons' bottom edge at y = 598. The next build scales the initial outer window to monitor DPI and adapts the launcher at short desktop heights. The [browser check](../.github/scripts/browser.cjs) exercises 16 combinations of size, language and mode. [Window tests](../windows/Checks/Program.cs) include 100%, 125%, 150%, 175% and 200% scaling. This change still needs a repeat launch on the same PC. The first run supplies no evidence of a full timed sitting, microphone quality, AI scoring or the next version's installation.
+At 810 × 501 CSS pixels, the section buttons extended below the window. A local Chromium reproduction placed the English buttons' bottom edge at y = 598. Alpha.2 scales the initial outer window to monitor DPI and adapts the launcher at short desktop heights. The [browser check](../.github/scripts/browser.cjs) exercises 16 combinations of size, language and mode. [Window tests](../windows/Checks/Program.cs) include 100%, 125%, 150%, 175% and 200% scaling. This change still needs a repeat launch on the same PC. The first run supplies no evidence of a full timed sitting, microphone quality, AI scoring or the next version's installation.
 
 ## Initial baseline
 
@@ -75,4 +87,4 @@ python3 tools/layout.py "$OIRP_TEST_DIR/results.txt"
 
 ## 中文验收摘要
 
-本次候选在本地通过 154 项共享回归、65 项 .NET 原有检查、58 项窗口布局检查及 14 项打包与证据检查。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 实机 Alpha.1 已验证新配置启动、单题阅读标记与提交、双题写作计数及听力练习暂停恢复。口语仅进入授权页。新窗口尺寸还要在相同设备复测。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。
+Alpha.2 在本地通过 154 项共享回归、65 项 .NET 原有检查、58 项窗口布局检查及 14 项打包与证据检查。Mac 测试使用真实 WebKit 和四段本机合成音轨，计时加速，口试设备模拟。Windows 实机 Alpha.1 已验证新配置启动、单题阅读标记与提交、双题写作计数及听力练习暂停恢复。口语仅进入授权页。新窗口尺寸还要在相同设备复测。浏览器实测断网刷新恢复、原截止时间、自动交卷、合成麦克风和跨域拒绝。29 个界面锚点共比对 105 个数值，其中 102 个一致，其余相差 1 像素。该结果只覆盖所列公开练习界面与指定尺寸。考场版本、真人口语、真实云服务、连续全时长及评分准确度尚未验证。
