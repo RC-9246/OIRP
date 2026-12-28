@@ -235,8 +235,10 @@
       u.onstart=()=>{voiceStart??=performance.now();started()};
       u.onboundary=e=>{
         started();
-        if(current?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex))return;
-        current.boundary=clamp(u.text.slice(0,e.charIndex).trim().split(/\s+/).filter(Boolean).length,0,words.length-1);
+        if(current?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex)||e.charIndex<0||e.charIndex>=u.text.length)return;
+        const at=u.text.slice(0,e.charIndex).trim().split(/\s+/).filter(Boolean).length;
+        current.boundary=clamp(at,current.boundary??0,words.length-1);
+        track.wordMark={plan:speechPlan,cue:index,word:word+current.boundary};
       };
       u.onerror=e=>{if(current?.u===u)fail(e.error||'voice unavailable')};
       u.onend=()=>{
@@ -274,6 +276,15 @@
     }
     const track={
       duration:PART, speechPlan, seeking:false, onvoicestart:null, onerror:null, oncue:null, restoreProgress,
+      // Boundary events identify the start of a word, not its completion.
+      // Keep only numeric offsets and apply them after the clock-based seek.
+      wordMark:null,
+      advanceToWord(mark){
+        if(running||mark?.plan!==speechPlan||!Number.isInteger(mark.cue)||mark.cue<index||mark.cue>=list.length||
+          !Number.isInteger(mark.word)||mark.word<0||mark.word>=list[mark.cue].words.length)return;
+        if(mark.cue===index&&mark.word<=word)return;
+        index=mark.cue;word=mark.word;waitUntil=offset;
+      },
       get speechComplete(){return index===list.length&&!current},
       // A headphone check must exercise the same local narrator as the first cue.
       get firstVoice(){return list[0].voice},

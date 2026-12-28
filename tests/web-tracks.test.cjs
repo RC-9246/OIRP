@@ -355,3 +355,30 @@ test('an optional late word boundary is not the beginning of a spoken cue',async
     a.pause();
   }
 });
+
+test('a replacement narrator can advance to the last observed word, but cannot rewind or change speech plans',async()=>{
+  for(const plan of [1,2]){
+    const s=simulation({engineMode:'hang'});
+    const [original]=await s.load(plan);await original.play();
+    const line=s.active(),words=line.text.split(' ');
+    s.advance(1920);
+    const boundary=i=>line.onboundary({name:'word',charIndex:words.slice(0,i).join(' ').length+1});
+    boundary(6);boundary(4);
+    line.onerror({error:'voice-unavailable'});
+    const mark=original.wordMark;
+    assert.deepEqual({...mark},{plan,cue:0,word:6});
+    s.publish(s.installed.filter(v=>v.name!==line.voice.name));
+    const [next]=await s.load(plan);next.currentTime=2.12;
+    next.advanceToWord(mark);await next.play();
+    assert.notEqual(s.active().voice.name,line.voice.name);
+    assert.equal(s.active().text,words.slice(6).join(' '));next.pause();
+    const [later]=await s.load(plan);later.currentTime=4.5;
+    later.advanceToWord(mark);await later.play();
+    assert.ok(s.active().text.split(' ').length<words.length-6);later.pause();
+    const [fresh]=await s.load(plan);
+    for(const m of [{...mark,plan:3-plan},{...mark,cue:-1},{...mark,word:1e8},{...mark,cue:2.5}]){
+      fresh.advanceToWord(m);
+    }
+    await fresh.play();assert.equal(s.active().text,line.text);fresh.pause();
+  }
+});

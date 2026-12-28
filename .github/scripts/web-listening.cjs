@@ -9,20 +9,32 @@ module.exports=async function listening(browser,scope){
     ctx.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(scope))errors.push('unexpected request')});
     await ctx.addInitScript(()=>{
       const voice={name:'Daniel',lang:'en-GB',localService:true,voiceURI:'test-local'};
+      const alternate={...voice,name:'Alternate',voiceURI:'test-alternative'};
+      const online={...voice,localService:false};
+      let local=voice;
       window.voiceCalls=0;
       Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text}}});
       Object.defineProperty(window,'speechSynthesis',{value:{
-        getVoices:()=>[voice],cancel(){},
+        getVoices:()=>[online,local],cancel(){},
         speak(u){
           const call=++window.voiceCalls;
-          if(u.voice!==voice)throw Error('Unexpected test voice');
+          if(u.voice!==local||!u.voice.localService)throw Error('Unexpected test voice');
           // Allow the headphone check. The first exam cue waits in the
           // queue then finishes in the same event turn. A retry succeeds.
           if(call===2){
             setTimeout(()=>{u.onstart?.();u.onend?.()},160);
           }else{
             u.onstart?.();
-            if(call<=3)setTimeout(()=>u.onend?.(),150);
+            if(call===4)window.loseVoice=()=>{
+              const words=u.text.split(' ');
+              const skip=words.slice(0,6).join(' ').length+1;
+              window.remaining=u.text.slice(skip);
+              u.onboundary({name:'word',charIndex:skip});
+              local=alternate;
+              u.onerror({error:'synthesis-failed'});
+            };
+            if(call===5)window.forwardOnly=!!window.remaining&&window.remaining.endsWith(u.text);
+            if(call<=3||call===5)setTimeout(()=>u.onend?.(),150);
           }
         }
       }});
@@ -64,5 +76,19 @@ module.exports=async function listening(browser,scope){
     assert.equal(after.speechProgress.completed,1);assert.deepEqual(after.interruptions,before.interruptions);
     assert.equal(await action.count(),0);assert.deepEqual(errors,[]);
     console.log('PASS Offline Listening rejects an empty queued voice and recovers at the unchanged deadline');
+    await p.waitForFunction(()=>!!window.loseVoice);
+    await p.evaluate(()=>window.loseVoice());
+    const retry=p.locator('#retry-audio');
+    await retry.waitFor();
+    const lost=await saved(a=>a.brokenPart===0);
+    assert.equal(lost.speechProgress.completed,1);
+    assert.equal(await p.evaluate(()=>window.voiceCalls),4);
+    await retry.press('Enter');
+    const restored=await saved(a=>a.speechProgress?.completed===2);
+    assert.equal(restored.deadline,before.deadline);assert.equal(restored.sectionStartedAt,before.sectionStartedAt);
+    assert.equal(restored.brokenPart,undefined);assert.deepEqual(restored.interruptions,lost.interruptions);
+    assert.equal(await p.evaluate(()=>window.forwardOnly),true);
+    assert.equal(await retry.count(),0);assert.deepEqual(errors,[]);
+    console.log('PASS Offline local voice replacement keeps the cue and strict deadline');
   }finally{await ctx.close()}
 };

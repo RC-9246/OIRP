@@ -50,7 +50,7 @@
     let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
     let playback=0,pendingPlay=null,blocked=false,loadingAudio=false,seekStarted=0,lastAutoResume=null;
     let replayAfterLoad=null,replayStartedAt=null;
-    let correction=null,coverageFrom=0;
+    let correction=null,coverageFrom=0,lastWord=null;
     let motion=null,warning=0,boundaryPending=false,finishing=-1;
     // Keep edit positions local to this sitting. They are never part of a grade.
     const writingPositions=new Map();
@@ -577,7 +577,7 @@
         return;
       }
       const message='Audio unavailable after reopening. The clock continued.';
-      if(!s.interruptions.includes(message))s.interruptions.push(message);
+      if(s.brokenPart==null&&!s.interruptions.includes(message))s.interruptions.push(message);
       audioAction(status,'retry-audio','Retry audio','Audio unavailable.').onclick=()=>{
         if(ticket!==playback||closed||!listening())return;
         loadingAudio=false;tick();
@@ -609,8 +609,26 @@
       };
       store();
     }
+    function interrupted(i){
+      const status=$('#soundstatus');
+      if(!tracks[i]?.restoreProgress){status.textContent='Audio interrupted';return}
+      // The original voice may no longer exist. Discover a replacement only
+      // on request. Retain the same button and keyboard focus across ticks.
+      if(blocked||replayStartedAt!==null)return;
+      const ticket=playback;
+      blocked=true;
+      audioAction(status,'retry-audio','Retry audio','Local voice interrupted.').onclick=()=>{
+        if(ticket!==playback||!broken||!listening()||!active())return;
+        if(Session.locate(s,now()).index!==i){tick();return}
+        stopAudio();tracks=[];broken=false;
+        reloadAudio(status);
+      };
+    }
     function failure(i,token,error){
       if(token!==playback||broken||closed||!listening()||!active()||Session.locate(s,now()).index!==i)return;
+      // Only strict retries in this sitting can inherit a word position.
+      // A different part, plan or explicit practice replay starts separately.
+      if(strict&&tracks[i]?.wordMark)lastWord={...tracks[i].wordMark,part:i};
       const denied=error?.name==='NotAllowedError';
       const speechStall=tracks[i]?.restoreProgress&&error?.stalled;
       if(index===i&&(denied||speechStall||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
@@ -668,6 +686,7 @@
         }
         if(audio.restoreProgress&&(strict||audio.speechPlan)){
           if(restore&&s.speechProgress?.part===i)audio.restoreProgress(s.speechProgress);
+          if(restore&&lastWord?.part===i)audio.advanceToWord?.(lastWord);
           audio.oncue=({completed,silentUntil})=>{
             if(token!==playback||replayStartedAt!==null||!active()||!listening()||Session.locate(s,now()).index!==i)return;
             s.speechProgress={part:i,completed,silentUntil};
@@ -756,7 +775,7 @@
       timelinePart=i;
       if(previous>=0&&previous<4&&s.part===previous&&i!==previous)go(numbers(i)[0],false);
       if(!tracks.length){reloadAudio(status);return}
-      if(s.brokenPart===i){broken=true;status.textContent='Audio interrupted';return}
+      if(s.brokenPart===i){broken=true;interrupted(i);return}
       if(!audio){failure(i,playback);status.textContent='Audio unavailable';return}
       if(index!==i){
         const before=index;
@@ -980,8 +999,8 @@
       }
       if(!broken&&!finishingAudio)sound(at,cursor);
       else if(broken&&listening()){
-        $('#soundstatus').textContent='Audio interrupted';
         if(cursor.index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at,cursor)}
+        else interrupted(cursor.index);
       }
       if(boundaryPending||at-lastSave>5000){lastSave=at;store()}
     }

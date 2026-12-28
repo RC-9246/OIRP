@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let Web users retry a failed local voice without reopening the test. Keep the last confirmed cue, answers and original deadline.
+
 - Offer **Enable audio** when a recording stays stuck after a forward correction or a queued browser voice ends immediately. Recovery keeps the original exam deadline. A failed voice replay leaves the practice clock alone.
 - Flag gaps in recorded Listening playback when the player reports incomplete ranges at a part change.
 - Give Mac Reading the full height above the footer and centre the divider grip in the visible pane.
