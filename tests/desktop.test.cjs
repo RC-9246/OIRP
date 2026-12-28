@@ -44,6 +44,7 @@ async function start(t,restore){
       data=JSON.stringify({prefs:{mode:'strict'},active,history:[]});
       w.oirpWeb=true;
       w.browserTracks=restore.load;
+      restore.setup?.(w,active);
     }
     w.eval(fs.readFileSync(path.join(web,script.getAttribute('src')),'utf8'));
   }
@@ -1043,5 +1044,45 @@ test('a stale local voice retry cannot replace the next part or interrupt the an
     assert.equal(loads,1);assert.equal($('#retry-audio'),null);
     assert.deepEqual(played,part===0?[0,1]:[3]);
     if(part===3)assert.equal($('#soundstatus').textContent,'Check your answers');
+  }
+});
+
+
+test('word hints are scoped to one strict attempt, speech plan and part', {skip:!JSDOM},async t=>{
+  const key='oirp:speech-position';
+  for(const kind of ['same','otherStart','otherPart','otherPlan','differentDeadline','practice','corrupt','blocked','deniedWrite']){
+    const marks=[];let audio;
+    const {w,state,jump}=await start(t,{mode:kind==='practice'?'practice':'strict',elapsed:2000,plan:2,setup(w,a){
+      if(kind==='deniedWrite'){
+        Object.defineProperty(w,'sessionStorage',{value:{getItem(){return null},setItem(){throw Error('quota exceeded')}}});
+        return;
+      }
+      if(kind==='blocked'){
+        Object.defineProperty(w,'sessionStorage',{get(){throw Error('storage disabled')}});
+        return;
+      }
+      const entry=[a.sectionStartedAt+(kind==='otherStart'?1:0),a.deadline+(kind==='differentDeadline'?1:0),
+        kind==='otherPart'?1:0,kind==='otherPlan'?1:2,0,8];
+      w.sessionStorage.setItem(key,kind==='corrupt'?'{broken':JSON.stringify(entry));
+    },load:async()=>Array.from({length:4},()=>({
+      speechPlan:2,restoreProgress(){},duration:450,currentTime:0,paused:true,
+      advanceToWord(m){marks.push([m.part,m.plan,m.cue,m.word])},
+      play(){audio=this;this.paused=false},pause(){this.paused=true}
+    }))});
+    await new Promise(r=>setImmediate(r));
+    assert.ok(audio&&!audio.paused,kind);
+    assert.deepEqual(marks,kind==='same'?[[0,2,0,8]]:[],kind);
+    const a=state().active;
+    if(kind!=='blocked')assert.equal(w.sessionStorage.getItem(key),null,kind);
+    if(kind==='otherPart'){
+      jump(450000);w.dispatchEvent(new w.Event('focus'));
+      assert.deepEqual(marks,[],'a marker for a future part must not affect the handoff');
+    }
+    audio.wordMark={plan:2,cue:0,word:9};
+    w.dispatchEvent(new w.Event('pagehide'));
+    assert.equal(audio.paused,true,kind);
+    if(kind==='blocked'||kind==='deniedWrite')continue;
+    const written=w.sessionStorage.getItem(key);
+    assert.deepEqual(JSON.parse(written),kind==='practice'?null:[a.sectionStartedAt,a.deadline,kind==='otherPart'?1:0,2,0,9],kind);
   }
 });

@@ -21,7 +21,10 @@ module.exports=async function listening(browser,scope){
           if(u.voice!==local||!u.voice.localService)throw Error('Unexpected test voice');
           // Allow the headphone check. The first exam cue waits in the
           // queue then finishes in the same event turn. A retry succeeds.
-          if(call===2){
+          if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
+            window.rejoined=u.text;
+            u.onstart?.();
+          }else if(call===2){
             setTimeout(()=>{u.onstart?.();u.onend?.()},160);
           }else{
             u.onstart?.();
@@ -34,6 +37,12 @@ module.exports=async function listening(browser,scope){
               u.onerror({error:'synthesis-failed'});
             };
             if(call===5)window.forwardOnly=!!window.remaining&&window.remaining.endsWith(u.text);
+            if(call===6)window.interruptMidPhrase=()=>{
+              const words=u.text.split(' '),index=Math.min(words.length-1,9);
+              const skip=words.slice(0,index).join(' ').length+1;
+              u.onboundary({name:'word',charIndex:skip});
+              return words.slice(index).join(' ');
+            };
             if(call<=3||call===5)setTimeout(()=>u.onend?.(),150);
           }
         }
@@ -90,5 +99,15 @@ module.exports=async function listening(browser,scope){
     assert.equal(await p.evaluate(()=>window.forwardOnly),true);
     assert.equal(await retry.count(),0);assert.deepEqual(errors,[]);
     console.log('PASS Offline local voice replacement keeps the cue and strict deadline');
+    await p.waitForFunction(()=>!!window.interruptMidPhrase);
+    const remaining=await p.evaluate(()=>window.interruptMidPhrase());
+    await p.reload();
+    await p.waitForFunction(()=>!!window.rejoined);
+    const resumed=await p.evaluate(()=>window.rejoined);
+    assert(remaining&&resumed&&remaining.endsWith(resumed),'repeated earlier words after reload');
+    const current=await saved(a=>a.speechProgress?.completed===2);
+    assert.equal(current.deadline,before.deadline);assert.equal(current.sectionStartedAt,before.sectionStartedAt);
+    assert.deepEqual(errors,[]);
+    console.log('PASS Offline same-tab reload honours the last observed word');
   }finally{await ctx.close()}
 };

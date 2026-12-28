@@ -74,6 +74,37 @@
       latest=Math.max(latest,Date.now(),base+performance.now()-monotonic);
       return latest;
     }
+    // A full reload replaces the speech engine. At pagehide there may be
+    // no time for an IndexedDB write. Carry one numeric position across
+    // same-tab reloads, without writing the paper or an answer on each word.
+    const wordKey='oirp:speech-position';
+    if(window.oirpWeb&&listening()){
+      try{
+        const raw=sessionStorage.getItem(wordKey);
+        if(raw!==null){
+          sessionStorage.removeItem(wordKey);
+          const entry=JSON.parse(raw);
+          const [start,end,part,plan,cue,word]=Array.isArray(entry)&&entry.length===6?entry:[];
+          if(strict&&!awaitPlay&&start===s.sectionStartedAt&&end===s.deadline&&plan===(s.speechPlan??1)&&
+            part<s.lengths.length&&part===Session.locate(s,now()).index&&
+            [cue,word].every(n=>Number.isSafeInteger(n)&&n>=0)){
+            lastWord={part,plan,cue,word};
+          }
+        }
+      }catch{/* The durable cue and running clock still work without tab storage. */}
+    }
+    function leavePage(){
+      if(window.oirpWeb&&strict&&listening()&&active()){
+        const mark=tracks[index]?.wordMark;
+        const pos=mark?{...mark,part:index}:lastWord;
+        if(pos&&pos.part===Session.locate(s,now()).index){
+          try{
+            sessionStorage.setItem(wordKey,JSON.stringify([s.sectionStartedAt,s.deadline,pos.part,pos.plan,pos.cue,pos.word]));
+          }catch{/* Storage can be disabled. Always stop the current player. */}
+        }
+      }
+      stop();
+    }
     const store=options=>{s.lastSeen=now();boundaryPending=false;return save(s,options)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
     // Only a direct jump moves the answer pane. Typing, Tab and wheel input
@@ -1030,7 +1061,7 @@
     if(strict&&s.pausedAt!==null)s.pausedAt=null;
     const timer=setInterval(tick,200);
     listen(document,'visibilitychange',()=>{if(document.hidden)settleJump(true);tick()});
-    listen(window,'pagehide',stop);
+    listen(window,'pagehide',leavePage);
     listen(window,'focus',tick);
     if(strict)listen(window,'oirp-clock',event=>{
       tick();

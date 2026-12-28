@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the last reported word position across a strict Web Listening reload in the same tab. Ignore positions from another part, speech plan or sitting.
+
 - Let Web users retry a failed local voice without reopening the test. Keep the last confirmed cue, answers and original deadline.
 
 - Offer **Enable audio** when a recording stays stuck after a forward correction or a queued browser voice ends immediately. Recovery keeps the original exam deadline. A failed voice replay leaves the practice clock alone.
