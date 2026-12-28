@@ -8,7 +8,7 @@
   // Check the contents of every embedded media object before storing it.
   // Data references in a draft can remain unresolved until the editor pairs them.
   async function inspectMedia(paper){
-    const tracks=[],pictures=[];
+    const tracks=await PaperMedia.inspectTracks(paper.listening),pictures=[];
     async function checkImage(item,path){
       if(!item.figure?.startsWith('data:'))return;
       const size=await PaperMedia.inspect(item.figure,'image');
@@ -16,10 +16,6 @@
     }
     for(const name of ['listening','reading']){
       for(const [i,part] of (paper[name]||[]).entries()){
-        if(name==='listening'&&part.audio?.startsWith('data:')){
-          const {duration}=await PaperMedia.inspect(part.audio,'audio');
-          tracks.push({part:i+1,duration,data:part.audio});
-        }
         for(const [j,group] of (part.groups||[]).entries())await checkImage(group,name+'.'+(i+1)+'.'+(j+1));
       }
     }
@@ -30,6 +26,15 @@
       try{Session.create('listening','strict',tracks.map(t=>t.duration));timing=true}catch{}
     }
     return {tracks,pictures,duration,timing};
+  }
+
+  function trackWarnings(issues,t){
+    if(!issues.length)return '';
+    return `<div class="lib-problem" role="alert">${issues.map(issue=>
+      `<p data-media-issue="${h(issue.type)}"><strong>${h(PaperMedia.trackMessage(issue,t))}</strong></p>`).join('')}
+      <p>${PaperMedia.blocksPractice(issues)?t('Replace the affected tracks in the editor to practise Listening. Check the new revision before using exam mode.',
+        '请到编辑器更换有问题的音轨后再练习听力。使用严格考试前需核对新版本。'):
+        t('You can still practise Listening. The recording is unchanged.','可继续单科听力练习。原音轨保持不变。')}</p></div>`;
   }
 
   function open({root,shelf,tr:t,selected,onSelect,onChange,onRemove,onEdit,notice='',migrationPending=false,file}){
@@ -63,8 +68,8 @@
       d.oncancel=e=>e.preventDefault();
     }
     const errorLine='<p tabindex="-1" class="lib-problem" data-lib-error role="alert" hidden></p>';
-    const checked=entry=>entry.approved?t('Checked for exam mode','已核对，可考试'):entry.complete?t('Needs review','待核对'):t('Draft','草稿');
-    const chip=entry=>`<span class="lib-tag ${entry.approved?'lib-approved':''}">${checked(entry)}</span>`;
+    const checked=entry=>entry.approved?t('Previously checked','已核对'):entry.complete?t('Needs review','待核对'):t('Draft','草稿');
+    const chip=(entry,blocked=false)=>`<span class="lib-tag ${entry.approved&&!blocked?'lib-approved':''}">${blocked?t('Replace audio','待更换音轨'):checked(entry)}</span>`;
     function list(){
       if(unavailable())return;
       const entries=shelf.list().sort((a,b)=>b.updated-a.updated);
@@ -143,8 +148,15 @@
     }
     async function select(entry,draft){
       if(!entry.skills.length||unavailable())return;
-      if(!entry.approved&&!await ask(t('Practise checked sections?','练习已核对的单科？'),
-        t('This copy is for practice only. Check its questions, answer keys and media against your originals before you start.','这份试卷仅限单科练习。开始前，请对照原始材料核对题目、答案和媒体。'),
+      if(entry.skills.some(k=>Core.bankIssue(draft.paper,k))){
+        const checked=Drafts.inspect(draft);
+        if(!checked.skills.length)return details(entry,draft);
+        entry={...entry,skills:checked.skills,approved:false,complete:false};
+      }
+      const issues=PaperMedia.trackIssues(draft.paper.listening);
+      if(PaperMedia.blocksPractice(issues)&&entry.skills.every(k=>k==='listening'))return details(entry,draft);
+      if((!entry.approved||issues.length)&&!await ask(t('Practise checked sections?','练习已核对的单科？'),
+        trackWarnings(issues,t)+t('This copy is for practice only. Check its questions, answer keys and media against your originals before you start.','这份试卷仅限单科练习。开始前，请对照原始材料核对题目、答案和媒体。'),
         t('Checked · Use for practice','已核对，选择练习'),cancel))return;
       if(!unavailable())await onSelect(entry,draft.paper);
     }
@@ -235,24 +247,42 @@
       }
       if(unavailable())return;
       const {tracks,pictures,duration,timing}=meta;
-      const {skills:ready,issues,complete}=Drafts.inspect(draft),p=draft.paper;
-      const canApprove=complete&&timing&&entry&&!entry.approved;
-      const issueText=i=>/^missing\[\d+\]$/.test(i.path)&&draft.missing[+i.path.slice(8,-1)]?i.message:warn(i.message);
+      const {skills:valid,issues,complete}=Drafts.inspect(draft),p=draft.paper;
+      if(entry?.complete&&!complete)entry={...entry,approved:false,complete:false};
+      const audioIssues=PaperMedia.trackIssues(p.listening);
+      const ready=valid.filter(k=>k!=='listening'||!PaperMedia.blocksPractice(audioIssues));
+      const canApprove=complete&&timing&&!audioIssues.length&&entry&&!entry.approved;
+      const fromDraft=i=>/^missing\[\d+\]$/.test(i.path);
+      const validation=issues.filter(i=>!fromDraft(i)),notes=issues.filter(fromDraft);
+      const problemList=(items,heading,help='')=>items.length?`
+        <h3>${heading}</h3>${help?'<p>'+help+'</p>':''}
+        <ul>${items.map(i=>{
+          const source=fromDraft(i)&&draft.missing[+i.path.slice(8,-1)];
+          return `<li><code>${h(i.path)}</code> · ${h(source||warn(i.message))}</li>`;
+        }).join('')}</ul>`:'';
       root.innerHTML=`<div class="lib-top"><div><button class="inline" data-lib="back">${icon('left',16)} ${back}</button>
-        <h1>${title(p)}</h1><p>${h(p.track)} &nbsp; ${entry?'v'+entry.revision+' '+chip(entry):t('Preview · not saved','预览 · 未保存')}</p></div>
+        <h1>${title(p)}</h1><p>${h(p.track)} &nbsp; ${entry?'v'+entry.revision+' '+chip(entry,audioIssues.length>0):t('Preview · not saved','预览 · 未保存')}</p></div>
         <div class="lib-actions">${rb('edit',t('Edit paper','编辑试卷'))}${entry?(ready.length?rb('choose',atDesk,'primary'):''):rb('store',previous?t('Save revision','保存为新版本'):t('Save to library','保存到题库'),'primary')}</div></div>
         ${errorLine}
-        <div class="lib-tools"><div><h2>${t('Ready for practice','可练习的单科')}</h2><p>${ready.map(label).join(' · ')||t('No complete sections yet. Add the missing details in the editor.','暂无完整单科，请在编辑器中补充。')}</p></div>
+        <div class="lib-tools"><div><h2>${ready.length?t('Ready for practice','可练习的单科'):t('No sections ready for practice','暂无可练习的完整单科')}</h2>
+          <p>${ready.map(label).join(' · ')||t('Open the editor to complete a section.','请在编辑器中补齐至少一个单科。')}</p></div>
         <p>${t('Exam mode requires four complete sections, 28–32 minutes of audio, no unresolved items and your review.','严格考试需四科齐全、音轨总时长 28–32 分钟、解决全部待补项并经本人核对。')}</p></div>
-        ${issues.length?`<details open class="lib-problem"><summary>${t('Items to resolve','待补项')} · ${issues.length}</summary><ul>${issues.map(i=>`<li><code>${h(i.path)}</code> · ${h(issueText(i))}</li>`).join('')}</ul></details>`:''}
+        ${trackWarnings(audioIssues,t)}
+        ${issues.length?`<details open class="lib-problem"><summary>${t('Items to resolve','待补项')} · ${issues.length}</summary>
+          ${problemList(validation,t('Current validation issues','当前校验问题'))}
+          ${problemList(notes,t('Draft notes to verify','草稿中的待核对事项'),
+            t('Pairing a file keeps these notes. Check each item against the source before removing it in the editor.',
+              '配对文件后仍会保留这些记录。请逐项对照原件核实，再到编辑器中移除已解决的记录。'))}
+        </details>`:''}
         ${draft.sources.length?`<details class="lib-section"><summary>${t('Source references','来源记录')} · ${draft.sources.length}</summary>${draft.sources.map(s=>`<p>${h(s.ref)} · ${t('Page','页码')} ${h(s.page)} · ${h(s.note)}</p>`).join('')}</details>`:''}
         ${tracks.length||pictures.length?`<div class="lib-media"><h2>${t('Media','媒体')} ${tracks.length?'· '+clock(duration):''}</h2>
           ${tracks.length===4&&!timing?`<p class="lib-problem">${t('Track length allows practice only.','音轨总时长仅适用于练习。')}</p>`:''}
-          <div class="lib-tracks">${tracks.map(a=>`<label>${label('listening')} ${a.part} · ${clock(a.duration)} <audio controls preload="none"></audio></label>`).join('')}</div>
+          <p>${t('Include preview time in the tracks. Leave out the final two minutes for checking. OIRP adds them after Part 4.','录音应包含题目预读时间。请排除最后两分钟的核对时间，OIRP 会在第 4 段后单独计时。')}</p>
+          <div class="lib-tracks">${tracks.map(a=>`<label>${label('listening')} ${a.part} · ${clock(a.duration)} <audio controls preload="metadata"></audio></label>`).join('')}</div>
           ${pictures.map(p=>`<details><summary>${h(p.path)} · ${p.width} × ${p.height}</summary><img alt="${h(p.path)}"></details>`).join('')}</div>`:''}
         <h2 class="lib-review-title">${t('Compare questions and answers','核对试题与答案')}</h2>
         ${pages(p)}
-        ${canApprove?`<div class="lib-approve"><label><input type="checkbox" data-lib-checked> ${t('I verified the sources, rights, answer keys, figures, track order and timing.','已核对资料来源、使用授权、答案、插图、音轨顺序和时长。')}</label><div class="lib-actions">
+        ${canApprove?`<div class="lib-approve"><label><input type="checkbox" data-lib-checked> ${t('I checked sources, rights, keys, figures, track order and timing. Part 4 excludes the final two minutes for checking.','已核对来源、授权、答案、插图、音轨顺序和时长。第 4 段不含最后两分钟核对时间。')}</label><div class="lib-actions">
           <span data-lib-progress role="status"></span>${rb('approve',t('Approve for exam mode','确认用于严格考试'),'primary')}</div></div>`:''}`;
       all('.lib-media audio').forEach((el,i)=>el.src=tracks[i].data);
       all('.lib-media img').forEach((el,i)=>el.src=pictures[i].data);
@@ -269,7 +299,7 @@
         bind('approve',async()=>{
           if(!checks.every(c=>c.checked)||!timing||!complete)return;
           silence();
-          const approved=await shelf.approve(entry.key);
+          const approved=await shelf.approve(entry.key,p.listening);
           if(!unavailable())await onSelect(approved,p);
         });
       }else all('[data-lib-checked]').forEach(c=>c.parentElement.remove());
@@ -292,5 +322,5 @@
     return {details};
   }
 
-  globalThis.PaperLibrary=Object.freeze({open,inspectMedia});
+  globalThis.PaperLibrary=Object.freeze({open,inspectMedia,trackWarnings});
 })();

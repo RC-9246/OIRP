@@ -56,7 +56,9 @@ final class SpeechAndMic: NSObject, AVSpeechSynthesizerDelegate {
         if cancelled { callback?(nil, "Speech interrupted.") } else { callback?(true, nil) }
     }
 
-    func record(_ reply: @escaping Reply) {
+    static let sampleDuration: TimeInterval = 8
+
+    func record(check: Bool, _ reply: @escaping Reply) {
         guard recorder == nil, pending == nil else {
             reply(nil, "A recording is already in progress.")
             return
@@ -82,7 +84,9 @@ final class SpeechAndMic: NSObject, AVSpeechSynthesizerDelegate {
                 do {
                     let take = try AVAudioRecorder(url: self.recordingURL, settings: format)
                     take.isMeteringEnabled = true
-                    guard take.prepareToRecord(), take.record(forDuration: 1800) else {
+                    // Stop the microphone independently of a covered or suspended WebView.
+                    let limit = check ? Self.sampleDuration : 1800
+                    guard take.prepareToRecord(), take.record(forDuration: limit) else {
                         throw BridgeError("Microphone unavailable.")
                     }
                     self.recorder = take

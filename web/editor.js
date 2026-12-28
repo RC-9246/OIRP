@@ -434,7 +434,8 @@
       content.append(text(q,'explanation',at,t('Explanation','解析'),{optional:true,rows:2,max:4000}));
       extra.open=!!q.options || !!q.explanation;
       box.append(extra);
-      const refs=draft.sources.filter(ref=>q.n && ref.ref===tab+'.'+q.n);
+      const label=tab+'.'+q.n;
+      const refs=draft.sources.filter(({ref})=>q.n && (ref===label || ref===label+'.key'));
       if (refs.length) box.append(div('pe-note',icon('note'),stack(refs.map(ref=>hint([ref.ref,ref.page,ref.note].filter(Boolean).join(' · '))))));
       return box;
     }
@@ -495,16 +496,24 @@
     }
     async function renumber() {
       if (!await confirmChange(t('Renumber this section?','为本科目重新编号？'),
-        t('Number questions in display order. Matching source notes follow unique old numbers only. Check ambiguous references afterwards.',
-          '按显示顺序重新编号。来源备注只跟随唯一的旧题号，重复题号的来源请手动核对。'),t('Renumber','重新编号'))) return;
+        t('Number questions in display order. Source and gap labels for questions and keys follow unique old numbers only. Check duplicate numbers manually.',
+          '按显示顺序重新编号。题目和答案的来源及待补项标签只跟随唯一的旧题号，重复题号请手动核对。'),t('Renumber','重新编号'))) return;
       mutate(()=>{
         const sequence=questions(paper[tab]), refs=new Map();
         sequence.forEach((q,i)=>{
           const old=tab+'.'+q.n;
-          if (q.n) refs.set(old,refs.has(old)?null:tab+'.'+(i+1));
+          if (q.n) {
+            const next=refs.has(old)?null:tab+'.'+(i+1);
+            refs.set(old,next);
+            refs.set(old+'.key',next && next+'.key');
+          }
           q.n=i+1;
         });
-        draft.sources.forEach(note=>{ if (refs.get(note.ref)) note.ref=refs.get(note.ref); });
+        const remap=ref=>refs.get(ref) || ref;
+        draft.sources.forEach(note=>{ note.ref=remap(note.ref); });
+        // Only a leading gap label can move. Printed numbers in the explanation stay intact.
+        const label=/^(\s*)((?:reading|listening)\.\d+(?:\.key)?)(?=$|\s*[—–:：]|\s+-\s)/;
+        draft.missing=draft.missing.map(item=>item.replace(label,(_,space,ref)=>space+remap(ref)));
       });
     }
     function objective(part,i,path) {

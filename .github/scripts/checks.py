@@ -89,6 +89,32 @@ class LocalVoiceTests(unittest.TestCase):
                 self.audio.render(self.job)
             self.assertEqual(run.call_count, 1)
 
+    def test_mixer_rejects_dc_and_single_clicks_per_line(self):
+        lines = [{"speaker": "Daniel", "gap": 30}] * 3
+        # Amplitude alone cannot distinguish a signal from DC or one stray click.
+        dc = b'\x00\x04' * 12000
+        good = b'\x00\x04\x00\xfc' * 6000
+        for invalid in (dc, bytes(24000), dc[:12000]+b'\xfe\x7f'+dc[12002:]):
+            with self.subTest(first=invalid[12000:12002]), patch.object(self.audio, 'HZ', 100):
+                with self.assertRaisesRegex(RuntimeError, 'line 2'):
+                    self.audio.mix(lines, [good, invalid, good], self.root/'bad.wav', 1, 130)
+
+    def test_local_audit_describes_final_pcm_boundaries_without_transcript(self):
+        lines = [{"speaker": "Daniel", "text": "Not in audit", "gap": 30}] * 3
+        signal = b'\x00\x04\x00\xfc' * 6000
+        with patch.object(self.audio, "HZ", 100), patch.object(self.audio, 'render', return_value=signal):
+            self.audio.build(1, lines, self.root, None, audit=True)
+        text = (self.root/'part1.audit.json').read_text()
+        self.assertNotIn("Not in audit", text)
+        report = json.loads(text)
+        self.assertEqual(report['sha256'],hashlib.sha256((self.root/'part1.wav').read_bytes()).hexdigest())
+        self.assertEqual([line['start'] for line in report['lines']], [0,15000,30000])
+        for line in report['lines']:
+            self.assertEqual(line['length'],12000)
+            self.assertEqual(line['gap'],3000)
+            self.assertEqual(line['active'],line['windows'])
+            self.assertEqual(line['clipped'],0)
+
     def test_serial_build_preserves_line_order_and_track_duration(self):
         owner = current_thread()
         seen = []
@@ -96,7 +122,7 @@ class LocalVoiceTests(unittest.TestCase):
             self.assertIs(current_thread(), owner)
             line, rate, _ = job
             seen.append((line["text"], rate))
-            return bytes([0, 4]) * 12000
+            return bytes([0, 4, 0, 252]) * 6000
         lines = [{"speaker": "Samantha", "text": text, "gap": 30} for text in ("A", "B", "C")]
         # Exercise the full mix with a tiny sample rate to keep this test fast.
         with patch.object(self.audio, "HZ", 100), patch.object(self.audio, "render", render):
@@ -142,10 +168,16 @@ class ReleaseEvidenceTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
+    WEBVIEW_FILES = ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll",
+                     "WebView2Loader.dll", "runtimes/win-x64/native/WebView2Loader.dll",
+                     "third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt")
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
-        self.root = Path(work.name)
+        # Mirror the extracted checkout name used by local_kits.py. Kit paths
+        # must not depend on the last component of the packer's working directory.
+        self.root = Path(work.name) / "OIRP-source"
         for name in ("LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
                      "docs/distribution.md", "docs/dependencies.md", "docs/authoring.md", "docs/manual-grades.md",
                      "docs/library.md", "docs/paper-pdf.md"):
@@ -199,8 +231,32 @@ class PackagingTests(unittest.TestCase):
         frameworks = ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App")
         self.fixture(root+"OIRP.runtimeconfig.json", json.dumps({"runtimeOptions":{"includedFrameworks":[
             {"name":name,"version":"10.0.16"} for name in frameworks]}}))
-        self.fixture(root+"OIRP.deps.json", json.dumps({"libraries":{
-            f"runtimepack.{name}.Runtime.win-x64/10.0.16":{} for name in frameworks}}))
+        # Keep all synthetic dependencies and digests inside the temporary project.
+        sdk, version = "Microsoft.Web.WebView2", "1.2.3.4"
+        hashes = {}
+        for name in self.WEBVIEW_FILES:
+            asset = self.fixture(root+name, Path(name).name)
+            hashes[asset.name] = hashlib.sha256(asset.read_bytes()).hexdigest()
+        self.fixture("windows/webview2.json", json.dumps({
+            "version":version, "contentHash":"fixture", "sha256":hashes}))
+        self.fixture("windows/packages.lock.json", json.dumps({"dependencies":{
+            "net10.0-windows7.0"+suffix:{sdk:{"type":"Direct", "resolved":version, "contentHash":"fixture"}}
+            for suffix in ("", "/win-x64")}}))
+        for name in ("System.Speech.dll", "zh-Hans/System.Windows.Forms.resources.dll", "coreclr.dll"):
+            self.fixture(root+name)
+        rid = ".NETCoreApp,Version=v10.0/win-x64"
+        refs = {sdk+suffix:version for suffix in ("", ".Core", ".WinForms")}
+        target = {f"runtimepack.{name}.Runtime.win-x64/10.0.16":{} for name in frameworks}
+        target["runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16"]["native"] = {"coreclr.dll":{}}
+        target["OIRP/0.1.0"] = {"dependencies":refs, "runtime":{"OIRP.dll":{}}}
+        target["System.Speech/10.0.16"] = {"runtime":{"runtimes/win/lib/net10.0/System.Speech.dll":{}}}
+        target[f"{sdk}/{version}"] = {"native":{self.WEBVIEW_FILES[3]:{}}}
+        for name in self.WEBVIEW_FILES[:2]:
+            target[f"{Path(name).stem}/{version}"] = {"runtime":{name:{"assemblyVersion":version}}}
+        libraries = {key:{} for key in target}
+        libraries[f"{sdk}/{version}"]["sha512"] = "sha512-fixture"
+        self.fixture(root+"OIRP.deps.json", json.dumps({
+            "runtimeTarget":{"name":rid}, "targets":{rid:target}, "libraries":libraries}))
         return root
 
     def test_windows_requires_runtime_and_rejects_extra_data(self):
@@ -208,13 +264,75 @@ class PackagingTests(unittest.TestCase):
         files = self.check_archive("windows-x64")
         self.assertIn("OIRP/OIRP.exe", files)
         self.assertEqual({k[5:] for k in files if k.startswith("OIRP/third-party/")}, set(WIN_NOTICES))
-        for name in ("private.json", "web/recording.wav", "personal.txt", ".env", "answers.zip"):
+        for name in (*self.WEBVIEW_FILES, "System.Speech.dll", "zh-Hans/System.Windows.Forms.resources.dll"):
+            self.assertIn("OIRP/"+name, files)
+        for name in ("private.json", "web/recording.wav", "personal.txt", ".env", "answers.zip",
+                     "Microsoft.Web.WebView2.Wpf.dll", "runtimes/win-x86/native/WebView2Loader.dll",
+                     "nested/Microsoft.Web.WebView2.Core.dll", "Extra.dll", "zh-Hans/Extra.resources.dll"):
             with self.subTest(name=name):
                 extra = self.fixture(root + name)
                 result = self.kit("windows-x64")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Unexpected release input", result.stderr)
                 extra.unlink()
+
+    def test_windows_requires_each_exact_webview2_component(self):
+        root = self.windows_files()
+        for name in self.WEBVIEW_FILES:
+            with self.subTest(name=name):
+                path = self.root / root / name
+                data = path.read_bytes()
+                path.write_bytes(data + b"!")
+                self.assertIn("Modified WebView2 file " + name, self.kit("windows-x64").stderr)
+                path.unlink()
+                self.assertIn(name, self.kit("windows-x64").stderr)
+                path.write_bytes(data)
+
+    def test_windows_rejects_mismatched_manifests(self):
+        root = self.windows_files()
+        manifest = self.root / root / "OIRP.deps.json"
+        original = manifest.read_text("utf-8")
+        sdk = "Microsoft.Web.WebView2"
+        package = sdk + "/1.2.3.4"
+        for change in ("package", "hash", "host", "loader", "localPath", "assembly", "architecture",
+                       "reference", "extra"):
+            with self.subTest(change=change):
+                deps = json.loads(original)
+                target = deps["targets"][deps["runtimeTarget"]["name"]]
+                if change == "package":
+                    deps["libraries"].pop(package)
+                elif change == "hash":
+                    deps["libraries"][package]["sha512"] = "sha512-other"
+                elif change == "host":
+                    target.pop(sdk+".WinForms/1.2.3.4")
+                elif change == "loader":
+                    target[package]["native"] = {"WebView2Loader.dll":{}}
+                elif change == "localPath":
+                    target[package]["native"][self.WEBVIEW_FILES[3]]["localPath"] = "other.dll"
+                elif change == "assembly":
+                    target[sdk+".Core/1.2.3.4"]["runtime"][self.WEBVIEW_FILES[0]]["assemblyVersion"] = "0.1"
+                elif change == "architecture":
+                    deps["runtimeTarget"]["name"] = ".NETCoreApp,Version=v10.0/win-x86"
+                elif change == "reference":
+                    target["OIRP/0.1.0"]["dependencies"][sdk+".Core"] = "1.2.3.5"
+                else:
+                    target[sdk+".Wpf/1.2.3.4"] = {}
+                manifest.write_text(json.dumps(deps), encoding="utf-8")
+                failure = self.kit("windows-x64")
+                self.assertNotEqual(failure.returncode, 0)
+                self.assertIn("win-x64 publish" if change == "architecture" else "WebView2", failure.stderr)
+        manifest.write_text(original, encoding="utf-8")
+        lock = self.root / "windows/packages.lock.json"
+        original = lock.read_text("utf-8")
+        for tfm in ("net10.0-windows7.0", "net10.0-windows7.0/win-x64"):
+            with self.subTest(tfm=tfm):
+                config = json.loads(original)
+                config["dependencies"][tfm]["Microsoft.Web.WebView2"]["resolved"] = "1.2.3.5"
+                lock.write_text(json.dumps(config), encoding="utf-8")
+                self.assertIn("WebView2 pins and lock", self.kit("windows-x64").stderr)
+        lock.write_text(original, encoding="utf-8")
+        (self.root / root / "coreclr.dll").unlink()
+        self.assertIn("Missing Windows binaries", self.kit("windows-x64").stderr)
 
     def test_lazy_pdf_runtime_must_be_present_in_the_kit(self):
         self.mac_files()
@@ -247,11 +365,12 @@ class PackagingTests(unittest.TestCase):
         for name in WIN_NOTICES:
             with self.subTest(name=name):
                 path = self.root / (root+name)
+                original = path.read_bytes()
                 path.unlink()
                 failure = self.kit("windows-x64")
                 self.assertNotEqual(failure.returncode, 0)
                 self.assertIn(name, failure.stderr)
-                self.fixture(root+name)
+                path.write_bytes(original)
         current = self.root / (root + "third-party/NET/10.0.16/LICENSE.TXT")
         self.fixture(root+"third-party/NET/10.0.15/LICENSE.TXT")
         # MSBuild may copy multiple cached runtime versions. Only ship the live one.
@@ -265,6 +384,7 @@ class PackagingTests(unittest.TestCase):
         cfg.write_text(cfg.read_text("utf-8").replace("10.0.16","10.0.15"),encoding="utf-8")
         self.assertIn("runtimepack",self.kit("windows-x64").stderr)
 
+    @patch.dict(os.environ, GITHUB_SHA="", OIRP_LOCAL_SOURCE="")
     def test_identical_kits_from_distinct_timestamps_and_checkout_line_endings(self):
         self.mac_files()
         self.windows_files()
@@ -284,12 +404,12 @@ class PackagingTests(unittest.TestCase):
                     self.assertEqual(kit.namelist(), sorted(kit.namelist()))
                     readme = kit.read("OIRP/README.md").decode()
                     self.assertIn("[Start](docs/distribution.md)", readme)
-                    self.assertIn("https://github.com/RC-9246/OIRP/blob/main/docs/validation.md", readme)
+                    self.assertIn("[Read](../OIRP-source/docs/validation.md)", readme)
                     self.assertIn('src="docs/images/icon.png"', readme)
                     self.assertIn("OIRP/docs/images/icon.png", kit.namelist())
                     deps = kit.read("OIRP/docs/dependencies.md").decode()
                     self.assertIn("[Home](../README.md)", deps)
-                    self.assertIn("/blob/main/docs/upstream.md#record", deps)
+                    self.assertIn("[Audit](../../OIRP-source/docs/upstream.md#record)", deps)
                 app.write_bytes(b"// test\r\n")
                 os.utime(app,(1700000000,1700000000))
                 self.check_archive(platform)
@@ -355,6 +475,10 @@ class PackagingTests(unittest.TestCase):
     def test_corresponding_source_and_licence_survive_packaging(self):
         self.mac_files()
         self.windows_files()
+        self.fixture("docs/dependencies.md", "[Audit](upstream.md#record)\n")
+        self.fixture("docs/distribution.md", '[Get](https://github.com/RC-9246/OIRP/releases) '
+                     '<a href="https://github.com/RC-9246/OIRP/releases">Downloads</a> '
+                     '[Earlier](https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.5)')
         sha = "abcd" * 10
         url = f"https://github.com/example/OIRP/archive/{sha}.zip"
         with patch.dict(os.environ, GITHUB_REPOSITORY="example/OIRP", GITHUB_SHA=sha):
@@ -370,14 +494,51 @@ class PackagingTests(unittest.TestCase):
                         self.assertIn("GPL-3.0-only", notice)
                         self.assertIn("WebView2-exception.txt", notice)
                         self.assertIn(url, notice)
+                        self.assertLess(notice.index(url), notice.index("GPL-3.0-only"))
+                        self.assertNotIn("/blob/main/CONTRIBUTING.md", notice)
                         if platform == "web":
-                            self.assertIn(url, kit.read("OIRP/index.html").decode())
+                            home = kit.read("OIRP/index.html").decode()
+                            self.assertIn(url, home)
+                            self.assertNotIn("/blob/main/", home)
+                        else:
+                            deps = kit.read("OIRP/docs/dependencies.md").decode()
+                            self.assertIn(f"https://github.com/example/OIRP/blob/{sha}/docs/upstream.md#record", deps)
+                            guide = kit.read("OIRP/docs/distribution.md").decode()
+                            self.assertEqual(guide.count("https://github.com/example/OIRP/releases"), 2)
+                            self.assertIn("https://github.com/RC-9246/OIRP/releases/tag/v0.1.0-alpha.5", guide)
                         for name in ("LICENSE", *UPSTREAM):
                             original = (SCRIPTS.parents[1] / name).read_text(encoding="utf-8")
                             if platform == "web":
                                 self.assertIn(original, notice)
                             else:
                                 self.assertEqual(kit.read("OIRP/" + name).decode(), original)
+
+    @patch.dict(os.environ, GITHUB_SHA="", OIRP_LOCAL_SOURCE="")
+    def test_local_kits_never_advertise_main_as_build_source(self):
+        self.mac_files()
+        self.windows_files()
+        commit, digest = "a" * 40, "b" * 64
+        for stamp in ("", commit + ":" + digest):
+            with patch.dict(os.environ, OIRP_LOCAL_SOURCE=stamp):
+                for platform in ("macOS-arm64", "windows-x64", "web"):
+                    with self.subTest(platform=platform, stamped=bool(stamp)):
+                        root = SCRIPTS.parents[1] if platform == "web" else self.root
+                        target = self.root / "kits"
+                        subprocess.run([sys.executable, str(SCRIPTS / "kit.py"), platform, str(target)],
+                                       cwd=root, check=True, capture_output=True)
+                        with zipfile.ZipFile(target / f"OIRP-{platform}.zip") as kit:
+                            path = "app/licences.txt" if platform == "web" else "NOTICE.md"
+                            notice = kit.read("OIRP/" + path).decode()
+                            self.assertIn("OIRP-source.zip", notice)
+                            self.assertEqual(commit in notice, bool(stamp))
+                            self.assertEqual(digest in notice, bool(stamp))
+                            if platform == "web":
+                                home = kit.read("OIRP/index.html").decode()
+                                self.assertIn('href="./app/licences.txt" data-build-source', home)
+                                self.assertNotIn('/tree/main" data-build-source', home)
+        for github, local in [("", "../private"), (commit, commit + ":" + digest)]:
+            with patch.dict(os.environ, GITHUB_SHA=github, OIRP_LOCAL_SOURCE=local):
+                self.assertIn("source reference", self.kit("macOS-arm64").stderr)
 
     def test_pages_is_static_and_rewrites_repository_links(self):
         site = self.root / "site"

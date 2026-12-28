@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Keep the word count visible when a writing answer wraps, including after an input method commits text. Keep the last line visible in compact windows.
+- Show unconfirmed results in the review and history screens. Retry local storage without resubmitting the test, recording again or sending another AI request.
+- Remove a result and its session recordings only after storage confirms deletion. Keep cancelled test starts out of the timer and history when a local change is delayed.
+- Confirm local saves in the practice pause dialog on desktop and Web. Retry a failed write without resuming the clock or replaying audio. A slow save leaves a warning and lets you resume after four seconds.
+
+- Keep answer choices and complete question numbers visible when jumping through Reading on smaller laptops.
+- Move single-use summary and sentence-ending words by mouse or keyboard, with notes attached. Returning a displaced word to the list leaves reusable matching questions available.
+- Check explicit single-use instructions against option counts and answer keys before a new sitting. Retain the previous controls when resuming older attempts.
+- Move review into the test window. Keep contrast, type size, navigation and the original timer. Preserve scroll when Listening changes part during review.
+- Use one navigation stop per multiple-answer group, preserve individual marks and disable unused checkboxes when the requested number is reached.
+- Grow long Writing responses in the desktop answer pane. Keep the word count clear of navigation and retain the editing position when switching tasks.
+
+- Show pending browser updates on the test desk. Finish the attempt, save drafts and export recordings before closing all OIRP windows to update.
+- Keep a short final audio phrase playing within the original deadline. Report missing tails and mark strict attempts reopened after expiry even when all sections are already due.
+- Flag fully silent integer PCM recordings and identical Listening files, including in previously checked papers. Keep drafts, previews and the other complete sections available during repairs.
+- Protect saved estimates from blank templates, delayed replies, partial replacement and failed second opinions. Find an unsaved review in Results and retry the save without sending answers again. Check explicit task numbers, transcript quotations and recording citations.
+- Align the Mac background timer with Listening transitions and silence retired players. An optional [Mac handoff test](docs/validation.md#reproduce-an-early-mac-track-change) checks the start of each recording with digital silence.
+- Distinguish incomplete drafts from usable sections and separate current validation errors from notes that still need a human check. Renumbering now carries unique answer references and gap labels along with each question.
+- Keep strict Listening open after a failed reload. Recover from an unexpected pause or a blocked start at the original deadline, and flag stalled speech when parts change. Web saves completed phrases to reduce repetition on reload. Exact word position still varies.
+
 ## 0.1.0-alpha.6 · Preview
 
 - OIRP now uses [GPL-3.0-only](LICENSE). The [previous MIT licence](licenses/OIRP-legacy-MIT.txt) still applies to OIRP copies through `ded662f`, including Alpha.1–Alpha.5. A [narrow linking exception](licenses/WebView2-exception.txt) covers the unmodified Microsoft WebView2 components. [Third-party terms](NOTICE.md) are unchanged.

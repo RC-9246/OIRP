@@ -59,7 +59,7 @@ After caching, try reloading offline. Keep one tab open in the foreground and le
 Select **Academic / Harbour** to open the paper list. Harbour is the default. **Bellhaven** is a General Training pilot with everyday and workplace texts, a longer passage, a letter and an essay. The two papers share Listening and Speaking. Neither has a standardised difficulty.
 
 Reserve **2 h 32 min** for three consecutive sections. Select **Exam mode → Start full test**, check the fictional ID and choose **My details are correct**. Use **Check headphones → Start test → Play** to start the clock. Each section submits at zero. The deadline keeps running through interruptions.
-For a shorter session, choose one section or switch to **Practice** to pause, replay audio or finish early. The test is in English. Use **中文** for Chinese menus and feedback.
+For a short trial, select **Practice** before starting a section. You can pause Listening, Reading or Writing, replay practice audio and finish early. Wait for **Progress saved on this device** before closing a paused session. If saving fails, keep the window open and select **Retry save**. Export any Speaking recordings you need before leaving. The test is in English. Use **中文** for Chinese menus and feedback.
 
 | Section | What to try |
 | --- | --- |
@@ -91,6 +91,8 @@ For a shorter session, choose one section or switch to **Practice** to pause, re
 ## Review with or without AI
 
 **Results** shows Listening and Reading marks from the answer key. Band conversions are approximate. You can export a private JSON report. Writing and Speaking feedback is off by default.
+
+If **Result not saved** appears, keep the window open and choose **Retry save**. You can still use **Export JSON** to keep your answers. Save any recordings separately as WAV before quitting. A retry writes the existing result locally without restarting the test or requesting another review.
 
 **Without a key**, open a saved Writing or Speaking result and choose **Manual review**. Copy the English or Chinese prompt, optionally save a Speaking WAV, then bring back the JSON reply. Check the quotations before saving. OIRP validates the attempt and computes the estimate locally. [Instructions and sample responses](docs/manual-grades.md)
 

@@ -24,7 +24,11 @@ In **PDF & text**, open a local PDF or UTF-8 TXT, or paste text. Select the pass
 
 ### Before an exam
 
-Match diagrams to static PNGs or enter verified chart data. Pair all four listening tracks in order and check playback and duration. Select **Use paper** to practise a complete, checked skill. For exam mode, resolve every gap and check all four skills. The four tracks must total 28–32 minutes including preview time. Expand each part, compare it with the source and tick its confirmation. Verify rights, keys and media before choosing **Approve for exam mode**. Check each new revision again.
+Check **Current validation issues** for missing keys or media. **Draft notes to verify** come from the original draft and remain after you attach a file. Compare each note with the source before removing it in **Sources & gaps**. If you renumber questions, their numbered source references and key labels follow unique old numbers. Check duplicate numbers and any numbers written in prose yourself.
+
+Match diagrams to static PNGs or enter verified chart data. Pair all four listening tracks in order and check playback and duration. Select **Use paper** to practise a complete, checked skill. For exam mode, resolve every gap and check all four skills. The four tracks must total 28–32 minutes including preview time. Leave out the [final two minutes for checking](https://takeielts.britishcouncil.org/what-is-ielts/how-it-works/test-format/listening). OIRP adds them after Part 4. If the last track ends in at least 120 seconds of exact digital silence in a single integer PCM WAV data chunk, it remains available for individual practice. Listen to the ending and replace the file before approving it. No audio is trimmed automatically. Check compressed recordings by ear. Expand each part, compare it with the source and tick its confirmation. Verify rights, keys and media before choosing **Approve for exam mode**. Check each new revision again.
+
+Listening practice and exam mode check even previously approved papers for identical audio files and fully silent integer PCM WAV files (8, 16, 24 or 32 bits). Replace the named parts in **Edit paper**, save the revision and check it again. You can keep the draft, preview its audio and practise other complete sections. Attempts already in progress keep their original deadlines. A check cannot detect every quiet, compressed or misordered recording. Listen to each track and verify its content yourself.
 
 ![Editing an original letter prompt](images/editor.png)
 
@@ -56,9 +60,13 @@ OIRP uses two original SVG masters drawn with closed paths. From the source root
 
 用 **PDF 与文本** 打开本地 PDF、UTF-8 文本或粘贴文字。选中原文，点**采用文字**，选目标字段，核对断行、页码和题号。点**预览修改**，按提示确认后再点**写入草稿**。补充题型、选项、字数限制和答案。保留原件，把疑点记入**来源与待补项**，未完成也可保存草稿。
 
+在**当前校验问题**中查看缺失的答案和媒体。**草稿中的待核对事项**来自原草稿，配对文件后仍会保留。请对照原件逐项确认，再到**来源与待补项**删除已解决的记录。重新编号时，题目和答案的来源及待补项标签会跟随唯一的旧题号。重复题号和备注正文中的数字需手动核对。
+
 ### 考试前核对
 
-配对静态 PNG 插图或录入已核实的图表数据。按顺序配对四段听力，逐一试听并确认时长。点**选择试卷**可练习已核对的完整单科。严格考试需四科完整、无待补项，四段听力含预读总计 28–32 分钟。展开各部分，对照原稿逐项勾选，确认授权、答案、插图和音轨后点**确认用于严格考试**。每个新版本须重新核对。
+配对静态 PNG 插图或录入已核实的图表数据。按顺序配对四段听力，逐一试听并确认时长。点**选择试卷**可练习已核对的完整单科。严格考试需四科完整、无待补项，四段听力含预读总计 28–32 分钟。请排除[最后两分钟的核对时间](https://takeielts.britishcouncil.org/what-is-ielts/how-it-works/test-format/listening)，OIRP 会在第四段后自动计时。若第四段为单一数据块的整数 PCM WAV，且末尾至少有 120 秒数字静音，仍可单科练习。请试听结尾并更换文件后再核准。系统不会自动裁剪。压缩音轨请自行试听核对。展开各部分，对照原稿逐项勾选，确认授权、答案、插图和音轨后点**确认用于严格考试**。每个新版本须重新核对。
+
+即使以前已核对，开始听力练习或新的严格考试前仍会检查重复文件以及整段数字静音的 8、16、24 或 32 位整数 PCM WAV。请在**编辑试卷**中更换提示所指的音轨，保存新版本后重新核对。草稿和历史保留，仍可试听音轨、练习已完成的其他科目。已开始的考试沿用原截止时间。请逐段试听，确认音量、内容和顺序。预检无法识别所有低音量、压缩录音或顺序错误。
 
 **管理**中可改本地显示名称、导入新版本、导出或删除。历史作答继续关联原版本。草稿保留来源记录、待补项和附件。完整试卷 v1 含答案和媒体，不含本人作答。请妥善保管导出的明文文件。删除需二次确认，会移除该卷全部版本，保留历史成绩。再次导入会创建新条目，无法自动恢复原有成绩关联。
 

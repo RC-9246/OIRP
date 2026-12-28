@@ -60,8 +60,8 @@ function simulation({voices, script=dialogue, speed=170, engineMode='normal'}={}
   };
   ctx.window=ctx;
   vm.runInNewContext(source,ctx);
-  return {ctx,advance,spoken,engine,unavailable,installed,listeners,
-    load:()=>ctx.browserTracks(),publish:list=>{voices=list;for(const fn of listeners)fn()},
+  return {ctx,advance,elapseWithoutTimers:ms=>{time+=ms},spoken,engine,unavailable,installed,listeners,
+    load:plan=>ctx.browserTracks(plan),publish:list=>{voices=list;for(const fn of listeners)fn()},
     active:()=>active,pending:()=>timers.size};
 }
 
@@ -101,7 +101,7 @@ for(const profile of [130,210,'mixed'])test('Four full parts, authored silences 
     s.advance(450000);
     assert.deepEqual(errors,[]);
     assert.equal(track.currentTime,450);
-    assert.ok(track.ended&&track.paused);
+    assert.ok(track.ended&&track.paused&&track.speechComplete);
     const entries=s.spoken.slice(first);
     let j=0;
     for(const line of dialogue[i]){
@@ -200,4 +200,126 @@ test('Explicit synthesis failure and hung engines are not accepted as playback',
     assert.ok(a.paused&&!a.ended&&!s.active());
     assert.equal(s.pending(),0);
   }
+});
+
+test('a suspended event loop cannot make a hung cue count as delivered',async()=>{
+  const s=simulation({engineMode:'hang'}),[a]=await s.load();
+  await a.play();
+  s.elapseWithoutTimers(450050);
+  assert.equal(a.ended,true);
+  assert.equal(a.speechComplete,false);
+  a.pause();s.advance(10);
+  assert.equal(s.pending(),0);
+});
+
+test('browser speech distinguishes denied permission from a failed engine',async()=>{
+  const s=simulation({engineMode:'reject'}),[a]=await s.load();
+  const errors=[];a.onerror=e=>errors.push(e.name);
+  await a.play();s.advance(30000);
+  assert.deepEqual(errors,['NotAllowedError']);
+  assert.ok(a.paused&&!s.active());
+});
+
+test('the confirmed speech cursor protects completed cues and real silence on a fresh page',async()=>{
+  const script=Array.from({length:4},()=>Array.from({length:75},(_,i)=>({
+    text:Array(15).fill('cue'+i).join(' '),speaker:'Daniel',gap:.3
+  })));
+  for(const [speed,elapsed] of [[210,5000],[130,30000]]){
+    const s=simulation({speed,script}),[a]=await s.load();
+    let mark;
+    a.oncue=value=>{mark={...value}};
+    await a.play();s.advance(elapsed);
+    assert.ok(mark&&mark.completed>0);
+    assert.equal(Object.keys(mark).sort().join(','),'completed,silentUntil');
+    const current=s.active().text.split(' ')[0];
+    a.pause();
+    const fresh=simulation({speed,script}),[b]=await fresh.load();
+    b.currentTime=elapsed/1000;
+    b.restoreProgress(mark);
+    await b.play();
+    assert.equal(fresh.active().text.split(' ')[0],current);
+    assert.equal(b.currentTime,elapsed/1000);
+    const silence=simulation({speed,script}),[c]=await silence.load();
+    c.currentTime=mark.silentUntil-.2;c.restoreProgress(mark);await c.play();
+    silence.advance(150);assert.ok(!silence.active());
+    silence.advance(60);assert.ok(silence.active().text.startsWith('cue'+mark.completed+' '));
+  }
+  const bad=simulation({script}),[d]=await bad.load();
+  for(const mark of [null,{completed:99,silentUntil:1},{completed:2,silentUntil:NaN},
+    {completed:2.1,silentUntil:1},{completed:1,silentUntil:451}])d.restoreProgress(mark);
+  await d.play();
+  assert.ok(bad.active().text.startsWith('cue0 '));
+});
+
+test('new speech uses bounded phrases without isolating the ends of the original lines',async()=>{
+  const s=simulation();
+  let weak=0;
+  for(const [i,t] of (await s.load()).entries()){
+    const start=s.spoken.length;
+    await t.play();s.advance(450000);
+    const phrases=s.spoken.slice(start).map(({u})=>u.text);
+    for(const line of dialogue[i]){
+      let rest=line.text;
+      while(rest){
+        const phrase=phrases.shift();
+        assert.ok(phrase&&rest.startsWith(phrase));
+        const n=phrase.split(' ').length;
+        assert.ok(n<=24&&phrase.length<=170);
+        if(phrase!==line.text)assert.ok(n>=4,'fragment: '+phrase);
+        rest=rest.slice(phrase.length).trimStart();
+        if(rest&&!/[.!?;:,–—][”’]?$/.test(phrase)){
+          weak++;
+          assert.match(rest,/^(that|where|which|when|who|before)\b/i);
+        }
+      }
+    }
+    assert.equal(phrases.length,0);
+    assert.equal(t.speechPlan,2);
+  }
+  assert.ok(weak<=2);
+  await assert.rejects(s.load(73),/version/i);
+  const bad=simulation({script:Array(4).fill([{speaker:'Daniel',text:'A'.repeat(171),gap:0}])});
+  await assert.rejects(bad.load(),/dialogue/i);
+});
+
+test('a saved cue index denotes the same text across a reload, including unversioned exams',async()=>{
+  // Fingerprints from 00f6f09. A completed index is relative to its original breakpoints.
+  const hashes=['7b6141d3b3e2734ff0c66bfeb8c4b68d556380e2945bbbb74ccf806360ed5000',
+    '5012c6ed4020bd37b28b4ffe2cb30f014a21935c1a59d03aa473a524a7f713d4',
+    '3cb106be140e22f19969c89c874fc665700208f86e8596926f614789bf601fe2',
+    '5f4be9ac1646a9f12662201501d5d1b53438f336d8f0e8f0e85182e549b8b0f0'];
+  for(const plan of [1,2]){
+    const s=simulation(),tracks=await s.load(plan);
+    for(const [i,t] of tracks.entries()){
+      const start=s.spoken.length,marks=[];
+      t.oncue=m=>marks.push(m);
+      await t.play();s.advance(450000);
+      const text=s.spoken.slice(start).map(({u})=>u.text);
+      if(plan===1)assert.equal(require('node:crypto').createHash('sha256').update(JSON.stringify(text)).digest('hex'),hashes[i]);
+      assert.equal(t.speechPlan,plan);
+      const fresh=simulation(),reopened=(await fresh.load(t.speechPlan))[i];
+      for(const index of [2,Math.floor(marks.length/2),marks.length-1]){
+        const mark=marks[index-1];
+        reopened.currentTime=mark.silentUntil;
+        reopened.restoreProgress(mark);
+        await reopened.play();
+        assert.equal(fresh.active().text,text[index]);
+        reopened.pause();
+      }
+    }
+  }
+});
+
+test('only the current utterance may confirm the start of a practice replay',async()=>{
+  const s=simulation(),[track]=await s.load();
+  let events=0;
+  track.onvoicestart=()=>{events++};
+  await track.play();const stale=s.active();track.pause();
+  track.currentTime=0;await track.play();const active=s.active();
+  assert.notEqual(stale,active);
+  assert.equal(events,0);
+  stale.onstart();assert.equal(events,0);
+  active.onstart();active.onboundary({name:'word',charIndex:0});
+  assert.equal(events,1);
+  track.pause();
 });

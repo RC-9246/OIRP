@@ -10,6 +10,7 @@ voice, the spoken text, then a gap in seconds. The 120 s final review is in the 
 """
 from __future__ import annotations
 import argparse
+import hashlib
 from array import array
 import json
 import os
@@ -63,6 +64,21 @@ def render(job):
         raise RuntimeError(f'{voice} produced incomplete or unexpectedly short audio')
     return data
 
+def signal(pcm):
+    """Check the final mix, excluding authored gaps. Not speech recognition."""
+    width = max(2, round(HZ / 50))
+    windows = len(pcm) // width
+    active = 0
+    for start in range(0, windows * width, width):
+        block = pcm[start:start+width]
+        # Check the AC component in each 20 ms window. A DC offset alone
+        # makes neither the whole utterance nor a single click acceptable.
+        energy = sum(x*x for x in block)*width - sum(block)**2
+        if energy >= (100*width)**2:
+            active += 1
+    return dict(windows=windows, active=active, peak=max(max(pcm), -min(pcm)),
+                clipped=pcm.count(32767)+pcm.count(-32768))
+
 def mix(lines, samples, output, track, rate):
     frames = SECONDS*HZ
     speech = sum(len(s)//2 for s in samples)
@@ -70,6 +86,7 @@ def mix(lines, samples, output, track, rate):
     ratio = (frames - silence) / speech
     if not .9 < ratio < 1.1:
         raise RuntimeError('Timed speech differs from target by over 10%. Check the installed voices.')
+    marks = []
     start = 0
     src = 0
     with wave.open(str(output),'wb') as out:
@@ -79,8 +96,6 @@ def mix(lines, samples, output, track, rate):
             if sys.byteorder=='big':
                 pcm.byteswap()
             gain = GAINS[line['speaker']]
-            if max(pcm)<200:
-                raise RuntimeError('Silent synthesis')
             # Rounding applies to cumulative frames. This preserves all planned
             # reading and checking gaps and avoids losing words at boundaries.
             target = round((src+len(pcm))*ratio)-round(src*ratio)
@@ -92,10 +107,14 @@ def mix(lines, samples, output, track, rate):
                 x = i*step
                 j = int(x)
                 adjusted.append(round(gain*(pcm[j]+(pcm[j+1]-pcm[j])*(x-j))))
+            stats = signal(adjusted)
+            if stats['active'] < 3 or stats['active'] * 10 < stats['windows']:
+                raise RuntimeError(f"Insufficient signal in {line['speaker']} synthesis on line {len(marks)+1}")
             if sys.byteorder=='big':
                 adjusted.byteswap()
             out.writeframesraw(adjusted.tobytes())
             gap = round(line['gap']*HZ)
+            marks.append(dict(start=start, length=target, gap=gap, speaker=line['speaker'], **stats))
             out.writeframesraw(bytes(gap*2))
             if line['gap']>=15:
                 print(f'  Part {track}, pause from {(start+target)/HZ:.1f} s for {gap/HZ:.0f} s',flush=True)
@@ -103,8 +122,9 @@ def mix(lines, samples, output, track, rate):
         if start!=frames:
             raise RuntimeError('Unexpected track duration')
     print(f'  Part {track}, voice rate {rate}, timing adjustment {(ratio-1)*100:+.2f}%',flush=True)
+    return marks
 
-def build(part,lines,dest,ffmpeg):
+def build(part,lines,dest,ffmpeg,*,audit=False):
     with tempfile.TemporaryDirectory(prefix='oirp-speech-') as root:
         tmp = Path(root)
         # Compact voices use discrete rate steps. Prefer the closest measured
@@ -133,28 +153,33 @@ def build(part,lines,dest,ffmpeg):
             rate=max(110,min(210,round(rate*actual/desired)))
         _,rate,samples=best
         source=tmp/'raw.wav'
-        mix(lines,samples,source,part,rate)
+        marks = mix(lines,samples,source,part,rate)
         if ffmpeg:
             encoded=tmp/'output.m4a'
             subprocess.run([ffmpeg,'-v','error','-nostdin','-i',str(source),'-c:a','aac',
                             '-b:a','64k','-movflags','+faststart','-y',str(encoded)],check=True)
             source=encoded
         shutil.copyfile(source,dest/f'part{part}{source.suffix}')
+        if audit:
+            report = dict(part=part, rate=rate, hz=HZ, lines=marks,
+                          sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+            (dest/f'part{part}.audit.json').write_text(json.dumps(report,indent=2)+'\n', encoding='utf-8')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output',type=Path)
     parser.add_argument('--part',type=int,choices=(1,2,3,4))
     parser.add_argument('--wav',action='store_true',help='write PCM WAV even if ffmpeg is installed')
+    parser.add_argument('--audit',action='store_true',help='force WAV and save per-line signal and timing measurements')
     args=parser.parse_args()
-    ffmpeg=None if args.wav else (os.environ.get('OIRP_FFMPEG') or shutil.which('ffmpeg'))
+    ffmpeg=None if args.wav or args.audit else (os.environ.get('OIRP_FFMPEG') or shutil.which('ffmpeg'))
     print('Rendering AAC' if ffmpeg else 'Rendering PCM WAV',flush=True)
     scripts=json.loads(Path(__file__).with_suffix('.json').read_text(encoding='utf-8'))
     args.output.mkdir(exist_ok=True,parents=True)
     for i,lines in enumerate(scripts,1):
         if not args.part or i==args.part:
             try:
-                build(i,lines,args.output,ffmpeg)
+                build(i,lines,args.output,ffmpeg,audit=args.audit)
             except RuntimeError as exc:
                 sys.exit(f'Listening Part {i} failed: {exc}. '
                          'Check the English voices in macOS System Settings, then run the installer again.')

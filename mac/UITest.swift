@@ -5,6 +5,7 @@ import WebKit
 /// Compiled only for the local test bundle, which has its own app ID and data directory.
 @MainActor
 final class Suite {
+    static let passive = ProcessInfo.processInfo.environment["OIRP_TEST_PASSIVE"] == "1"
     let output: URL
     let size: NSSize
     private let script: String
@@ -42,6 +43,13 @@ final class Suite {
                 exit(1)
             }
         }
+    }
+
+    // Compiled only in an isolated UI test bundle. Partial observations
+    // must never be confused with results.txt or a successful final verdict.
+    func checkpoint(_ text: String) throws {
+        guard !text.isEmpty, text.utf8.count <= 65536 else { throw BridgeError("Invalid clock observation.") }
+        try text.write(to: output.appendingPathComponent("timing-progress.json"), atomically: true, encoding: .utf8)
     }
 
     func finish(_ text: String) throws {

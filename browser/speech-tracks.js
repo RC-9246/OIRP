@@ -44,26 +44,67 @@
     return cast;
   }
 
+  // An active attempt stores a completed utterance count. Keep the old
+  // partition for attempts created before speech plans were versioned.
+  function legacyPhrases(words){
+    const result=[];
+    while(words.length){
+      let n=Math.min(24,words.length);
+      while(n>1&&words.slice(0,n).join(' ').length>170)n--;
+      if(n<words.length){
+        for(let k=n;k>=Math.ceil(n/2);k--){
+          if(/[.!?;:]$/.test(words[k-1])){n=k;break}
+        }
+      }
+      result.push(words.splice(0,n));
+    }
+    return result;
+  }
+
+  // Choose breaks for the entire line so a good early cut cannot leave an
+  // isolated word at the end. Every suffix has at most 24 candidates.
+  const clause=/^(and|but|because|or|when|who|which|with|where|if|while|as|instead|though|before|after|than|that|then|so)$/i;
+  const dangling=/^(a|an|the|as|from|that|in|to|and|by|on|rather|there|is|would|are|our|their|you|could|had|have|his|her|got)$/i;
+  function phrases(words){
+    const cost=Array(words.length+1).fill(Infinity),next=[];
+    cost[words.length]=0;
+    for(let i=words.length-1;i>=0;i--){
+      let width=-1;
+      for(let end=i+1;end<=Math.min(i+24,words.length);end++){
+        const last=words[end-1],n=end-i;
+        width+=1+last.length;
+        if(width>170)break;
+        let cut=0;
+        if(end<words.length&&!/[.!?;:][”’]?$/.test(last)){
+          cut=/[,–—]$/.test(last)?7:clause.test(words[end])?18:36;
+          if(dangling.test(last))cut+=75;
+        }
+        // Prefer sentences to commas to clause breaks. Discourage extra calls
+        // to the voice engine, very short phrases and badly imbalanced splits.
+        const score=cost[end]+8+cut+9*Math.max(0,5-n)**2+((n-17)/10)**2;
+        if(score<cost[i]){cost[i]=score;next[i]=end}
+      }
+    }
+    if(!Number.isFinite(cost[0]))throw Error('Invalid Web listening dialogue.');
+    const result=[];
+    for(let i=0;i<words.length;i=next[i])result.push(words.slice(i,next[i]));
+    return result;
+  }
+
   // Bound utterance size for engines that stall on long paragraphs. Attach the
   // authored silence to the end of each line, never to an internal break.
-  function cues(lines,cast){
+  function cues(lines,cast,plan){
     if(!Array.isArray(lines)||!lines.length)throw Error('Missing Web listening dialogue.');
     const list=[];
     for(const {text,speaker,gap} of lines){
       if(!text?.trim()||!Object.hasOwn(cast,speaker)||!Number.isFinite(gap)||gap<0||gap>30)
         throw Error('Invalid Web listening dialogue.');
       const words=text.trim().split(/\s+/);
-      while(words.length){
-        let n=Math.min(24,words.length);
-        while(n>1&&words.slice(0,n).join(' ').length>170)n--;
-        if(n<words.length){
-          for(let k=n;k>=Math.ceil(n/2);k--){
-            if(/[.!?;:]$/.test(words[k-1])){n=k;break}
-          }
-        }
-        // One-voice installations still need distinguishable conversation turns.
-        const pitch=cast.Daniel===cast.Karen?({Daniel:.91,Karen:1.08,Samantha:1.05,Moira:1})[speaker]:1;
-        list.push({words:words.splice(0,n),voice:cast[speaker],pitch,gap:words.length?0:gap});
+      const parts=plan===1?legacyPhrases(words):phrases(words);
+      // One-voice installations still need distinguishable conversation turns.
+      const pitch=cast.Daniel===cast.Karen?({Daniel:.91,Karen:1.08,Samantha:1.05,Moira:1})[speaker]:1;
+      for(const [i,part] of parts.entries()){
+        list.push({words:part,voice:cast[speaker],pitch,gap:i===parts.length-1?gap:0});
       }
     }
     let count=0,silence=0;
@@ -82,7 +123,7 @@
     return list;
   }
 
-  function makeTrack(engine,list){
+  function makeTrack(engine,list,speechPlan){
     const pace=new Map();
     let offset=0, wall=0, monotonic=0, volume=1, running=false;
     let index=0, word=0, waitUntil=0, current=null, timer, guard;
@@ -99,6 +140,29 @@
       if(!cue){waitUntil=PART;return}
       if(t<cue.start)waitUntil=cue.start;
       else word=Math.min(cue.words.length-1,Math.floor((t-cue.start)/(cue.end-cue.start)*cue.words.length));
+    }
+    // An engine's actual pace can differ from the nominal script. On reload
+    // anchor the remaining words to the last confirmed cue and preserve its
+    // authored silence. Never move the exam clock or rewind a running voice.
+    function restoreProgress(mark){
+      if(running||!mark)return;
+      const {completed,silentUntil}=mark;
+      if(!Number.isInteger(completed)||completed<1||completed>list.length||
+         !Number.isFinite(silentUntil)||silentUntil<0||silentUntil>PART||
+         silentUntil>offset+list[completed-1].gap+.05)return;
+      index=completed;word=0;waitUntil=silentUntil;
+      if(index===list.length||offset<=silentUntil)return;
+      const first=list[index];
+      const perWord=Math.max(0,(PART-silentUntil-first.gaps-RESERVE)/first.remaining);
+      while(index<list.length&&offset>waitUntil){
+        const cue=list[index],end=waitUntil+perWord*cue.words.length;
+        if(offset<end){
+          word=Math.min(cue.words.length-1,Math.floor((offset-waitUntil)/perWord));
+          return;
+        }
+        waitUntil=end+cue.gap;
+        index++;
+      }
     }
     function stop(){
       if(!running)return;
@@ -117,10 +181,12 @@
     function fail(reason){
       if(!running)return;
       stop();
-      track.onerror?.(Error('Local speech interrupted: '+reason));
+      const error=Error('Local speech interrupted: '+reason);
+      if(reason==='not-allowed')error.name='NotAllowedError';
+      track.onerror?.(error);
     }
     function next(){
-      try{advance()}catch(error){fail(error.message)}
+      try{advance()}catch(error){fail(error.name==='NotAllowedError'?'not-allowed':error.message)}
     }
     function advance(){
       if(!running)return;
@@ -149,7 +215,16 @@
       const target=Math.max(.2,seconds*words.length);
       u.rate=clamp((pace.get(c.voice)??60/170)*words.length/target,.62,1.85);
       current={u,start:at,count:words.length,target};
+      // A queued utterance can still be refused. A practice replay starts
+      // only when the current voice reports delivery, never on enqueue.
+      const started=()=>{
+        if(current?.u!==u||current.started)return;
+        current.started=true;
+        track.onvoicestart?.();
+      };
+      u.onstart=started;
       u.onboundary=e=>{
+        started();
         if(current?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex))return;
         current.boundary=clamp(u.text.slice(0,e.charIndex).trim().split(/\s+/).filter(Boolean).length,0,words.length-1);
       };
@@ -165,6 +240,7 @@
         index++;word=0;
         if(index===list.length&&end+c.gap>PART+.001)return fail('the voice exceeded its time budget');
         waitUntil=end+c.gap;
+        track.oncue?.({completed:index,silentUntil:waitUntil});
         next();
       };
       timer=setTimeout(()=>fail('local voice did not respond'),Math.max(12000,target*2600+4000));
@@ -180,7 +256,8 @@
       next();
     }
     const track={
-      duration:PART, seeking:false, onerror:null,
+      duration:PART, speechPlan, seeking:false, onvoicestart:null, onerror:null, oncue:null, restoreProgress,
+      get speechComplete(){return index===list.length&&!current},
       // A headphone check must exercise the same local narrator as the first cue.
       get firstVoice(){return list[0].voice},
       get paused(){return !running},
@@ -201,10 +278,11 @@
     };
     return track;
   }
-  globalThis.browserTracks=async()=>{
+  globalThis.browserTracks=async(plan=2)=>{
+    if(plan!==1&&plan!==2)throw Error('Unsupported Web listening speech plan version.');
     const script=globalThis.OIRPScript;
     if(!Array.isArray(script)||script.length!==4)throw Error('Missing Web listening script.');
     const engine=globalThis.speechSynthesis,cast=await localVoices(engine);
-    return script.map(part=>makeTrack(engine,cues(part,cast)));
+    return script.map(part=>makeTrack(engine,cues(part,cast,plan),plan));
   };
 })();

@@ -324,3 +324,73 @@
 @media (prefers-reduced-motion:reduce) {
   .q-sheet .q-match-grid tbody td { transition:none; }
 }
+
+/* Single-use word banks. Retain the annotation order in the document and
+   the original space for each placed choice, including its highlighted words. */
+.q-sheet .q-chip.q-used { cursor: default; opacity: .62; -webkit-user-drag: none; }
+.q-sheet .q-tokens { display: flex; flex-direction: column; }
+.q-sheet .q-tokens .q-bank { order: 1; margin: 1em 0 0; border-radius: 5px; }
+.q-sheet .q-tokens .q-bank-list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .375em; padding: .1875em; }
+.q-sheet .q-tokens.q-kind-endings .q-bank-list { flex-direction: column; }
+.q-sheet .q-tokens .q-chip,
+.q-sheet .q-tokens .q-grip {
+  align-items: center; justify-content: center; gap: .375em; cursor: move;
+  border: 1px solid var(--q-edge); border-radius: 4px; color: var(--q-ink);
+  background: var(--q-bg); font-size: 1em; line-height: 1.25; padding: .0625em .4em;
+  max-width: 100%; text-align: left; overflow-wrap: anywhere;
+}
+.q-sheet .q-tokens .q-chip { width: max-content; min-height: 1.6875em; }
+.q-sheet .q-tokens .q-chip .q-letter { min-width: 0; }
+.q-sheet .q-tokens .q-chip.q-used { visibility: hidden; }
+.q-sheet .q-tokens .q-drop {
+  display: inline-grid; grid-template-columns: minmax(0,1fr); align-items: stretch;
+  width: var(--q-slot, 10em); max-width: 100%; vertical-align: middle;
+  border-radius: 5px; gap: 0;
+}
+.q-sheet .q-tokens .q-select, .q-sheet .q-tokens .q-grip {
+  grid-area: 1/1; width: 100%; min-width: 0; margin: 0; max-width: 100%;
+}
+.q-sheet .q-tokens .q-select {
+  height: 1.6875em; appearance: none; -webkit-appearance: none; font-weight: 700;
+  text-align: center; text-align-last: center; padding: 0; border: 1px dashed var(--q-ink); border-radius: 5px;
+}
+.q-sheet .q-tokens .q-select option { text-align: left; font-weight: normal; }
+.q-sheet .q-tokens .q-drop.current .q-select { border: 2px dashed var(--q-field-focus); }
+.q-sheet .q-tokens .q-grip { display:flex; position:relative; min-height:1.375em; }
+.q-sheet .q-tokens .q-drop:has(.q-grip:not([hidden])) .q-select { opacity:0; height:1.375em; }
+.q-sheet .q-tokens .q-drop.current .q-grip { border-color: var(--q-field-focus); }
+.q-sheet .q-tokens :is(.q-chip,.q-grip):hover { border-color: var(--q-active); box-shadow:0 1px 4px #0003; }
+.q-sheet .q-tokens .q-item .q-select:focus { outline: 0; }
+.q-sheet .q-tokens .q-drop:has(.q-grip:not([hidden])):focus-within,
+.q-sheet .q-tokens .q-chip:focus-visible { outline: 2px solid var(--q-active); outline-offset:2px; }
+@media (forced-colors: active) {
+  .q-sheet .q-tokens .q-drop:focus-within { outline: 2px solid Highlight; }
+}
+@container questions (max-width: 30em) {
+  .q-sheet .q-tokens .q-line { padding-block: .1em; }
+  .q-sheet .q-tokens .q-bank { margin-top: .4em; }
+  .q-sheet .q-tokens.q-kind-summary .q-chip { padding-inline: .25em; gap: .25em; }
+  .q-sheet .q-tokens.q-kind-summary .q-bank-list { column-gap: .25em; }
+  .q-sheet .q-tokens.q-kind-endings .q-bank { order: 0; }
+}
+.q-sheet .q-tokens :is(.q-chip,.q-grip).q-dragging { opacity:.3; }
+.q-sheet .q-tokens .q-drop.q-over .q-grip { opacity:.5; }
+#exam[data-contrast=normal] .q-sheet .q-tokens .q-chip { border-color:#919191; }
+#exam[data-contrast=normal] .q-sheet .q-tokens :is(.q-chip,.q-grip):hover { border-color:#0e98f0; }
+#exam[data-contrast=normal] .q-sheet .q-tokens .q-drop:not(.current) .q-select { border-color:#333; }
+#exam[data-contrast=normal] .q-sheet .q-tokens .q-over { outline:0; background-color:rgb(0 0 0 / 10%); }
+#exam[data-contrast=normal] .q-sheet .q-tokens .q-over .q-select { background-color:transparent; }
+#exam[data-contrast=normal] .q-sheet .q-tokens .q-drop.q-over:has(.q-grip:not([hidden])) { background-color:rgb(0 0 0 / 25%); }
+
+/* Use the native picker on touch screens, including occupied fields. */
+@media (any-pointer: coarse) {
+  .q-sheet .q-tokens .q-drop:has(.q-grip:not([hidden])) .q-select {
+    opacity: 1; height: auto; min-height: 2.25em; appearance: auto; -webkit-appearance: auto;
+    color: transparent; background: var(--q-bg);
+  }
+  .q-sheet .q-tokens .q-select option { color: var(--q-ink); background: var(--q-bg); }
+  .q-sheet .q-tokens .q-drop .q-grip { width: calc(100% - 1.6em); }
+}
+@media (pointer: coarse) {
+  .q-sheet .q-tokens .q-drop .q-grip { pointer-events: none; }
+}

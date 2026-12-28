@@ -198,7 +198,7 @@
             const raw=await call('loadPaper');
             if(raw!=='') {
               const legacyHash=await digest(raw);
-              const draft=Drafts.parse(Core.validate(JSON.parse(raw)));
+              const draft=Drafts.parse(Core.readV1(JSON.parse(raw)));
               await append(draft,null,{migrated:true,legacyHash,
                 legacyId:isLegacy(legacyId)?legacyId:null});
             }
@@ -249,10 +249,13 @@
           return {title:title.trim(),alias:true};
         });
       },
-      approve(key) {
+      approve(key,reviewedTracks) {
         return change(key,async entry=>{
-          if(!entry.complete || !Drafts.inspect(await body(entry)).complete)
+          const draft=await body(entry);
+          if(!entry.complete || !Drafts.inspect(draft).complete)
             throw Error('Complete and check every section before approval.');
+          const [issue]=PaperMedia.trackIssues(draft.paper.listening,reviewedTracks);
+          if(issue)throw Error(PaperMedia.trackMessage(issue));
           return {approved:true};
         });
       },

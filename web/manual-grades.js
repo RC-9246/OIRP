@@ -166,8 +166,8 @@ P 发音。仅在实际听到时评估可理解程度、听者负担、节奏、
           '本包仅含转写文本。只评 LR 和 GRA，逐字引用转写中的连续短句。FC 和 P 必须保留 null。不得推断发音、实际流利度、停顿、重音或口音。'):
         t('Listen to the attached WAVs in order. If you cannot hear a file, never claim that you did. No audible evidence means no rating. If a transcript is attached, each quote must also appear in it verbatim. If the audio and transcript conflict, abstain and explain why. Use each recording’s clip ID and matching part. Skip clip:null. For each rating put a short phrase actually heard in evidence, with part, clip, start and end as numbers. Use seconds relative to that clip, 0 ≤ start < end ≤ seconds. Cite at least 0.5 seconds with sustained sound. If given one OIRP-interview.wav, its clips follow position order without gaps. Subtract the corresponding offset from each time in that file. Never cite a different clip or a silent interval. Cite all three parts across the rated criteria for a complete estimate. For FC and P describe a concrete audible feature and its effect.',
           '按顺序听所附的 WAV。听不到时请明确留空，即使有转写也不能代替实际听辨。若附上转写稿，引用还必须逐字出现在稿中。转写与录音冲突时请留空并说明原因。按清单中的 clip 编号和对应 part 定位，跳过 clip 为 null 的片段。每个给分项在 evidence 引用实际听到的短语，填写数字 part、clip、start、end。起止时间以该片段开头为零点，单位秒，0 ≤ start < end ≤ seconds。每次引用至少 0.5 秒，并包含持续可听的声音。若只附 OIRP-interview.wav，则各片段按 position 顺序无间隔拼接，需从整场时间减去对应的 offset。禁止引用其他片段或静音区间。完整估分要求各项引用合计覆盖三个阶段。FC 和 P 还需说明听到的具体现象及影响。'),
-      t('For a rating, quote at least two complete words with four or more letters or digits in total. For a very short Band 1 writing attempt you may instead quote the entire answer. Both reason and next must each give specific feedback in at least two substantive words and eight letters or at least four Chinese characters. A spelling correction can still target one word.',
-        '给分时引用至少两个完整词，字母和数字共至少四个。极短的 1 分写作可改引作答全文。reason 和 next 均需具体，各用至少四个汉字，或至少两个实词且合计至少八个字母。另列的拼写修改仍可只针对一个词。'),
+      t('For a rating, quote at least two complete words with four or more letters or digits in total. For a very short Band 1 writing attempt you may instead quote the entire answer. Both reason and next must each give specific feedback in at least two substantive words and eight letters or at least four Chinese characters. A correction may target a single word or punctuation. Keep words and numbers whole.',
+        '给分时引用至少两个完整词，字母和数字共至少四个。极短的 1 分写作可改引作答全文。reason 和 next 均需具体，各用至少四个汉字，或至少两个实词且合计至少八个字母。修改建议可针对一个词或标点，请完整引用单词或数字。'),
       t('Return only one JSON object matching the template below. Keep format, version, binding, skill, mode, task numbers and every key exactly. Do not return totals, Markdown, explanations outside JSON or extra fields. Replace each supported band with a number 1–9 in 0.5 steps, confidence with "medium" or "high", evidence with the quote (≤400 characters), reason with a specific explanation (≤1200) and next with a practical improvement (≤1000). When uncertain use null, "low", an explanatory reason and empty evidence and next. Leave any location fields null for unscored criteria. Never invent evidence. In each errors array include at most three genuine corrections like {"original":"exact words","revision":"minimal English correction","why":"explanation"}. Use an exact quote from that response or cited audio evidence, keep fields within 350, 500 and 600 characters respectively. Leave [] if none.',
         '仅返回一个符合下方模板的 JSON 对象。保留 format、version、binding、skill、mode、task 编号及全部键名。不要返回总分、Markdown、额外字段或 JSON 以外的文字。有依据时 band 填 1 至 9 之间的数字，步长 0.5，confidence 填 "medium" 或 "high"。evidence 填原文引语（至多 400 字符），reason 给出针对性解释（至多 1200），next 写明可操作的改进建议（至多 1000）。依据不足时用 null 和 "low"，在 reason 说明原因，evidence 与 next 留空字符串，定位字段如有则为 null。不要捏造证据。每个 errors 数组至多放三处真实问题，例如 {"original":"原始英文","revision":"最小英文修改","why":"修改理由"}。original 须来自本题作答或已引用的音频证据，三个字段分别至多 350、500、600 字符。没有确切问题时保留 []。'),
       t('JSON response template','JSON 返回模板')+'\n'+JSON.stringify(example(packet,lang)),
@@ -275,9 +275,9 @@ P 发音。仅在实际听到时评估可理解程度、听者负担、节奏、
         field(e.revision,500,at+'.revision');
         field(e.why,600,at+'.why');
         need(clean(e.original)!==clean(e.revision)&&
-          (audio?verifiedQuotes.some(span=>quoted(span,e.original)):quoted(answer,e.original)),at,
-          'Quote the corresponding answer or cited audio evidence and supply a distinct correction.',
-          '请引用对应作答或已定位的录音证据，修改前后不可相同。');
+          Grader.localReview.correctionOK(answer,e.original,audio?verifiedQuotes:null),at,
+          'Quote the matching answer or cited audio without splitting words or numbers. Supply a distinct correction.',
+          '请引用对应作答或已定位的录音证据，不可截取单词或数字的一部分，修改前后不可相同。');
       }
     }
   }

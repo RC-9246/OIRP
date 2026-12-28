@@ -7,6 +7,10 @@
 (() => {
   'use strict';
   const panes = new WeakMap();
+  // A bank choice keeps its original word offsets even when its visible text
+  // moves. The source is a size-preserving placeholder until the choice returns.
+  const placedLabels = new WeakMap();
+  const annotationTarget = block => placedLabels.get(block) || block;
   const roman = 'i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx xxi xxii xxiii xxiv xxv xxvi'.split(' ');
   const verdicts = {tfng: ['TRUE', 'FALSE', 'NOT GIVEN'], ynng: ['YES', 'NO', 'NOT GIVEN']};
   const code = (kind, index) => kind === 'headings' ? roman[index] : String.fromCharCode(65 + index);
@@ -144,7 +148,7 @@
     return true;
   }
 
-  function focus(root, n, scrollTo) {
+  function focus(root, n, scrollTo, keepFocus = false) {
     const state = panes.get(root);
     n = Number(n);
     const target = state?.questions.get(n);
@@ -152,7 +156,7 @@
     const control = target.row.querySelector('input:checked') || target.row.querySelector('input,select');
     if (!control) return false;
     state.activate(n);
-    control.focus({preventScroll:true});
+    if (!keepFocus) control.focus({preventScroll:true});
     // Restrict all movements to the answer pane and (for wide tables) its
     // horizontal scroller. The passage, toolbar and question strip stay put.
     if (root.clientHeight) {
@@ -175,7 +179,28 @@
         // Keep the prompt visible when the blank wraps onto a later line.
         const inline = !showHeading && control.classList.contains('q-input') &&
           field.top >= row.top && field.top - row.top < field.bottom - field.top;
-        const y = atStart ? 0 : root.scrollTop + (inline ? field.top : first) - pane.top - 2;
+        let y = atStart ? 0 : root.scrollTop + (inline ? field.top : first) - pane.top - 2;
+        const bank = section.querySelector('.q-bank-list');
+        if (bank && control.tagName === 'SELECT') {
+          // If the full heading cannot fit, prefer the list and the answer.
+          // For a very tall list retain as much as fits above the current row.
+          // In compact mode the arrows are docked outside the scroll pane.
+          const arrows = root.closest('#exam')?.querySelector('.arrows')?.getBoundingClientRect();
+          const floor = Math.min(pane.top + root.clientHeight,
+            arrows?.top > pane.top && arrows.left < field.right ? arrows.top : Infinity) - 8;
+          const list = bank.getBoundingClientRect();
+          const end = box.bottom - box.top <= floor - pane.top - 4 ? box.bottom : field.bottom;
+          if (list.top < field.top && (!showHeading || end + root.scrollTop - y > floor)) {
+            const anchor = Math.max(list.top - 4, end - (floor - pane.top));
+            y = root.scrollTop + Math.min(anchor, field.top - 3) - pane.top;
+          } else if (list.top >= field.bottom) {
+            // Text tokens come after their blanks. Retain the whole prompt
+            // when there is room, and never scroll beyond the focused answer.
+            const need = root.scrollTop + list.bottom - (pane.top + root.clientHeight - 4);
+            const latest = root.scrollTop + Math.min(box.top,field.top) - pane.top - 2;
+            y = Math.max(y,Math.min(need,latest));
+          }
+        }
         scrollTo(root, Math.max(0, Math.min(y, root.scrollHeight - root.clientHeight)));
       } else if (first < top || showHeading && box.bottom > bottom) {
         root.scrollTop = Math.max(0, root.scrollTop + first - top);
@@ -190,7 +215,7 @@
     return true;
   }
 
-  function render(root, part, responses, onChange, onActive, changeBatch) {
+  function render(root, part, responses, onChange, onActive, changeBatch, {original=false,legacy=false}={}) {
     const doc = root.ownerDocument;
     const id = ++serial;
     const container = el('div', 'q-sheet');
@@ -263,8 +288,10 @@
       const values = () => widgets.filter(input => input.checked).map(input => input.value);
       const update = () => {
         const chosen = values();
-        if (multi) note.textContent = chosen.length + ' of ' + g.pick + ' selected';
-        else clear.hidden = !chosen.length;
+        if (multi) {
+          for (const input of widgets) input.disabled = !input.checked && chosen.length >= g.pick;
+          note.textContent = chosen.length + ' of ' + g.pick + ' selected';
+        } else clear.hidden = !chosen.length;
       };
       function reset() {
         for (const input of widgets) input.checked = false;
@@ -299,11 +326,8 @@
         input.addEventListener('keydown', event => {
           if (event.key !== 'Delete' && event.key !== 'Backspace') return;
           event.preventDefault();
-          if (multi) {
-            input.checked = false;
-            onChange(n, values());
-            update();
-          } else reset();
+          // Native checkboxes toggle with Space. Delete must not remove a choice.
+          if (!multi) reset();
         });
       }
       if (!multi) head.append(clear);
@@ -318,23 +342,139 @@
     function makeBank(section, g) {
       const codes = g.options.map((_, i) => code(g.kind, i));
       const shortLabels = g.options.every((label,i) => label === codes[i] || label === 'Paragraph ' + codes[i]);
+      // Only the original papers or an explicit final author instruction opt
+      // in. Neither the paper ID nor the correct answers determine availability.
+      const explicit = !legacy && globalThis.Core?.singleUse?.(g);
+      const tokens = !legacy && (original || explicit) && ['summary','endings'].includes(g.kind);
+      const once = tokens || explicit || (!legacy && original && g.kind === 'headings');
       const bank = el('div', 'q-bank' + (shortLabels ? ' q-bank-short' : ''));
       const list = el('div','q-bank-list');
-      const slots = new Map();
+      const slots = new Map(), assigned = new Map(), sources = new Map();
       const status = el('span','q-sr');
       status.setAttribute('role','status');
-      bank.append(el('div','q-hint','Drag an option to a box or use the drop-down list.'),list,status);
+      const hint = el('div','q-hint',tokens ?
+        'Drag a choice or focus it and use the arrow keys. Delete returns it to the list.' :
+        'Drag an option to a box or use the drop-down list.');
+      if (tokens) {
+        section.classList.add('q-tokens');
+        hint.classList.add('q-sr');
+      }
+      bank.append(hint,list,status);
       section.append(bank);
       let dragged = null;
       function stop() {
         dragged = null;
-        section.querySelectorAll('.q-over').forEach(node => node.classList.remove('q-over'));
+        section.querySelectorAll('.q-over,.q-dragging').forEach(node => node.classList.remove('q-over','q-dragging'));
+      }
+      const used = value => once && value && [...assigned.values()].includes(value);
+      function moveLabel(source,value) {
+        const label = source.querySelector('[data-annotate]');
+        if (!label) return;
+        const owner = [...assigned].find(([,choice]) => choice === value);
+        let current = placedLabels.get(label);
+        if (!owner) {
+          if (current) {
+            label.replaceChildren(...current.childNodes);
+            placedLabels.delete(label);
+          }
+          return;
+        }
+        const grip = slots.get(owner[0]).parentElement.querySelector('.q-grip');
+        if (!current) {
+          current = el('span','q-placed');
+          const copy = label.textContent;
+          current.append(...label.childNodes);
+          label.textContent = copy;
+          placedLabels.set(label,current);
+        }
+        if (current.parentElement !== grip) grip.replaceChildren(current);
+      }
+      function refresh() {
+        if (!once) return;
+        const taken = new Set(assigned.values());
+        for (const [value,node] of sources) {
+          const free = !taken.has(value);
+          node.draggable = free;
+          node.classList.toggle('q-used',!free);
+          if (tokens) {
+            node.tabIndex = free ? 0 : -1;
+            moveLabel(node,value);
+          }
+          node.setAttribute('aria-disabled',String(!free));
+        }
+        for (const [n,select] of slots) {
+          for (const opt of select.options) {
+            opt.disabled = Boolean(opt.value && assigned.get(n) !== opt.value && taken.has(opt.value));
+          }
+        }
+      }
+      function display(n,value) {
+        const control = slots.get(n);
+        control.value = value;
+        assigned.set(n,control.value);
+        const grip = control.parentElement.querySelector('.q-grip');
+        grip.hidden = !control.value;
+        if (tokens) {
+          grip.textContent = control.value ? g.options[codes.indexOf(control.value)] : '';
+          grip.setAttribute('aria-label','Question '+n+', '+grip.textContent+'. Arrow keys to move. Delete to return.');
+        }
+      }
+      function place(from,n,value,keyboard=false) {
+        if (!mounted() || !value || from === n || (from ? assigned.get(from) !== value : used(value))) return;
+        // Commit both changes in one deadline check. Word tokens return
+        // displaced choices to the list. The older letter boxes allow swaps.
+        const entries = [];
+        if (from) entries.push([from, n && !tokens ? assigned.get(n) : '']);
+        if (n) entries.push([n, value]);
+        if (changeBatch) {
+          if (changeBatch(entries) === false) return;
+        } else {
+          for (const [key,next] of entries) {
+            if (!mounted() || onChange(key,next) === false) return;
+          }
+        }
+        if (!mounted()) return;
+        for (const [key,next] of entries) display(key,next);
+        refresh();
+        state.activate(n || from);
+        status.textContent = n ? 'Question ' + n + ', ' + value : 'Question ' + from + ' cleared.';
+        if (keyboard) {
+          const node = n ? slots.get(n).parentElement.querySelector('.q-grip') : sources.get(value);
+          // A saved draft may contain the same choice twice. Keep the
+          // remaining copy intact and focus the cleared slot in that case.
+          (node.tabIndex === 0 ? node : slots.get(from)).focus();
+        }
+      }
+      function keys(node,read) {
+        node.tabIndex = 0;
+        node.addEventListener('keydown', e => {
+          if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          const {value,from} = read();
+          if (!value) return;
+          const clear = e.key === 'Delete' || e.key === 'Backspace';
+          const reverse = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+          if (!clear && !reverse && e.key !== 'ArrowRight' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          if (clear) {
+            if (from) place(from,null,value,true);
+            return;
+          }
+          const order = [...slots.keys()];
+          if (reverse) order.reverse();
+          const next = order.slice(order.indexOf(from)+1).find(n=>!assigned.get(n));
+          if (next || from) place(from,next || null,value,true);
+        });
       }
       function source(node, read) {
         node.draggable = true;
+        if (tokens) keys(node,read);
         node.addEventListener('dragstart', event => {
-          dragged = read();
-          if (!dragged.value) { stop(); event.preventDefault(); return; }
+          const origin = read();
+          if (!mounted() || !origin.value || !node.draggable || (!origin.from && used(origin.value))) {
+            stop(); event.preventDefault(); return;
+          }
+          dragged = origin;
+          node.classList.add('q-dragging');
           if (event.dataTransfer) {
             event.dataTransfer.setData('application/x-oirp-answer', dragged.value);
             event.dataTransfer.effectAllowed = dragged.from ? 'move' : 'copy';
@@ -355,54 +495,66 @@
         node.addEventListener('drop', event => {
           event.preventDefault();
           if (!dragged || dragged.from === n) return;
-          const from = dragged.from, value = dragged.value;
+          const {from,value} = dragged;
           stop();
-          if (!mounted()) return;
-          // The host checks one deadline for the entire move, including both
-          // sides of a swap. A rejected drop must not reactivate an old pane.
-          const entries = [];
-          if (from) entries.push([from, n ? slots.get(n).value : '']);
-          if (n) entries.push([n, value]);
-          if (changeBatch) {
-            if (changeBatch(entries) === false) return;
-          } else {
-            for (const [key,next] of entries) {
-              if (!mounted() || onChange(key,next) === false) return;
-            }
-          }
-          if (!mounted()) return;
-          for (const [key,next] of entries) display(key,next);
-          state.activate(n || from);
-          status.textContent = n ? 'Question ' + n + ', ' + value : 'Question ' + from + ' cleared.';
+          place(from,n,value);
         });
-      }
-      function display(n,value) {
-        const control = slots.get(n);
-        control.value = value;
-        control.parentElement.querySelector('.q-grip').hidden = !value;
       }
       zone(bank, null);
       for (const [i,label] of g.options.entries()) {
         const item = el('div','q-chip');
-        item.append(el('b','q-letter',codes[i]));
-        if (!shortLabels) item.append(text(label));
-        item.title = 'Drag ' + codes[i] + ' to an answer box';
+        if (tokens) {
+          if (!shortLabels) item.append(el('b','q-letter',codes[i]));
+          item.append(shortLabels ? el('span','',label) : text(label));
+          item.setAttribute('aria-label',codes[i]+', '+label+'. Arrow keys to place.');
+          item.setAttribute('role','group');
+        } else {
+          item.append(el('b','q-letter',codes[i]));
+          if (!shortLabels) item.append(text(label));
+        }
+        item.title = tokens ? 'Drag or use the arrow keys' : 'Drag ' + codes[i] + ' to an answer box';
         source(item,() => ({value:codes[i],from:null}));
+        sources.set(codes[i],item);
         list.append(item);
       }
       return (select,n) => {
         slots.set(n,select);
         const area = el('span','q-drop');
-        const grip = el('span','q-grip','⠿');
-        grip.title = 'Drag to move or swap. Drop back on the list to clear.';
-        grip.setAttribute('aria-hidden','true');
-        grip.hidden = !select.value;
-        source(grip,() => ({from:n, value:select.value}));
-        area.append(grip,select);
+        const grip = el('span','q-grip',tokens ? '' : '⠿');
+        grip.title = tokens ? 'Drag or use the arrow keys. Delete to return.' :
+          'Drag to move or swap. Drop back on the list to clear.';
+        if (tokens) {
+          grip.setAttribute('role','group');
+          select.options[0].textContent = String(n);
+          for (const opt of select.options) if (opt.value) opt.textContent = opt.title;
+          area.append(select,grip);
+        } else {
+          grip.setAttribute('aria-hidden','true');
+          area.append(grip,select);
+        }
+        source(grip,() => ({from:n, value:assigned.get(n)}));
         zone(area,n);
-        select.addEventListener('change', () => {
-          display(n,select.value);
-          onChange(n,select.value);
+        display(n,select.value);
+        if (slots.size === g.items.length) refresh();
+        const commit = next => {
+          const before = assigned.get(n);
+          if (!mounted() || next === before || used(next) || onChange(n,next) === false || !mounted()) {
+            select.value = before;
+            return;
+          }
+          display(n,next);
+          refresh();
+        };
+        select.addEventListener('change', () => commit(select.value));
+        select.addEventListener('keydown', e => {
+          if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault(); commit('');
+          } else if (tokens && e.key.startsWith('Arrow')) {
+            // Only the token itself moves with the arrows. Space still
+            // opens the native picker for an empty slot.
+            e.preventDefault();
+          }
         });
         return area;
       };
@@ -559,7 +711,7 @@
         const input = field(g,q,bank);
         // A text blank carries its number inside the box until answered. The
         // input itself then remains the labelled, focusable navigation target.
-        const marker = input.tagName==='INPUT' ? input : el('span','q-no',q.n);
+        const marker = input.tagName==='INPUT' || section.classList.contains('q-tokens') ? input : el('span','q-no',q.n);
         if (g.columns) {
           const row = area.insertRow();
           row.className = 'q-item';
@@ -611,7 +763,14 @@
       container.append(section);
     }
     root.replaceChildren(container);
+    // Width follows the longest authored choice. Store in em so that changing
+    // text size does not require a second layout pass or a resize listener.
+    for (const group of container.querySelectorAll('.q-tokens')) {
+      const font = parseFloat(doc.defaultView.getComputedStyle(group).fontSize);
+      const width = Math.max(...Array.from(group.querySelectorAll('.q-chip'),el=>el.getBoundingClientRect().width));
+      if (font && width) group.style.setProperty('--q-slot',(Math.round(width+1)/font)+'em');
+    }
   }
 
-  globalThis.Questions = Object.freeze({render, mark, focus, code});
+  globalThis.Questions = Object.freeze({render, mark, focus, code, annotationTarget});
 })();

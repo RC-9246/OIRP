@@ -120,7 +120,141 @@ module.exports = async function checkRecovery(browser,scope,corsOrigin,preflight
     await page.locator('dialog').waitFor({state:'hidden'});
     await page.reload();
     await page.locator(writing).waitFor();
+    await press(page,'#history');
+    for (const width of [320,390]) {
+      await page.setViewportSize({width,height:690});
+      for (const lang of ['en','zh']) {
+        if(!await page.evaluate(lang=>document.documentElement.lang.startsWith(lang),lang))
+          await press(page,'#lang');
+        const row=page.locator('.historyrow').first();
+        const fits=await row.evaluate(el=>{
+          const box=node=>node.getBoundingClientRect();
+          const mark=el.querySelector('.historymarks span');
+          // Keep the skill name and its score together on one line.
+          return box(mark).height<=box(mark.querySelector('b')).height*1.5 &&
+            box(el.querySelector('[data-delete]')).right<=box(el).right+1 &&
+            document.documentElement.scrollWidth<=innerWidth;
+        });
+        assert.ok(fits,'History mark or delete button does not fit at '+width+'px in '+lang);
+      }
+    }
+    console.log('PASS compact history rows keep marks and delete actions in view in English and Chinese');
   } finally { await fresh.close(); }
+  const practice=await profile();
+  try {
+    const page=await open(practice);
+    await press(page,'[data-mode="practice"]');
+    const deadline=await write(page);
+    await page.waitForFunction(()=>navigator.serviceWorker.controller&&document.documentElement.dataset.oirpCache==='ready');
+    await press(page,'#flag');
+    // Simulate a single failed disk commit on a real session transaction.
+    // The host must acknowledge a retry before the page can be reloaded.
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        const request=put.apply(this,arguments);
+        if(key==='session'&&JSON.parse(value).active?.pausedAt){
+          IDBObjectStore.prototype.put=put;
+          this.transaction.abort();
+        }
+        return request;
+      };
+    });
+    await press(page,'#pause');
+    await page.locator('#pause-save[data-state=failed]').waitFor();
+    assert.equal((await storage(page)).pausedAt,null);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'retry-pause');
+    assert.equal(await page.locator('#toast').isVisible(),false);
+    await page.keyboard.press('Enter');
+    await page.locator('#pause-save[data-state=saved]').waitFor();
+    const paused=await storage(page);
+    assert.equal(paused.deadline,deadline);
+    assert.ok(paused.pausedAt&&paused.flags.includes(2));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'resume');
+    await practice.setOffline(true);
+    await page.reload();
+    await page.locator('#pause-save[data-state=saved]').waitFor();
+    const reopened=await storage(page);
+    assert.equal(reopened.pausedAt,paused.pausedAt);
+    assert.equal(reopened.deadline,deadline);
+    assert.deepEqual(reopened.answers,{1:first,2:second});
+    assert.deepEqual(reopened.flags,[2]);
+    await press(page,'#resume');
+    assert.equal((await storage(page)).pausedAt,null);
+    assert.equal(await page.locator('#essay').inputValue(),second);
+    console.log('PASS failed IndexedDB pause, keyboard retry, offline reopen and resume with both essays and flag');
+  } finally { await practice.close(); }
+  const submitted=await profile();
+  try {
+    const page=await open(submitted);
+    const deadline=await write(page);
+    await page.waitForFunction(()=>navigator.serviceWorker.controller&&document.documentElement.dataset.oirpCache==='ready');
+    await submitted.setOffline(true);
+    // Fail both the last editor checkpoint and the final transaction in a
+    // disposable origin. The previous draft must not be reported as current.
+    const final=second+' This final line must survive.';
+    const read=()=>page.evaluate(async()=>JSON.parse(await nativeCall('load')));
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        const request=put.apply(this,arguments);
+        if(key==='session')this.transaction.abort();
+        return request;
+      };
+      window.restoreResultWrites=()=>{IDBObjectStore.prototype.put=put};
+    });
+    await page.locator('#essay').fill(final);
+    await page.locator('#toast[data-source=exam-save]').waitFor();
+    await page.clock.setFixedTime(new Date(deadline+1000));
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#result-save[data-state=failed]').waitFor();
+    const old=await read();
+    assert.equal(old.active.answers[2],second);
+    assert.equal(old.history.length,0);
+    assert.equal(await page.locator('#essay').count(),0);
+    assert.ok(await page.locator('[data-rv-export]').isEnabled());
+    await press(page,'#history');
+    await page.locator('[data-record="0"] [data-result-notice]').waitFor();
+    assert.match(await page.locator('[data-result-notice]').innerText(),/not saved/i);
+    await page.setViewportSize({width:390,height:790});
+    await press(page,'#lang');
+    await page.locator('#result-save[data-state=failed]').waitFor();
+    assert.match(await page.locator('[data-result-notice]').innerText(),/未保存/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.evaluate(()=>window.restoreResultWrites());
+    await press(page,'#retry-result');
+    await page.locator('#result-save[data-state=saved]').waitFor();
+    await page.reload();
+    await press(page,'#history');
+    const saved=await read();
+    assert.equal(saved.active,null);
+    assert.equal(saved.history.length,1);
+    assert.equal(saved.history[0].results[0].expired,true);
+    assert.deepEqual(saved.history[0].results[0].answers,{1:first,2:final});
+    // Deleting the row also needs a successful storage acknowledgement.
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        const request=put.apply(this,arguments);
+        if(key==='session'&&JSON.parse(value).history.length===0){
+          IDBObjectStore.prototype.put=put;
+          this.transaction.abort();
+        }
+        return request;
+      };
+    });
+    await press(page,'[data-delete]');await press(page,'#affirm');
+    await page.waitForFunction(()=>document.querySelector('[data-delete-notice]')?.textContent.includes('未删除'));
+    assert.equal((await read()).history.length,1);
+    assert.equal(await page.locator('[data-record]').isEnabled(),true);
+    await press(page,'[data-delete]');await press(page,'#affirm');
+    await page.locator('#toDesk').waitFor();
+    await page.reload();
+    await press(page,'#history');
+    await page.locator('#toDesk').waitFor();
+    assert.equal((await read()).history.length,0);
+    console.log('PASS offline timed result, failed checkpoint, retry, bilingual history and delete after storage acknowledgement');
+  } finally { await submitted.close(); }
   assert.equal(preflight.length,count);
   assert.deepEqual(errors,[]);
   console.log('PASS separate profile, AI settings, unchecking, Cancel and Escape without sending');

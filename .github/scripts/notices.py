@@ -29,6 +29,9 @@ def source_link(repo):
     # Only hosted builds have a verified checkout SHA. A local or modified
     # copy must not present main as the exact source of that copy.
     sha = os.environ.get("GITHUB_SHA", "")
+    local = os.environ.get("OIRP_LOCAL_SOURCE", "")
+    if local and (sha or not re.fullmatch("[a-f0-9]{40}:[a-f0-9]{64}", local)):
+        raise ValueError("Invalid or conflicting build source reference")
     if not sha:
         return ""
     if not re.fullmatch("[a-f0-9]{40}", sha) or not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", repo):
@@ -38,4 +41,20 @@ def source_link(repo):
 
 def source_notice(repo):
     href = source_link(repo)
-    return ("\n\n[Corresponding source and build scripts / 对应源码与构建脚本](" + href + ")\n") if href else ""
+    if href:
+        return "\n\n[Corresponding source and build scripts / 对应源码与构建脚本](" + href + ")\n"
+    local = os.environ.get("OIRP_LOCAL_SOURCE", "")
+    if local:
+        commit, digest = local.split(":")
+        return ("\n\nLocal source and build scripts / 本地对应源码与构建脚本\n\n"
+                f"OIRP-source.zip · Git {commit} · SHA-256 {digest}\n")
+    return ("\n\nLocal build without a recorded revision. Ask the distributor for its matching "
+            "OIRP-source.zip including build scripts.\n"
+            "本地构建未记录提交号。请向分发者索取包含构建脚本的对应 OIRP-source.zip。\n")
+
+
+def documentation_root(repo):
+    # Validate the owner and the full revision through the same gate as notices.
+    if source_link(repo):
+        return f"https://github.com/{repo}/blob/{os.environ['GITHUB_SHA']}/"
+    return ""

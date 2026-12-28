@@ -43,7 +43,14 @@ function fixture(t,{lang='en',skill='writing',clips=[]}={}){
     speaking:{intro:['How do you travel?'],card:'Describe a journey.',follow:['Where?'],discussion:['What will change?']}};
   const prefs={lang,aiEnabled:false,profiles:[{slot:'primary',endpoint:'https://example.invalid/v1/chat/completions',model:'UNRELATED-MODEL',audio:false}]};
   const options={root:el('main'),record,paper,clips,prefs,tr:(en,zh)=>prefs.lang==='zh'?zh:en,
-    save:async()=>{saves.push(JSON.stringify(record));return true;}};
+    save:async(item=record)=>{saves.push(JSON.stringify(item));return true;}};
+  options.saveReview=async(item,skill,report,current)=>{
+    if(!current())return false;
+    const reviews={...item.reviews,[skill]:report};
+    if(await options.save({...item,reviews})===false)return false;
+    item.reviews=reviews;
+    return true;
+  };
   const type=(selector,text)=>{
     const field=el(selector);
     field.value=text;
@@ -397,4 +404,34 @@ domTest('legacy history, oversized pasted JSON, a delayed file read and cancella
   assert.equal(saves.length,0);
   await open();
   assert.equal(el('[data-mr-result]').value,'');
+});
+
+domTest('an unchanged response template cannot erase feedback and partial replacement needs explicit consent',async t=>{
+  const {el,record,saves,show,open,download,check,save,click,d}=fixture(t);
+  show();await open();
+  await check(scored(await download('example')));await save();
+  const prior=record.reviews.writing;
+  assert.equal(prior.estimate,6.5);
+  await open();
+  const blank=await download('example');
+  await check(blank);
+  assert.match(el('[data-mr-summary]').textContent,/no verified ratings/i);
+  assert.equal(el('[data-mr-apply]').disabled,true);
+  el('[data-mr-apply]').click();await tick();
+  assert.equal(d.open,true);
+  assert.equal(record.reviews.writing,prior);
+  assert.equal(saves.length,1);
+  blank.tasks[0].criteria.TA=rating('Local library visits rose');
+  await check(blank);
+  assert.equal(el('[data-mr-apply]').disabled,true);
+  click('[data-mr-replace-partial]');
+  assert.equal(el('[data-mr-apply]').disabled,false);
+  await check(blank);
+  assert.equal(el('[data-mr-replace-partial]').checked,false);
+  assert.equal(el('[data-mr-apply]').disabled,true);
+  assert.equal(record.reviews.writing,prior);
+  click('[data-mr-replace-partial]');await save();
+  assert.equal(saves.length,2);
+  assert.equal(record.reviews.writing.estimate,null);
+  assert.equal(record.reviews.writing.reviews[0].tasks[0].criteria.TA.band,7);
 });

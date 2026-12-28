@@ -51,6 +51,7 @@
     return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + paths[name] + '</svg>';
   };
 
+  let nextSample = 0;
   function start({root, prompts = paper, strict = true, lang = 'en', call, finish, exit}) {
     const tr = (en, zh) => lang === 'zh' ? zh : en;
     const select = key => root.querySelector('[data-' + key + ']');
@@ -58,16 +59,24 @@
     let closed = false, active = false, isStrict = false, leaving = false;
     let state = 'opening', started = 0, waiting = null, timerEnd = 0;
     let recorded = true, mic = false, readingLevel = false, metering = false;
+    let sampleId = 0, sampleEnded = false;
     let sample = '', playback = null, heard = false, speaking = false, notes = '';
+    const listenHint = tr('If you can hear yourself clearly, start the interview. This test clip will be discarded.',
+      '如果能清楚地听见自己的声音，即可开始面试。试录片段将被删除。');
+    // Serialize host acknowledgements. A late "on" must be paired with "off"
+    // before the user can enter another attempt, even if they already left.
+    let modeQueue = Promise.resolve();
+    const requestMode = value => (modeQueue = modeQueue.then(() => call('setStrict', {value}))
+      .then(ok => ok === true, () => false));
     let inputQueue = Promise.resolve();
     const serial = action => {
       const next = inputQueue.then(action);
       inputQueue = next.catch(() => {});
       return next;
     };
-    const openMic = () => serial(async () => {
+    const openMic = (check = false) => serial(async () => {
       if (closed || !recorded || mic) return;
-      if (!await call('record', {})) throw Error('mic');
+      if (!await call('record', check ? {check:true,sampleId} : {})) throw Error('mic');
       mic = true;
     });
     const closeMic = () => serial(async () => {
@@ -88,7 +97,7 @@
     const caption = (text, symbol) => '<div class="sp-caption">' + icon(symbol) + esc(text) + '</div>';
     const footer = () => '<div class="sp-foot"><span>' +
       tr('Scripted examiner · Offline voice', '预设考官问题 · 离线语音') + '</span><span>' +
-      (recorded ? tr('Audio stays on this device', '录音保留在本机') : tr('Without recording', '不录音')) +
+      (recorded ? tr('Audio stays on this device', '录音仅在本机处理') : tr('Without recording', '不录音')) +
       '</span></div>';
     const panel = (name, body, actions, part = 0, end = 0) => {
       if (closed) return;
@@ -98,7 +107,7 @@
         '<div class="sp-header"><div class="sp-title">' + icon('mic') + '<span>' +
         tr('Speaking', '口语') + '</span><small>' +
         (strict ? tr('Exam', '严格考试') : tr('Practice', '练习')) + '</small></div>' +
-        (active ? button('leave',tr('End interview','结束面试'),'sp-plain') : button('exit',tr('Back','返回'),'sp-plain')) +
+        (name === 'closing' ? '' : active ? button('leave',tr('End interview','结束面试'),'sp-plain') : button('exit',tr('Back','返回'),'sp-plain')) +
         '</div><div class="sp-main">' +
         (part ? '<ol class="sp-steps">' + steps.map((item,i) =>
           '<li class="' + (i+1 === part ? 'sp-current' : (i+1 < part ? 'sp-past' : '')) + '">' +
@@ -130,7 +139,7 @@
       waiting = null;
       step.resolve(reason);
     }
-    function tick() {
+    function tick(event) {
       if (closed) return;
       const now = Date.now();
       const step = waiting;
@@ -144,6 +153,12 @@
         waiting = null;
         step.reject(Error('suspended'));
         return;
+      }
+      // A covered desktop view may only receive one native pulse per second.
+      // Ask for its next pulse at the boundary, never advance the clock here.
+      if (strict && active && step && event?.detail && typeof event.detail === 'object') {
+        const left = step.deadline - now;
+        if (left > 0 && left < 1000) event.detail.nextIn = left / 1000;
       }
       if (step && now >= step.deadline) advance('timeout', step);
       if (!mic || !metering || readingLevel || !step || waiting !== step) return;
@@ -165,6 +180,16 @@
     const timer = setInterval(tick, 125);
     const hostWindow = root.ownerDocument?.defaultView;
     if (strict) hostWindow?.addEventListener('oirp-clock', tick);
+    // The host can finish the sample before the renderer sees its start.
+    // Ignore completions for a previous take, including after a restart.
+    const onSampleEnd = event => {
+      if (closed || !sampleId || event.detail?.sampleId !== sampleId) return;
+      sampleEnded = true;
+      if (waiting?.mode === 'check') advance('stop');
+    };
+    hostWindow?.addEventListener('oirp-sample-ended', onSampleEnd);
+    const checkOnReturn = () => { if (state === 'check') tick(); };
+    root.ownerDocument?.addEventListener('visibilitychange', checkOnReturn);
     function releasePlayback() {
       if (playback) {
         playback.pause();
@@ -186,7 +211,9 @@
       await closeMic().catch(() => {});
       if (isStrict) {
         isStrict = false;
-        await call('setStrict', {value:false}).catch(() => {});
+        await requestMode(false);
+      } else {
+        await modeQueue;
       }
     }
     async function destroy() {
@@ -194,12 +221,19 @@
       closed = true;
       clearInterval(timer);
       hostWindow?.removeEventListener('oirp-clock', tick);
+      hostWindow?.removeEventListener('oirp-sample-ended', onSampleEnd);
+      root.ownerDocument?.removeEventListener('visibilitychange', checkOnReturn);
       root.removeEventListener('click', onClick);
       await cleanup();
       clips.length = 0;
     }
     async function leave() {
       if (closed) return;
+      const pendingPermission = state === 'opening';
+      leaving = false;
+      panel('closing', '<h2 role="status">' + tr('Closing the interview…','正在退出面试…') + '</h2>' +
+        (pendingPermission ? '<p>' + tr('If a microphone permission prompt is open, dismiss it to return. This recording will be discarded.',
+          '请关闭麦克风权限提示。本次试录不会保存。') + '</p>' : ''), '');
       await destroy();
       exit();
     }
@@ -212,10 +246,11 @@
     }
     async function preflight() {
       heard = false; sample = '';
+      sampleId = ++nextSample; sampleEnded = false;
       releasePlayback();
       panel('opening', badge('mic') + '<h2>' + tr('Connecting to your microphone…','正在连接麦克风…') + '</h2>', '');
       try {
-        await openMic();
+        await openMic(true);
         if (closed) return;
         const end = Date.now() + sec(8);
         panel('check', badge('mic') + '<h2>' + tr('Check your microphone', '检查麦克风') + '</h2><p>' +
@@ -223,31 +258,33 @@
           '</p><blockquote>“I can hear the sound of the sea.”</blockquote>' + meter(),
           button('stop-check', tr('Finish test recording', '结束试录'), 'sp-primary'), 0, end);
         metering = true;
-        await until(end,'check');
+        if (!sampleEnded) await until(end,'check');
+        sampleId = 0;
         metering = false;
         if (closed) return;
         sample = await closeMic();
         if (closed) { sample = ''; return; }
-        panel('review', badge('volume') + '<h2>' + tr('Listen to your recording', '回放试录') + '</h2><p data-listen-status>' +
-          tr('If you can hear yourself clearly, start the interview. This test clip will be discarded.',
-             '如果能清楚地听见自己的声音，即可开始面试。试录片段将被删除。') + '</p>',
+        panel('review', badge('volume') + '<h2>' + tr('Listen to your recording', '回放试录') + '</h2><p data-listen-status role="status">' + listenHint + '</p>',
           button('listen', icon('play') + tr('Play sample','播放试录')) +
           button('retry',tr('Record again','重新录制')) +
           button('start',tr('Start interview','开始面试'),'sp-primary',true));
-      } catch { if (!closed) checkError(); }
+      } catch { sampleId = 0; if (!closed) checkError(); }
     }
     async function listen() {
       releasePlayback();
+      let clip = null;
       try {
-        const clip = new Audio('data:audio/wav;base64,' + sample);
+        clip = new Audio('data:audio/wav;base64,' + sample);
         playback = clip;
         await clip.play();
         if (playback !== clip || closed) return;
         heard = true;
+        select('listen-status').textContent = listenHint;
         root.querySelector('[data-sp="start"]').disabled = false;
       } catch {
-        if (closed || state !== 'review') return;
-        select('listen-status').textContent = tr('Playback failed. Please record again.', '播放失败，请重新录制。');
+        if (closed || playback !== clip || state !== 'review') return;
+        select('listen-status').textContent = tr('Playback failed. Try playing the sample again or record a new one.',
+          '播放失败。请重试播放或重新录制。');
       }
     }
 
@@ -366,14 +403,25 @@
     async function interview(noAudio) {
       if (closed || active) return;
       recorded = !noAudio;
-      active = true;
       releasePlayback(); sample = '';
       try {
         if (strict) {
+          panel('starting', '<h2 role="status">' + tr('Starting the interview…','正在启动面试…') + '</h2>', '');
           isStrict = true;
-          await call('setStrict', {value:true});
+          const ready = await requestMode(true);
+          if (closed) return;
+          if (!ready) {
+            isStrict = false;
+            await requestMode(false);
+            if (!closed) panel('start-error', '<h2 role="alert">' +
+              tr('The exam timer could not start', '无法启动考试计时') + '</h2><p>' +
+              tr('The interview has not started. Try again or go back.', '面试尚未开始。请重试或返回。') + '</p>',
+              button('start', tr('Try again', '重试'), 'sp-primary'));
+            return;
+          }
         }
         if (closed) return;
+        active = true;
         started = Date.now();
         await section(1,prompts.intro,started + sec(270));
         if (closed) return;
@@ -421,7 +469,7 @@
         case 'retry': if (!active && ['denied','review'].includes(state)) void preflight(); break;
         case 'stop-check': if (state === 'check') advance('stop'); break;
         case 'listen': if (state === 'review' && !active) void listen(); break;
-        case 'start': if (state === 'review' && heard) void interview(false); break;
+        case 'start': if ((state === 'review' || state === 'start-error') && heard) void interview(false); break;
         case 'unrecorded': if (!strict && state === 'denied') void interview(true); break;
         case 'next': if (!strict && ['prepare','talk','answer'].includes(state)) advance('next'); break;
         case 'repeat': if (!strict && state === 'answer') advance('repeat'); break;

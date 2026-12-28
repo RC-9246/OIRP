@@ -7,7 +7,7 @@ function baseline(){
   return {
     duration:9120422,maxGap:734,interruptions:0,peak:[449.8,450,449.4,449.7],
     playEvents:[[1,1],[2,1],[3,1],[4,1]],
-    played:[[[0,449.8]],[[0.10,450]],[[0,449.4]],[[0.05,449.7]]],
+    played:[[[0,450]],[[0,450]],[[0,450]],[[0,450]]],
     timeline:[['audio-1',32],['audio-2',450102],['audio-3',900170],['audio-4',1350120],
       ['audio-5',1800460],['reading',1920302],['writing',5520411],['results',9120422]],
     warnings:[['reading','10 minutes remaining',4920112],['reading','5 minutes remaining',5220121],
@@ -47,7 +47,7 @@ test('a high media position cannot substitute for continuous played ranges',()=>
   const missing=baseline();delete missing.played;
   assert.deepEqual(check(missing),['played ranges']);
   // An internal jump can leave 448.1 seconds played and a peak of 450.
-  for(const last of [[],[[0,388],[389.9,450]],[[2.1,450]],[[0,NaN]],[[0,451]],[[0,450,1]]]){
+  for(const last of [[],[[0,388],[389.9,450]],[[2.1,450]],[[0.9,450]],[[0,448.748387]],[[0,NaN]],[[0,451]],[[0,450,1]]]){
     const run=baseline();run.peak[3]=450;run.played[3]=last;
     assert.deepEqual(check(run),['played ranges']);
   }
@@ -60,10 +60,11 @@ test('the Mac harness reports failed observations and preserves the trace',async
   const text=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
   const script='(async()=>{\n'+text('realtime-evidence.cjs')+'\n'+text('realtime-mac.js')+'\n})()';
   const source=new vm.Script(script);
-  async function exercise(interruptions,jump=false){
+  async function exercise(interruptions,jump=false,silentFixture=false){
     let now=0,result,active=-1;
+    const checkpoints=[];
     class Player{
-      constructor(){this.duration=450;this.currentTime=0;this.playbackRate=1}
+      constructor(){this.duration=450;this.currentTime=0;this.playbackRate=1;this.muted=false}
       get played(){
         const split=jump&&this===players[3];
         return {length:split?2:1,start:i=>i?389.9:0,end:i=>split&&!i?388:this.currentTime};
@@ -79,6 +80,7 @@ test('the Mac harness reports failed observations and preserves the trace',async
     const nativeCall=async(op,arg)=>{
       if(op==='load')return load;
       if(op==='finishTest')result=arg.data;
+      if(op==='clockCheckpoint')checkpoints.push(JSON.parse(arg.data));
     };
     function update(){
       const part=Math.floor(now/450000);
@@ -97,11 +99,22 @@ test('the Mac harness reports failed observations and preserves the trace',async
       }
       return {click(){if(s==='#play-once')update()},focus(){},dispatchEvent(){}};
     }};
-    await source.runInNewContext({window:{nativeCall},HTMLMediaElement:Player,document,
+    await source.runInNewContext({window:{nativeCall},HTMLMediaElement:Player,document,oirpSilentFixture:silentFixture,
       Date:{now:()=>now},Event:class{},setTimeout(fn,ms){now+=ms;update();fn()}});
+    assert.ok(checkpoints.length>=152);
+    assert.ok(checkpoints.every((p,i)=>!i||p.duration>=checkpoints[i-1].duration));
+    const reading=checkpoints.find(p=>p.timeline.at(-1)[0]==='reading');
+    assert.equal(reading.played.length,4);
+    assert.equal(reading.playEvents.length,4);
+    assert.deepEqual(reading.played[3],jump?[[0,388],[389.9,450]]:[[0,450]]);
+    assert.ok(!JSON.stringify(checkpoints).includes('Kelton'),'no answers in progress evidence');
+    assert.ok(players.every(p=>p.muted===!silentFixture),'only generated digital silence runs without muting');
+    assert.equal(checkpoints.at(-1).warnings.length,4);
     return result;
   }
   const good=await exercise([]),bad=await exercise(['simulated interruption']);
+  const synthetic=await exercise([],false,true);
+  assert.match(synthetic,/^PASS .*digital silence/);
   assert.match(good,/^PASS /);
   assert.match(bad,/^FAIL interrupted\n/);
   const skipped=await exercise([],true);

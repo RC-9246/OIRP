@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Open Lingua. See licenses/ielts-studio-MIT.txt.
 (() => {
   'use strict';
-  const blank=()=>({answers:{}, flags:[], marks:{}, part:0, focus:1, pausedAt:null, scroll:{}});
+  const blank=()=>({answers:{}, flags:[], marks:{}, part:0, focus:1, pausedAt:null, scroll:{}, passageBookmarks:{}});
   function create(skill,mode,lengths=[],at=Date.now()){
     const sequence=skill==='full'?['listening','reading','writing']:[skill];
     const section=sequence[0];
@@ -13,7 +13,7 @@
       if(mode==='strict'&&(audio<1679||audio>1921)) throw Error('Strict mode needs 28–32 minutes of audio, including reading time. Use practice for shorter recordings.');
     }
     const duration=section==='listening'?lengths.reduce((x,y)=>x+y,0)+120:3600;
-    return {...blank(),mode,sequence,index:0,section,startedAt:at,sectionStartedAt:at,
+    return {...blank(),bankVersion:1,mode,sequence,index:0,section,startedAt:at,sectionStartedAt:at,
       duration,deadline:at+duration*1000,results:[],status:'active',lengths,losses:0,interruptions:[]};
   }
   function remaining(s,now=Date.now()){

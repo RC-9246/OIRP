@@ -26,7 +26,14 @@ function fixture() {
   const calls=[],saved=[],store=new Map();
   const record={mode:'strict',title:'Paper',startedAt:1,results:[{skill:'writing',answers:{1:a.answer,2:b.answer},elapsed:3600}]};
   const prefs={lang:'en'};
-  const options={root:el('main'),paper:{writing:prompts,speaking:{}},prefs,record,clips:[],tr:x=>x,save:()=>saved.push(JSON.stringify({prefs,record}))};
+  const options={root:el('main'),paper:{writing:prompts,speaking:{}},prefs,record,clips:[],tr:x=>x,save:(item=record)=>saved.push(JSON.stringify({prefs,record:item}))};
+  options.saveReview=async(item,skill,report,current)=>{
+    if(!current())return false;
+    const reviews={...item.reviews,[skill]:report};
+    if(await options.save({...item,reviews})===false)return false;
+    item.reviews=reviews;
+    return true;
+  };
   w.nativeCall=async(op,payload)=>{
     calls.push([op,payload]);
     if(op==='keySet'){store.set(payload.slot,payload.key?payload.endpoint:null);return true;}
@@ -247,6 +254,50 @@ domTest('browser bridge gets one approved request and forgets the token on pageh
   assert.doesNotMatch(JSON.stringify(saved),/memory-only-fixture/);
 });
 
+domTest('interruption history follows the result language without changing the original messages',t=>{
+  const {w,el,options,record,prefs,saved,calls}=fixture();t.after(()=>w.close());
+  record.results=[{skill:'listening',elapsed:1920,report:{raw:20,total:40,band:5.5,questions:[]}}];
+  record.interruptions=Object.freeze([
+    'App reopened. The original deadline was retained.',
+    'Audio interrupted. Recording timeline continued.',
+    'Audio resynchronised after interruption.',
+    'Audio unavailable after reopening. The clock continued.',
+    'Playback permission required in Part 1. The clock continued.',
+    'Playback stalled in Part 2. The clock continued.',
+    'Audio paused unexpectedly in Part 3. The clock continued.',
+    'Audio gap between Part 1 and Part 3.',
+    'Audio gap between Part 4 and the answer check.'
+  ]);
+  const original=JSON.stringify(record);
+  for(const lang of ['en','zh','en']){
+    prefs.lang=lang;
+    w.Review.show({...options,tr:(en,zh)=>lang==='zh'?zh:en});
+    const message=el('[data-rv-summary] .rv-error').textContent;
+    if(lang==='en')assert.ok(message.endsWith(record.interruptions.join(' · ')));
+    else{
+      assert.doesNotMatch(message,/[a-z]/i);
+      for(const action of ['截止时间','播放进度','重新同步','无法加载音频','第 1 部分需要播放权限',
+        '第 2 部分播放卡住','第 3 部分意外暂停','第 1 部分与第 3 部分','第 4 部分与检查答案']){
+        assert.ok(message.includes(action),action);
+      }
+    }
+    assert.equal(JSON.stringify(record),original);
+  }
+  assert.deepEqual(saved,[]);assert.deepEqual(calls,[]);
+});
+
+domTest('unrecognised interruption details stay literal in both result languages',t=>{
+  const {w,el,options,record}=fixture();t.after(()=>w.close());
+  record.interruptions=['Audio gap between Part 4 and the answer check. <img src=x> & "old"',
+    'Playback stalled in Part 5. The clock continued.','constructor'];
+  for(const tr of [en=>en,(_,zh)=>zh]){
+    w.Review.show({...options,tr});
+    const alert=el('[data-rv-summary] .rv-error');
+    assert.ok(alert.textContent.endsWith(record.interruptions.join(' · ')));
+    assert.equal(alert.children.length,0);
+  }
+});
+
 domTest('a result retains its skill and unsaved transcript across language changes only in memory',async t=>{
   const {w,el,options,prefs,record,type,saved,calls}=fixture();t.after(()=>w.close());
   record.results.push({skill:'speaking',elapsed:720,answers:{}});
@@ -330,4 +381,86 @@ domTest('an API reply without usable criteria leaves manually imported feedback 
   assert.equal(record.reviews.writing.estimate,5.5);
   assert.equal(record.reviews.writing.source,'external');
   assert.match(el('main').textContent,/previous review/i);
+});
+
+domTest('an incomplete second opinion stays out of the saved estimate, and retry replaces it only on success',async t=>{
+  const {w,el,options,prefs,record,saved}=fixture();t.after(()=>w.close());
+  Object.assign(prefs,{aiEnabled:true,profiles:[first]});w.Review.show(options);
+  const request=async()=>{el('[data-rv-grade]').click();el('[data-rv-send]').click();await tick();await tick();};
+  await request();
+  const prior=record.reviews.writing;
+  assert.equal(prior.estimate,7);
+  const service=w.nativeCall;
+  prefs.profiles.push(second);
+  w.nativeCall=async(op,payload)=>{
+    if(op==='ai'&&payload.body.includes('mock-b'))throw Error('HTTP 503');
+    return service(op,payload);
+  };
+  await request();
+  assert.equal(record.reviews.writing,prior);
+  assert.equal(saved.length,1);
+  assert.equal(prior.reviews.length,1);
+  assert.match(el('[data-rv-update]').textContent,/previous review/i);
+  assert.match(el('[data-rv-update]').textContent,/503/);
+  assert.match(el('[data-rv-update]').textContent,/No combined estimate/);
+  assert.match(el('[data-rv-skill="writing"] strong').textContent,/7/);
+  w.Review.show({...options,tr:(_,zh)=>zh});
+  assert.match(el('[data-rv-update]').textContent,/上次评分/);
+  w.nativeCall=service;
+  await request();
+  assert.equal(record.reviews.writing.reviews.length,2);
+  assert.equal(saved.length,2);
+  assert.equal(el('[data-rv-update]'),null);
+});
+
+domTest('the pending transcript is read-only across remounts and a changed draft cannot inherit stale feedback',async t=>{
+  const {w,el,options,prefs,record,type,saved}=fixture();t.after(()=>w.close());
+  record.results=[{skill:'speaking',answers:{},elapsed:700}];
+  Object.assign(prefs,{aiEnabled:true,profiles:[first]});
+  w.Review.show(options);
+  const original='I went to the market on Monday and bought some pears.';
+  const changed='I often cycle to work when the weather is fine.';
+  const reply={tasks:[{criteria:Object.fromEntries(['LR','GRA'].map(key=>[key,{
+    evidence:'the market on Monday',band:7,reason:'A specific example.',next:'Explain the contrast.'
+  }]))}]};
+  let release,requests=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  w.nativeCall=async()=>{requests++;await gate;return JSON.stringify({choices:[{message:{content:JSON.stringify(reply)}}]});};
+  const request=()=>{el('[data-rv-grade]').click();el('[data-rv-send]').click();};
+  type('[data-rv-transcript]',original);
+  request();
+  assert.ok(el('[data-rv-transcript]').readOnly);
+  w.Review.show({...options,tr:(_,zh)=>zh});
+  assert.ok(el('[data-rv-transcript]').readOnly);
+  // Simulate a queued input event from an IME at the lock boundary.
+  type('[data-rv-transcript]',changed);
+  release();await tick();await tick();
+  assert.equal(requests,1);
+  assert.equal(saved.length,0);
+  assert.equal(record.reviews,undefined);
+  assert.equal(el('[data-rv-transcript]').value,changed);
+  assert.equal(el('[data-rv-transcript]').readOnly,false);
+  assert.match(el('[data-rv-update]').textContent,/转写稿/);
+  assert.doesNotMatch(el('main').textContent,/the market on Monday/);
+  type('[data-rv-transcript]',original);
+  request();await tick();await tick();
+  assert.equal(saved.length,1);
+  assert.equal(requests,2);
+  assert.match(el('.report').textContent,/the market on Monday/);
+  assert.ok(!saved[0].includes(original));
+  type('[data-rv-transcript]',changed);
+  assert.equal(el('[data-rv-older]').hidden,false);
+  assert.ok(!JSON.stringify(record).includes(changed));
+});
+
+domTest('mutating an essay while a request is running cannot attach feedback to the changed answer',async t=>{
+  const {w,el,options,prefs,record,saved}=fixture();t.after(()=>w.close());
+  Object.assign(prefs,{aiEnabled:true,profiles:[first]});w.Review.show(options);
+  el('[data-rv-grade]').click();el('[data-rv-send]').click();
+  record.results[0].answers[1]='Replacement answer.';
+  await tick();await tick();
+  assert.equal(saved.length,0);
+  assert.equal(record.reviews,undefined);
+  assert.match(el('[data-rv-update]').textContent,/answers changed/i);
+  assert.equal(el('[data-rv-grade]').disabled,false);
 });

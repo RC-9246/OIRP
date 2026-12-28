@@ -64,3 +64,17 @@ A separate [DeepSeek review via DSH](cross-model.json) received only the origina
 All three agreed on six of ten rateable criteria. Two additional spoken criteria were withheld by everyone. The strongest disagreements concerned the development and cohesion of the essay, and the limits of extrapolating from a brief written transcript. The letter is a single ceiling example. It gives little evidence about borderline work.
 
 Run `node --test tests/held-out.test.cjs` to verify all 30 excerpts against the original texts and replay the frozen scores through the weighting and missing-audio rules. The replay supplies test-only explanations. It combines the two separate writing samples solely to check the arithmetic. No offset or confidence threshold was fitted to these data.
+
+## Blind cross-check with contrasting writing tasks
+
+[The ferry table, library essay and short transcript](ferry.json) were written for this exercise. A separate reviewer and DeepSeek via DSH independently received the same synthetic text and instructions, with no answer key, grades, audio or private data. Each returned whole bands and exact excerpts. Only those bands and excerpts are retained here. Reviewer B is the DSH review.
+
+| Response | Criteria | A | B |
+|---|---|---|---|
+| Ferry ticket sales | TA, CC, LR, GRA | 6, 6, 5, 5 | 6, 5, 5, 5 |
+| Library fines | TR, CC, LR, GRA | 9, 9, 8, 9 | 8, 8, 9, 9 |
+| Sports hall transcript | LR, GRA | 6, 6 | 6, 6 |
+
+The reviewers agreed on 6 of 10 rateable criteria. The four differences were each one band. Both withheld fluency and coherence and pronunciation. The writing means were 5.5 and 8.75 for A, 5.25 and 8.5 for B. Both weighted estimates display as 7.5. Agreement on the displayed number can hide differences in the supporting criteria.
+
+Run `node --test tests/grader-ferry.test.cjs`. The test replays the observations through the manual importer and a local response callback with fixed explanation fields. It checks 20 quotations, both rounds of abstention and separate artificial boundary cases. It does not contact a configured endpoint. No examiner labels, voice recordings or accuracy measurements were obtained in this exercise. The data were not used to change the rubric or thresholds.

@@ -1,0 +1,11 @@
+{
+  "version": "1.0.4443.33",
+  "contentHash": "LKfPP6uGcOK+Rq3FHw/fqtqcPvjT2/0xEQWf3TBwtSgK7mNoKxw72Lc9S+qcCzxMSoDcbkNemuMKpKhr1ZTUsA==",
+  "sha256": {
+    "Microsoft.Web.WebView2.Core.dll": "93698a7f03ad4eb61e011223bb705e3c1a2a8b8d0585208b0db3fb09c6367816",
+    "Microsoft.Web.WebView2.WinForms.dll": "64165ec9aa8ec6c7e18af9eb73a5f5838048f2701bff0a83f82fec98f016f4f7",
+    "WebView2Loader.dll": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "LICENSE.txt": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+    "NOTICE.txt": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+  }
+}

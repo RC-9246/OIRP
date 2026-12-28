@@ -369,20 +369,56 @@
     else if (skill==='speaking') validateSpeaking(paper.speaking);
     else validateParts(paper[skill],skill,builtin,budget);
   }
+  // Single-use is an explicit author instruction. Deducing it from the
+  // correct answers would disclose information to a candidate.
+  function singleUse(g) {
+    return !!g.options && ['map','matching','select','summary','endings','headings','information'].includes(g.kind) &&
+      /(?:^|[.?!]\s+)Use each (?:option|letter|word|heading|ending) once only\.?\s*$/i.test(g.instruction);
+  }
+  function bankIssue(paper,skill) {
+    if (!['reading','listening'].includes(skill)) return;
+    for (const [i,part] of (paper[skill] || []).entries()) {
+      for (const [j,g] of (part.groups || []).entries()) {
+        if (!singleUse(g) || !g.items) continue;
+        const path = skill+'['+i+'].groups['+j+']', keys = new Set();
+        if (g.options.length < g.items.length) return [path+'.options','provide enough distinct choices for all blanks'];
+        for (const [k,item] of g.items.entries()) {
+          const key = item.key?.[0];
+          if (!key) continue;
+          if (keys.has(key)) return [path+'.items['+k+'].key','single-use instruction conflicts with a repeated answer'];
+          keys.add(key);
+        }
+      }
+    }
+  }
+  function validateBank(paper,skill) {
+    const issue=bankIssue(paper,skill);
+    if (issue) check(false,...issue);
+  }
+
   function validateSkill(paper,skill) {
     validateHeader(paper);
     validateSection(paper,skill,false,{left:96*MiB});
+    validateBank(paper,skill);
     return paper;
   }
-  function validate(paper,builtin=false) {
+  // Read historical files without revoking access to editing, past results
+  // or an existing timed sitting. New starts and exports need full validation.
+  function readV1(paper,builtin=false) {
     validateHeader(paper);
     const budget={left:96*MiB};
     for (const skill of skills) validateSection(paper,skill,builtin,budget);
     return paper;
   }
 
+  function validate(paper,builtin=false) {
+    readV1(paper,builtin);
+    for(const skill of ['reading','listening']) validateBank(paper,skill);
+    return paper;
+  }
+
   // Drafts use the same primitive checks. None of these accept a file path or
   // perform I/O. Only validate / validateSkill decide whether a paper can run.
   const fields=Object.freeze({shape,list,text,media,figure,skills,kinds:Object.freeze([...kinds])});
-  globalThis.Core=Object.freeze({validate,validateSkill,fields,score,answeredSet,navEntries,toBand,words,writingCount});
+  globalThis.Core=Object.freeze({validate,validateSkill,readV1,singleUse,bankIssue,fields,score,answeredSet,navEntries,toBand,words,writingCount});
 })();

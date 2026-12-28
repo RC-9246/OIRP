@@ -79,6 +79,14 @@ The JSON file may be up to 160 MiB. Media limits before base64 encoding are 32 M
 
 正文使用纯文本。插图可用纯文本或内嵌 PNG。禁止链接、HTML 和任意文件路径。 / Use plain text throughout. A `figure` can also contain a `data:image/png;base64,…` URI. PNG dimensions may be up to 8,192 pixels per side and 16 million pixels overall. External links, HTML, arbitrary file references and unknown fields are rejected.
 
+### 单次使用的选项 / Single-use banks
+
+对于含题组级 `options` 的 `map`、`matching`、`select`、`summary`、`endings`、`headings` 或 `information`，仅当原题明确限用一次时，可将完整独立句 `Use each letter once only.` 放在 `instruction` 末尾。也可将 `letter` 改为 `option`、`word`、`heading` 或 `ending`。保存前请核对原文。不得根据答案猜测复用规则。选项不够或标准答案重复会阻止该单科进入新考试。原文件、其他完整单科和旧成绩仍可访问。旧版已开始的考试继续使用原控件。
+
+For these seven group types the final standalone sentence above opts the shared bank into single use. Include the sentence only when the original instructions require it. The importer checks that there are enough choices and that keys are distinct. A conflict can be edited as a draft. A sitting already started with the older controls keeps them on recovery. Other v1 lists, including reusable feature grids, keep their existing interaction.
+
+在限用一次的摘要和句尾词块题中，拖到另一个已填位置会把原词块退回列表。聚焦词块后用方向键跳到相邻空位，按 Delete 或 Backspace 退回。也可使用下拉框。 / In a single-use summary or sentence-ending exercise, dropping onto another answer returns the displaced word to the list. Focus a word and use an arrow key to move it to a vacant slot. Delete and Backspace return it. A native picker is also available.
+
 ### 多选题组示例 / Example group
 
 ```json

@@ -26,7 +26,9 @@ function realtimeFailures(trace){
       const ranges=trace.played[i];
       if(!Array.isArray(ranges)||ranges.length!==1||!Array.isArray(ranges[0])||ranges[0].length!==2)return false;
       const [start,end]=ranges[0];
-      return Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end<=450.1&&end-start>=448;
+      // The sampling interval applies to sampled peaks, not media ranges.
+      // Do not accept a continuous recording with a missing intro or tail.
+      return Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&start<=.01&&end>=449.99&&end<=450.1;
     }))problems.push('played ranges');
   if(!Array.isArray(trace.playEvents)||trace.playEvents.length!==4||
     ![0,1,2,3].every(i=>trace.playEvents[i]?.[0]===i+1&&trace.playEvents[i]?.[1]===1))

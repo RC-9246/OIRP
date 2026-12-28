@@ -32,8 +32,8 @@
 </svg>`;
   const clock=sec=>[Math.floor(Math.max(0,Math.ceil(sec))/60),Math.max(0,Math.ceil(sec))%60].map(n=>String(n).padStart(2,'0')).join(':');
   let timeout;
-  const toast=(message,delay=4500)=>{
-    const el=$('#toast');clearTimeout(timeout);el.textContent=message;el.hidden=false;
+  const toast=(message,delay=4500,source='')=>{
+    const el=$('#toast');clearTimeout(timeout);el.dataset.source=source;el.textContent=message;el.hidden=false;
     timeout=setTimeout(()=>el.hidden=true,delay);
   };
   const dialog=$('#dialog');
@@ -44,6 +44,7 @@
     dialog.oncancel=null;
     $$('[data-close]',dialog).forEach(b=>b.onclick=()=>dialog.close());
     dialog.showModal();
+    dialog.dispatchEvent(new Event('oirp-dialog-open'));
     return dialog;
   }
   function ask(title,body,affirm='Continue',cancel='Cancel'){

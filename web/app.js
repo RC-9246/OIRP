@@ -18,10 +18,14 @@
   const legacy=value=>typeof value==='string'&&/^custom-[a-zA-Z0-9_-]{1,80}$/.test(value);
   const currentEntry=()=>{
     const key=shelf.find(state.importId)?.key;
-    return key&&shelf.list().find(e=>e.key===key);
+    const entry=key&&shelf.list().find(e=>e.key===key);
+    if(!entry||!imported)return entry;
+    // Older shelf indices may predate the one-use preflight.
+    const skills=entry.skills.filter(k=>!Core.bankIssue(imported,k));
+    return skills.length===entry.skills.length?entry:{...entry,skills,complete:false,approved:false};
   };
   const warning=()=>libraryNotice==='pending'?tr('Some deleted files await cleanup on restart.','部分已删除文件将在下次启动时重试清理。'):libraryNotice?LocalText.error(libraryNotice,tr):'';
-  const recordings=new Map();
+  const recordings=new WeakMap(),removals=new Map();
   const tr=(en,zh)=>prefs.lang==='zh'?zh:en;
   const localised=()=>document.documentElement.lang=prefs.lang==='zh'?'zh-CN':'en';
   const names={full:['Full test','全科模拟'],listening:['Listening','听力'],reading:['Reading','阅读'],writing:['Writing','写作'],speaking:['Speaking','口语']};
@@ -29,13 +33,128 @@
   const mode=m=>m==='strict'?tr('Exam mode','严格考试'):tr('Practice','练习模式');
   const date=stamp=>new Date(stamp).toLocaleString(prefs.lang==='zh'?'zh-CN':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const paperKey=()=>paper===builtin?'builtin':paper===general?general.id:state.importId;
-  let latestSave,selecting;
-  function save(snapshot=state){
+  let latestSave,selecting,historyWrite,practiceWrite=0,practiceReply=0;
+  // Only the host knows whether a finished attempt reached disk. Track the
+  // results array by identity so a review's shallow copy can also confirm it.
+  // No receipt, timer, recording or provider state is added to the session.
+  const resultWrites=new Map();
+  function paintResultSave(confirmed=false){
+    const panel=$('#result-save');
+    if(!panel)return;
+    const all=Array.from(resultWrites.values());
+    const phase=['failed','pending','saving'].find(key=>all.some(job=>job.phase===key))||
+      (confirmed?'saved':'');
+    const labels={
+      failed:tr('Result not saved. Keep this window open. Retry or export your answers from Results.','成绩未保存。请保持窗口开启，重试保存或在成绩记录中导出答案。'),
+      pending:tr('Save not confirmed yet. Keep this window open. You can still export your answers.','尚未确认保存。请保持窗口开启，仍可导出答案。'),
+      saving:tr('Saving results on this device…','正在本机保存成绩…'),
+      saved:tr('Results saved on this device. Recordings are separate.','成绩已保存在本机。录音需另行导出。')
+    };
+    panel.dataset.state=phase;
+    panel.hidden=!phase;
+    $('#result-save-text').textContent=labels[phase]||'';
+    const retry=$('#retry-result');
+    retry.hidden=retry.disabled=phase!=='failed';
+    $('#local-storage').hidden=all.length>0;
+    for(const node of $$('[data-result-notice]')){
+      const record=state.history[+node.closest('[data-record]').dataset.record];
+      const job=resultWrites.get(record?.results);
+      node.textContent=!job?'':job.phase==='failed'?tr('Not saved','未保存'):
+        job.phase==='pending'?tr('Save unconfirmed','尚未确认保存'):tr('Saving…','保存中…');
+    }
+  }
+  function saveResult(record){
+    if(record){
+      const old=resultWrites.get(record.results);
+      if(old)clearTimeout(old.timer);
+      resultWrites.set(record.results,{phase:'new',sequence:0});
+      const notice=$('#toast[data-source="exam-save"], #toast[data-source="practice-save"]');
+      if(notice)notice.hidden=true;
+    }else if(!Array.from(resultWrites.values()).some(job=>job.phase==='failed'))return;
+    for(const job of resultWrites.values()){
+      if(job.phase!=='new'&&job.phase!=='failed')continue;
+      job.phase='saving';
+      job.timer=setTimeout(()=>{
+        job.phase='pending';job.notify=true;paintResultSave();
+      },4000);
+    }
+    paintResultSave();
+    save(state,{inlineError:true});
+  }
+  function watchResults(snapshot){
+    if(!resultWrites.size)return;
+    const batch=[];
+    for(const {results} of snapshot.history){
+      const job=resultWrites.get(results);
+      if(job)batch.push({results,job,sequence:++job.sequence});
+    }
+    if(!batch.length)return;
+    return ok=>{
+      let changed=false,confirmed=false;
+      for(const {results,job,sequence} of batch){
+        // A newer finish (e.g. optional speaking) replaces the receipt.
+        // A stale failure cannot undo a successful retry.
+        if(resultWrites.get(results)!==job||(!ok&&job.sequence!==sequence))continue;
+        clearTimeout(job.timer);
+        if(ok){resultWrites.delete(results);confirmed ||= job.notify}
+        else {job.phase='failed';job.notify=true}
+        changed=true;
+      }
+      if(changed)paintResultSave(confirmed);
+    };
+  }
+  function write(snapshot,{inlineError=false}={}){
     // Audio, in-memory credentials and imported paper bytes are never part of a session.
     const data=JSON.stringify(snapshot,(k,v)=>['key','apiKey','secret','base64','clips'].includes(k)?undefined:v);
-    const failed=()=>{toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),10000);return false};
-    latestSave=nativeCall('save',{data}).then(ok=>ok===true||failed(),failed);
+    const receipt=watchResults(snapshot),attempt=snapshot.active;
+    const practice=attempt?.mode==='practice';
+    const paused=practice&&snapshot.active.pausedAt!=null;
+    const order=practice?++practiceWrite:0;
+    const settled=ok=>{
+      receipt?.(ok);
+      // Only an acknowledged pause supersedes the warning for earlier input
+      // in that practice. Saving preferences must not hide a failed paper switch.
+      if(practice&&order<practiceReply)return ok;
+      if(practice)practiceReply=order;
+      if(ok&&paused){
+        const warning=$('#toast[data-source="practice-save"]');
+        if(warning)warning.hidden=true;
+      }
+      if(!ok&&!inlineError&&(attempt?state.active===attempt:!receipt||snapshot!==state)){
+        toast(tr('Local save failed. Keep this window open.','本地保存失败，请保持窗口开启。'),
+          10000,practice?'practice-save':attempt?'exam-save':'');
+      }
+      return ok;
+    };
+    return nativeCall('save',{data}).then(ok=>settled(ok===true),()=>settled(false));
+  }
+  function save(snapshot=state,options){
+    // A preference change must not race a pending review or deletion.
+    // Serialize its snapshot after the history mutation settles.
+    latestSave=historyWrite?historyWrite.then(()=>write(snapshot,options)):write(snapshot,options);
     return latestSave;
+  }
+  function commitHistory(commit){
+    const pending=(historyWrite||Promise.resolve()).then(commit).catch(()=>false);
+    historyWrite=latestSave=pending;
+    pending.then(()=>{if(historyWrite===pending)historyWrite=null});
+    return pending;
+  }
+  function saveReview(record,skill,report,current){
+    const commit=async()=>{
+      if(!state.history.includes(record)||!current())return false;
+      const reviews={...record.reviews,[skill]:report};
+      const history=state.history.map(item=>item===record?{...record,reviews}:item);
+      // Keep the tentative result out of the live object, other skills,
+      // language remounts and exports until the host acknowledges the write.
+      if(!await write({...state,history},{inlineError:true}))return false;
+      record.reviews=reviews;
+      const index=state.history.indexOf(record);
+      const badge=$('.historylist [data-record="'+index+'"] [data-grade="'+skill+'"]');
+      if(badge)badge.textContent=report.estimate??'—';
+      return true;
+    };
+    return commitHistory(commit);
   }
   const brand=()=>`<button class="brand" id="brand" aria-label="Home">${logo}<b>OIRP</b><span>Open IELTS Replica Project</span></button>`;
   async function showLicence(){
@@ -43,8 +162,10 @@
       <p>© 2026 OIRP contributors · GPL-3.0-only</p>
       <p>${tr('You may modify and redistribute OIRP under GNU GPL version 3 only. It comes without warranty to the extent permitted by law.',
         '你可以依 GNU GPL 第 3 版修改及再分发 OIRP，仅适用该版本。在法律允许的范围内不提供担保。')}</p>
-      <p>${tr('The section 7 permission covers only the specified unmodified Microsoft WebView2 components. Find the matching source and build scripts under Source code on the same release.',
-        '第 7 条附加许可仅适用于指定的微软原版 WebView2 组件。在发行页同一标签的 Source code 中可获取对应源码与构建脚本。')}</p>
+      <p>${tr('The section 7 permission covers only the specified unmodified Microsoft WebView2 components.',
+        '第 7 条附加许可仅适用于指定的微软原版 WebView2 组件。')}</p>
+      <p id="build-source">${tr('For published builds, see the source link in the notices or Source code on the same release. For local builds, request the matching OIRP-source.zip with build scripts from the distributor.',
+        '发布版请查看归属声明内的源码链接或同一标签的 Source code。本地构建请向分发者索取包含构建脚本的对应 OIRP-source.zip。')}</p>
       <details><summary>${tr('Full licence and notices','许可全文与归属声明')}</summary>
         <pre id="licence-text" tabindex="0">${tr('Loading…','正在读取…')}</pre></details>
       <div class="actions"><button class="light" data-close>${tr('Close','关闭')}</button></div>`, 'wide');
@@ -53,6 +174,8 @@
       const text=await nativeCall('licences');
       if(!text?.includes('GNU GENERAL PUBLIC LICENSE'))throw Error();
       out.textContent=text;
+      const local=/OIRP-source\.zip · Git [a-f0-9]{40} · SHA-256 [a-f0-9]{64}\b/.exec(text);
+      if(local)$('#build-source',d).textContent=tr('Matching local source and build scripts','配套的本地源码与构建脚本')+'\n'+local[0];
     }catch{
       out.textContent=tr('Open LICENSE and NOTICE.md in the desktop kit, or app/licences.txt in the Web kit.',
         '请查看桌面安装包中的 LICENSE 与 NOTICE.md，或 Web 包中的 app/licences.txt。');
@@ -64,10 +187,15 @@
     root.innerHTML=`<div class="shell"><header class="top"><div class="topin">${brand()}
         ${minimal?'':`<nav class="nav-main"><button id="home" class="${section==='home'?'current':''}">${tr('Test desk','考试首页')}</button><button id="library" class="${section==='library'?'current':''}">${tr('Library','题库')}</button><button id="history" class="${section==='history'?'current':''}">${tr('Results','成绩记录')}</button></nav>`}
         <div class="top-right"><button class="quiet" id="lang">${tr('中文','English')}</button>${minimal?'':`<button class="quiet" id="ai">${icon('adjust',18)} ${tr('AI settings','AI 设置')}</button>`}</div>
-      </div></header><div class="stage ${section}">${body}</div>
+      </div></header>
+      <div id="result-save" hidden><span id="result-save-text" role="status"></span>
+        <button class="light" id="retry-result" hidden>${tr('Retry save','重试保存')}</button></div>
+      <div class="stage ${section}">${body}</div>
       <footer class="foot"><span>${tr('Independent, unofficial IELTS practice simulator. Not affiliated with the IELTS owners.','独立非官方雅思模拟器，与雅思考试主办方无隶属关系。')}</span>
         <button type="button" class="inline" id="licence">${tr('About &amp; licence','关于与许可')} · GPL-3.0-only</button>
-        <span>${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
+        <span id="local-storage">${icon('lock',14)} ${tr('Stored on this device','仅保存在本机')}</span></footer></div>`;
+    $('#retry-result').onclick=()=>saveResult();
+    paintResultSave();
     // A confirmed choice owns the desk until storage replies. Remember the
     // last destination, while still translating the library immediately.
     const navigate=go=>()=>{if(selecting)selecting.next=go;else go()};
@@ -87,15 +215,20 @@
   }
   function home(){
     ++version;tracks=[];historySource=null;
-    const strict=prefs.mode==='strict',chosen=paper===builtin||paper===general;
-    const entry=chosen?null:currentEntry(),verified=chosen||entry?.approved;
-    const available=k=>chosen||(entry?.skills.includes(k)&&(!strict||verified));
+    const chosen=paper===builtin||paper===general;
+    const audioIssues=chosen?[]:PaperMedia.trackIssues(paper.listening);
+    const entry=chosen?null:currentEntry(),verified=chosen||(entry?.approved&&!audioIssues.length);
+    if(!verified)prefs.mode='practice';
+    const strict=prefs.mode==='strict';
+    const available=k=>chosen||(entry?.skills.includes(k)&&(!strict||verified)&&(k!=='listening'||!PaperMedia.blocksPractice(audioIssues)));
     const meta={
       listening:tr('4 parts · 40 questions','4 部分 · 40 题'),
       reading:paper.track==='General Training'?tr('3 sections · 40 questions','3 部分 · 40 题'):tr('3 passages · 40 questions','3 篇阅读 · 40 题'),
       writing:tr('2 tasks · 150 & 250 words','2 篇作文 · 150 / 250 词'),
       speaking:tr('3 parts · Recorded','3 部分 · 录音面试')
     };
+    const sections=Object.keys(meta).filter(available);
+    const minutes={listening:chosen?'32':'≈32',reading:'60',writing:'60',speaking:'11–14'};
     page(`<div class="deskbar"><div class="paperpicker">
         <button id="papers">${icon('reading',18)} ${h(paper.track)} <span> / </span> <b>${h(entry?.title||paper.title)}</b> ${icon('down',15)}</button>
         <button id="import">${icon('upload',16)} ${tr('Import paper','导入试卷')}</button></div>
@@ -112,11 +245,11 @@
           <span>${icon('clock',17)} ${chosen?tr('2 hr 32 min','2 小时 32 分'):tr('Audio + 122 min','听力音轨 + 122 分钟')}</span></div>
         </div>
       </article>`:`<article class="lib-banner">
-        <div><h2>${tr('Individual practice only','仅限单科练习')}</h2>
-        <p>${tr('Review a complete four-section paper in your library to unlock exam mode.','请在题库中核对完整的四科试卷，核对后可使用严格考试模式。')}</p></div>
+        <div><h2>${sections.length?tr('Individual practice only','仅限单科练习'):tr('No sections ready for practice','暂无可练习的完整单科')}</h2>
+        ${audioIssues.length?PaperLibrary.trackWarnings(audioIssues,tr):`<p>${tr('Review a complete four-section paper in your library to unlock exam mode.','请在题库中核对完整的四科试卷，核对后可使用严格考试模式。')}</p>`}</div>
         <button class="light" id="resume-review">${tr('Review in library','去题库核对')}</button></article>`}
-      <div class="dividerlabel"><h2>${tr('Individual sections','单科模拟')}</h2><span>${strict?tr('Timed · Auto-submit · No replay','限时 · 自动交卷 · 禁用回放'):tr('Flexible timing · Replay enabled','可暂停 · 允许回放')}</span></div>
-      <div class="tiles">${Object.keys(meta).map((k,i)=>!available(k)?'':`<button class="tile" data-start="${k}"><div><span class="skill-icon">${icon(k,25)}</span><span class="duration">${[chosen?'32':'≈32','60','60','11–14'][i]} ${tr('min','分钟')}</span></div><div class="skname">${label(k)} ${icon('right',19)}</div><small>${meta[k]}</small></button>`).join('')}</div>
+      ${sections.length?`<div class="dividerlabel"><h2>${tr('Individual sections','单科模拟')}</h2><span>${strict?tr('Timed · Auto-submit · No replay','限时 · 自动交卷 · 禁用回放'):tr('Flexible timing · Replay enabled','可暂停 · 允许回放')}</span></div>
+      <div class="tiles">${sections.map(k=>`<button class="tile" data-start="${k}"><div><span class="skill-icon">${icon(k,25)}</span><span class="duration">${minutes[k]} ${tr('min','分钟')}</span></div><div class="skname">${label(k)} ${icon('right',19)}</div><small>${meta[k]}</small></button>`).join('')}</div>`:''}
       <div class="assistline">${icon('info',16)} ${tr('Independent, unofficial IELTS practice simulator. No account required. AI review needs your permission.','独立非官方雅思模拟器，无需账号。AI 估分可选，发送内容前会单独确认。')}</div>
       <input id="paperFile" type="file" accept=".json,application/json" hidden>`);
     $$('[data-mode]').forEach(b=>b.onclick=e=>{
@@ -138,7 +271,7 @@
       paper=choices[Number(b.dataset.paper)];
       prefs.custom=paper===imported;
       if(!prefs.custom)prefs.general=paper===general;
-      else if(!currentEntry()?.approved)prefs.mode='practice';
+      else if(!currentEntry()?.approved||PaperMedia.trackIssues(paper.listening).length)prefs.mode='practice';
       save();home();
     });
     $('#fromFile').onclick=()=>{dialog.close();$('#paperFile').click()};
@@ -152,7 +285,8 @@
       onSelect:async(entry,value)=>{
         if(selecting)return;
         selecting={};$('#shelf').inert=true;
-        const choice={custom:true,mode:entry.approved?'strict':'practice'},initialLang=prefs.lang;
+        const verified=entry.approved&&!PaperMedia.trackIssues(value.listening).length;
+        const choice={custom:true,mode:verified?'strict':'practice'},initialLang=prefs.lang;
         let timer,committed=false;
         const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),15000)});
         try{
@@ -205,14 +339,45 @@
       }).catch(e=>toast(LocalText.error(e,tr),8500));
     }
   }
+  function unsavedReview(record){
+    const skills=record.results.filter(row=>Review.needsSave(record,row.skill)).map(row=>label(row.skill));
+    return skills.length?skills.join(' · ')+tr(' · New review not saved. Open to retry.',' · 新评分未保存，点开可重试。'):'';
+  }
+  function updateReviewNotice(record){
+    const notice=$('.historylist [data-record="'+state.history.indexOf(record)+'"] [data-review-notice]');
+    if(notice)notice.textContent=unsavedReview(record);
+  }
   function history(){
     ++version;historySource=null;
     page(`<div class="page-title"><h1>${tr('Results','成绩记录')}</h1><span>${tr('Recent attempts on this device','本机最近的考试记录')}</span></div>
-      <div class="card historylist">${state.history.length?state.history.map((item,i)=>`<div class="historyrow">
-      <button data-record="${i}"><span class="skill-icon">${icon(item.skill==='full'?'grid':item.skill)}</span><div><b>${label(item.skill)} · ${h(item.title)}</b><small>${mode(item.mode)} · ${date(item.startedAt)}</small></div>
-      <div class="historymarks">${item.results.map(r=>`<span>${label(r.skill)} <b>${r.report?r.report.raw+'/40':item.reviews?.[r.skill]?.estimate??'—'}</b></span>`).join('')}</div>${icon('right')}</button>
+      <div class="card historylist"></div>`,'history');
+    renderHistory();
+  }
+  const historyRows=new WeakMap();
+  function renderHistory(){
+    const list=$('.historylist');
+    if(!list)return;
+    const prior=$('#toast[data-source="history-delete"]');
+    if(prior)prior.hidden=true;
+    const focused=document.activeElement;
+    const owner=historyRows.get(focused?.closest('.historyrow'));
+    const deleteFocus=focused?.hasAttribute('data-delete');
+    list.innerHTML=`${state.history.length?state.history.map((item,i)=>`<div class="historyrow">
+      <button data-record="${i}"><span class="skill-icon">${icon(item.skill==='full'?'grid':item.skill)}</span><div><b>${label(item.skill)} · ${h(item.title)}</b><small>${mode(item.mode)} · ${date(item.startedAt)}</small><small role="status" data-delete-notice></small><small data-result-notice></small><small role="status" data-review-notice>${h(unsavedReview(item))}</small></div>
+      <div class="historymarks">${item.results.map(r=>`<span>${label(r.skill)} <b data-grade="${h(r.skill)}">${r.report?r.report.raw+'/40':item.reviews?.[r.skill]?.estimate??'—'}</b></span>`).join('')}</div>${icon('right')}</button>
       <button class="quiet" aria-label="${tr('Delete','删除')}" data-delete="${i}">${icon('close',17)}</button></div>`).join(''):
-        `<div class="empty">${icon('clockback',36)}<h2>${tr('No attempts yet','尚无考试记录')}</h2><button class="primary" id="toDesk">${tr('Choose a test','选择考试')}</button></div>`}</div>`,'history');
+        `<div class="empty">${icon('clockback',36)}<h2>${tr('No attempts yet','尚无考试记录')}</h2><button class="primary" id="toDesk">${tr('Choose a test','选择考试')}</button></div>`}`;
+    paintResultSave();
+    for(const row of $$('.historyrow')){
+      const open=$('[data-record]',row),remove=$('[data-delete]',row);
+      const record=state.history[+open.dataset.record];
+      historyRows.set(row,record);
+      const status=removals.get(record);
+      open.disabled=remove.disabled=status==='pending';
+      if(record===owner&&!open.disabled)(deleteFocus?remove:open).focus({preventScroll:true});
+      $('[data-delete-notice]',row).textContent=status==='pending'?tr('Deleting…','正在删除…'):
+        status==='failed'?tr('Not deleted. Try deleting again.','未删除。请重试删除。'):'';
+    }
     if($('#toDesk'))$('#toDesk').onclick=home;
     $$('[data-record]').forEach(b=>b.onclick=async()=>{
       const record=state.history[+b.dataset.record],stamp=++version;
@@ -224,8 +389,33 @@
       if(stamp===version&&state.history.includes(record))showResult(record);
     });
     $$('[data-delete]').forEach(b=>b.onclick=async()=>{
+      const item=state.history[+b.dataset.delete];
+      if(!item||removals.get(item)==='pending')return;
       if(!await ask(tr('Delete this attempt?','删除这次作答？'),tr('This removes its answers, notes and estimates from this device.','本机保存的答案、笔记和评分将一并删除。'),tr('Delete','删除'),tr('Cancel','取消')))return;
-      const [item]=state.history.splice(+b.dataset.delete,1);recordings.delete(item.startedAt);save();history();
+      if(!state.history.includes(item)||removals.get(item)==='pending')return;
+      ++version;
+      removals.set(item,'pending');
+      renderHistory();
+      const removed=await commitHistory(async()=>{
+        const history=state.history.filter(record=>record!==item);
+        if(!await write({...state,history},{inlineError:true}))return false;
+        // Preserve the array shared with queued snapshots. Only remove the
+        // confirmed object, even if another row has been added in the meantime.
+        const index=state.history.indexOf(item);
+        if(index>=0)state.history.splice(index,1);
+        recordings.delete(item);
+        clearTimeout(resultWrites.get(item.results)?.timer);
+        resultWrites.delete(item.results);
+        return true;
+      });
+      if(removed)removals.delete(item);
+      else removals.set(item,'failed');
+      if($('.historylist'))renderHistory();
+      else {
+        paintResultSave();
+        if(!removed&&$('.shell'))toast(tr('Attempt not deleted. Open Results to retry.',
+          '成绩未删除。请在成绩记录中重试。'),10000,'history-delete');
+      }
     });
   }
   function getPaper(record){return record.paperKey==='builtin'?builtin:record.paperKey===general.id?general:record.paperKey&&record.paperKey===state.importId&&imported?imported:historySource&&historySource.paperKey===record.paperKey?historySource.paper:null}
@@ -237,14 +427,14 @@
     $('#allResults').onclick=history;
     $('#lang').onclick=()=>{prefs.lang=prefs.lang==='zh'?'en':'zh';save();showResult(record)};
     const startSpeaking=record.skill==='full'&&source?()=>instructions('speaking',record):undefined;
-    $('#ai').onclick=Review.show({root:$('#review'),record,paper:source,prefs,save,tr,back:history,clips:recordings.get(record.startedAt)||[],startSpeaking});
+    $('#ai').onclick=Review.show({root:$('#review'),record,paper:source,prefs,save,saveReview,tr,back:history,clips:recordings.get(record)||[],startSpeaking,onReviewChange:updateReviewNotice});
   }
   function completed(s){
     state.active=null;
     const source=getPaper(s);
     for(const r of s.results)if(['listening','reading'].includes(r.skill)&&source)r.report=Core.score(source[r.skill],r.answers,r.skill,source.track);
     const record={skill:s.skill,title:s.title,paperKey:s.paperKey,track:s.track,mode:s.mode,results:s.results,startedAt:s.startedAt,interruptions:s.interruptions,losses:s.losses};
-    state.history.unshift(record);save();showResult(record);
+    state.history.unshift(record);saveResult(record);showResult(record);
   }
   function openSpeaking(previous){
     const p=previous?getPaper(previous):paper;
@@ -256,7 +446,7 @@
         const record=previous||{skill:'speaking',mode:selectedMode,paperKey:paperKey(),title:p.title,track:p.track,results:[],startedAt,interruptions:[]};
         record.results.push({skill:'speaking',elapsed:duration,recorded,answers:{}});
         if(!previous)state.history.unshift(record);
-        recordings.set(record.startedAt,clips);save();showResult(record);
+        recordings.set(record,clips);saveResult(record);showResult(record);
         if(previous)$('[data-rv-skill="speaking"]')?.click();
       }
     });
@@ -266,6 +456,11 @@
       const entry=currentEntry();
       if(!entry || (skill==='full'||prefs.mode==='strict')&&(!entry.approved||!entry.complete)
         || skill!=='full'&&!entry.skills.includes(skill)){library();return}
+      // Older revisions can carry approval from before audio preflight. Guard
+      // new starts only. Active attempts must keep their original deadline.
+      const issues=PaperMedia.trackIssues(paper.listening);
+      if((skill==='full'||prefs.mode==='strict')?issues.length:
+        skill==='listening'&&PaperMedia.blocksPractice(issues)){home();return}
     }
     if(skill==='full'&&prefs.mode==='strict'&&!identified){
       ++version;
@@ -309,11 +504,32 @@
         <input id="sound-volume" type="range" min="0" max="100" value="${Math.round((prefs.volume??.8)*100)}"></label>`:''}
       ${listening?`<div class="audio-test" ${webSound?'style="flex-wrap:wrap;gap:10px"':''}><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
         <span id="soundlabel" role="status"></span></div>`:''}
+      <p id="start-status" class="muted" role="status" hidden></p>
       <div class="actions"><button id="begin" class="primary" ${listening?'disabled':''}>${speaking?tr('Allow microphone & check audio','允许使用麦克风并试音'):tr('Start test','开始考试')} ${icon('right',18)}</button></div>
     </div>`,'instructions',true);
-    const cancel=()=>{nativeCall('stopSpeech').catch(()=>{});previous?showResult(previous):home()};
+    let starting=false;
+    const updateStart=()=>{ $('#begin').disabled=starting||!!historyWrite||!ready||!heard };
+    // A pending history transaction must not start or charge for a new
+    // test. Finishing the transaction only enables the user's start button.
+    function historyReady(){
+      if(stamp!==version)return;
+      const note=$('#start-status');
+      note.hidden=!historyWrite;
+      note.textContent=historyWrite?tr('Updating results history. The test clock has not started.',
+        '正在更新成绩记录，考试尚未开始计时。'):'';
+      updateStart();
+      historyWrite?.then(historyReady);
+    }
+    historyReady();
+    const cancelStart=()=>{
+      if(!starting)return;
+      starting=false;
+      nativeCall('setStrict',{value:false}).catch(()=>{});
+    };
+    const cancel=()=>{cancelStart();nativeCall('stopSpeech').catch(()=>{});previous?showResult(previous):home()};
     $('#cancel').onclick=cancel;$('#brand').onclick=cancel;
     $('#lang').onclick=()=>{
+      cancelStart();
       if(webSound)nativeCall('stopSpeech').catch(()=>{});
       prefs.lang=prefs.lang==='zh'?'en':'zh';save();instructions(skill,previous,true);
     };
@@ -326,7 +542,7 @@
       let loading,problem='';
       const update=()=>{
         if(stamp!==version)return;
-        $('#begin').disabled=!(ready&&heard);
+        updateStart();
         if(volume?.value==='0')status.textContent=tr('OIRP is muted. Raise the test volume, then check again.','考试声音已静音。请提高上方考试音量后重新试音。');
         else if(problem)status.textContent=problem;
         else if(!ready)status.textContent=needsVoice?tr('Checking for a local English voice…','正在检查本地英语语音…'):tr('Checking the four audio files…','正在检查四段音轨…');
@@ -389,23 +605,47 @@
         }
       };
     }
-    $('#begin').onclick=async e=>{
-      if(!ready||!heard||stamp!==version)return;
-      e.currentTarget.disabled=true;
+    $('#begin').onclick=async()=>{
+      if(!ready||!heard||starting||stamp!==version)return;
+      if(historyWrite){historyReady();return}
       if(speaking){++version;openSpeaking(previous);return}
+      starting=true;updateStart();
+      const audioControls=$$('#soundcheck,#sound-volume');
+      for(const control of audioControls)control.disabled=true;
+      const waiting=setTimeout(()=>{
+        if(stamp!==version||!starting)return;
+        const note=$('#start-status');
+        note.textContent=tr('Getting ready. The clock has not started.','正在准备，尚未计时。');
+        note.hidden=false;
+      },600);
+      const enabled=await nativeCall('setStrict',{value:strict}).catch(()=>false);
+      clearTimeout(waiting);
+      if(stamp!==version||!starting)return;
+      if(!enabled){
+        for(const control of audioControls)control.disabled=false;
+        cancelStart();updateStart();
+        const note=$('#start-status');
+        note.textContent=tr('Could not start the test. The clock has not started. Try again.',
+          '无法启动考试，尚未计时。请重试。');
+        note.hidden=false;
+        return;
+      }
       const s=Session.create(skill,m,tracks.map(a=>a.duration));
+      if(listening&&tracks[0]?.speechPlan)s.speechPlan=tracks[0].speechPlan;
       Object.assign(s,{skill,paperKey:paperKey(),title:source.title,track:source.track});
-      await begin(s,source,listening&&strict);
+      begin(s,source,listening&&strict);
     };
   }
-  async function begin(s,source,awaitPlay=false){
+  function begin(s,source,awaitPlay=false){
     ++version;
-    await nativeCall('setStrict',{value:s.mode==='strict'});
-    if(!awaitPlay){state.active=s;await save()}
+    // Exam.start owns the first checkpoint, including restored pauses.
+    // Waiting on a second write here would charge time behind instructions.
+    if(!awaitPlay)state.active=s;
     window.scrollTo(0,0);
-    Exam.start({root,awaitPlay,session:s,paper:source,prefs,tracks,tr,finish:completed,
-      save:current=>{state.active=current;save()},
-      abandon:()=>{state.active=null;save();home()}});
+    Exam.start({root,awaitPlay,session:s,paper:source,original:source===builtin||source===general,prefs,tracks,tr,finish:completed,
+      save:(current,options)=>{state.active=current;return save(state,options)},
+      clearPause:()=>save({...state,active:null},{inlineError:true}),
+      abandon:(alreadySaved=false)=>{state.active=null;if(!alreadySaved)save();home()}});
   }
   async function init(){
     const raw=await nativeCall('load');
@@ -440,19 +680,19 @@
       else if((key===state.importId||key===state.legacyImportId)&&legacy(key)){
         // A legacy interrupted exam must remain recoverable even on a full disk.
         const original=await nativeCall('loadPaper');
-        if(original)source=Core.validate(JSON.parse(original));
+        if(original)source=Core.readV1(JSON.parse(original));
       }
       if(source)historySource={paperKey:key,paper:source};
     }
     if(!source)throw Error('The local paper for this attempt is unavailable.');
     const attempt=Session.catchUp(state.active,Math.max(Date.now(),state.active.lastSeen||0));
+    if(attempt.mode==='strict')attempt.interruptions.push('App reopened. The original deadline was retained.');
     if(attempt.status==='complete'){completed(attempt);return}
-    if(attempt.mode==='strict'){
-      attempt.interruptions.push('App reopened. The original deadline was retained.');
-      toast(tr('Resumed at the current test time.','已按原定考试时间恢复进度。'));
-    }
-    if(attempt.section==='listening')tracks=await Exam.loadTracks(source);
-    await begin(attempt,source);
+    if(attempt.mode==='strict'&&attempt.section!=='listening')toast(tr('Resumed at the current test time.','已按原定考试时间恢复进度。'));
+    // A check period and a paused paper do not need a decoder. The active
+    // exam owns recovery so a late load cannot outlive the sitting.
+    if(!await nativeCall('setStrict',{value:attempt.mode==='strict'}))throw Error('Could not restore the test mode.');
+    begin(attempt,source);
   }
   init().catch(e=>{
     root.innerHTML=`<div class="intro card"><h1>OIRP</h1><p>${h(LocalText.error(e,tr))}</p><button class="light" id="retry">${tr('Retry','重试')}</button> ${state.active?`<button class="light" id="discard">${tr('Discard interrupted attempt','放弃中断的考试')}</button>`:''}</div>`;

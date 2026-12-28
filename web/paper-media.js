@@ -10,7 +10,8 @@
     'audio/mp4':['audio/mp4','audio/m4a','audio/x-m4a','video/mp4'],
     'image/png':['image/png','image/x-png']
   };
-  const message=(en,zh)=>new Error(/^zh/i.test(globalThis.document?.documentElement?.lang||'')?zh:en);
+  const localise=(en,zh)=>/^zh/i.test(globalThis.document?.documentElement?.lang||'')?zh:en;
+  const message=(en,zh)=>new Error(localise(en,zh));
   const badAudio=()=>message('Choose a complete WAV, MP3 or audio-only M4A/MP4 file.','请选择完整的 WAV、MP3 或纯音频 M4A/MP4 文件。');
   const badImage=()=>message('Choose a complete, static PNG image.','请选择完整的静态 PNG 图片。');
   function limits(kind,mime,size){
@@ -108,19 +109,37 @@
   function wave(b,v){
     if(tag(b,0)!=='RIFF'||tag(b,8)!=='WAVE'||v.getUint32(4,true)+8!==b.length)throw badAudio();
     let format=false,data=false,p=12,chunks=0;
+    let pcm=false,silent=true,frame=0,zero=0,reviewBytes=0,review=false;
     while(p+8<=b.length){
       if(++chunks>16384)throw badAudio();
       const type=tag(b,p),size=v.getUint32(p+4,true);p+=8;
       if(size>b.length-p)throw badAudio();
       if(type==='fmt '){
         if(size<16||!v.getUint16(p+2,true)||!v.getUint32(p+4,true))throw badAudio();
+        // Only classify unambiguous integer PCM. Leave other encodings to the decoder.
+        const bits=v.getUint16(p+14,true);
+        frame=v.getUint16(p+12,true);
+        pcm=!format&&!data&&v.getUint16(p,true)===1&&[8,16,24,32].includes(bits)&&
+          frame===v.getUint16(p+2,true)*bits/8&&v.getUint32(p+8,true)===v.getUint32(p+4,true)*frame;
+        zero=bits===8?128:0;
+        reviewBytes=120*v.getUint32(p+8,true);
         format=true;
       }
-      if(type==='data'&&size)data=true;
+      if(type==='data'&&size){
+        if(pcm&&size%frame)pcm=false;
+        // Ignore padding and metadata. A single changed bit counts as signal.
+        // Only infer a trailing interval in one frame-aligned PCM data chunk.
+        // Decoders differ on how they join multiple data chunks.
+        if(pcm&&silent)for(let i=p;i<p+size;i++)if(b[i]!==zero){silent=false;break}
+        review=pcm&&!data&&!silent&&size>reviewBytes;
+        if(review)for(let i=p+size-1;i>=p+size-reviewBytes;i--)if(b[i]!==zero){review=false;break}
+        data=true;
+      }
       p+=size;
       if(p<b.length)p+=size%2;
     }
     if(p!==b.length||!format||!data)throw badAudio();
+    return !pcm?null:silent?{silent:true}:review?{review:true}:null;
   }
   function mp3(b){
     let p=0;
@@ -189,14 +208,14 @@
   function header(bytes,mime){
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
     if(mime==='image/png')return png(bytes,view);
-    if(mime==='audio/wav')wave(bytes,view);
+    if(mime==='audio/wav')return wave(bytes,view);
     else if(mime==='audio/mpeg')mp3(bytes);
     else mp4(bytes,view);
     return null;
   }
 
-  function probe(data,dimensions){
-    const audio=!dimensions;
+  function probe(data,metadata){
+    const audio=data.startsWith('data:audio/');
     const failed=()=>audio?
       message('The track could not be decoded. Check the file or export it as PCM WAV.','音轨解码失败。请检查文件或导出为 PCM WAV。'):
       message('The image could not be decoded. Export a new static PNG.','图片解码失败。请重新导出静态 PNG。');
@@ -226,14 +245,14 @@
             const duration=item.duration;
             if(!Number.isFinite(duration)||duration<=0||duration>3600)
               return finish(message('Each track needs a duration of up to one hour.','每段音轨须有有效时长且不超过一小时。'));
-            finish(null,{duration});
+            finish(null,{duration,...metadata});
           };
         }else{
           item.onload=async()=>{
             try{
               if(typeof item.decode==='function')await item.decode();
-              if(item.naturalWidth!==dimensions.width||item.naturalHeight!==dimensions.height)return finish(failed());
-              finish(null,dimensions);
+              if(item.naturalWidth!==metadata.width||item.naturalHeight!==metadata.height)return finish(failed());
+              finish(null,metadata);
             }catch{finish(failed())}
           };
         }
@@ -263,13 +282,72 @@
     }
     return bytes;
   }
-  async function inspect(data,kind){
+  function embeddedHeader(data,kind){
     const match=typeof data==='string'&&/^data:(audio\/(?:mp4|mpeg|wav)|image\/png);base64,/.exec(data);
     if(!match)throw kind==='audio'?badAudio():badImage();
     const encoded=data.slice(match[0].length);
     const size=encoded.length/4*3-(encoded.endsWith('==')?2:encoded.endsWith('=')?1:0);
     limits(kind,match[1],size);
-    return probe(data,await header(decode(encoded,size),match[1]));
+    return header(decode(encoded,size),match[1]);
+  }
+  function waveFlags(data){
+    if(typeof data!=='string'||!/^data:audio\/wav(?:[;,]|$)/.test(data))return null;
+    return embeddedHeader(data,'audio');
+  }
+  function isSilentWave(data){return waveFlags(data)?.silent===true}
+  async function inspect(data,kind){
+    return probe(data,await embeddedHeader(data,kind));
+  }
+  // Keep only the verdict and a reference to the exact immutable data string.
+  // A draft can replace or reorder a part in place. Never trust a paper ID,
+  // a saved approval flag or a caller-supplied silence flag as a cache key.
+  const checkedTracks=new WeakMap();
+  async function inspectTracks(parts=[]){
+    const tracks=[];
+    for(const [i,part] of parts.entries()){
+      const data=part.audio;
+      if(!data?.startsWith('data:audio/'))continue;
+      const previous=tracks.find(track=>track.data===data);
+      const {duration,silent,review}=previous||await inspect(data,'audio');
+      checkedTracks.set(part,{data,silent,review});
+      tracks.push({part:i+1,duration,data,...(silent?{silent:true}:review?{review:true}:{})});
+    }
+    return tracks;
+  }
+  function trackIssues(parts=[],reviewed=[]){
+    const issues=[];
+    for(const [i,part] of parts.entries()){
+      const data=part.audio;
+      if(!data?.startsWith('data:audio/')){checkedTracks.delete(part);continue}
+      // Drafts.parse accepts only canonical base64 and a matching MIME header,
+      // so exact string equality compares every byte, including metadata.
+      const first=parts.findIndex(other=>other.audio===data);
+      if(first<i)issues.push({type:'duplicate',part:i+1,other:first+1});
+      let check=checkedTracks.get(part);
+      if(check?.data!==data){
+        check=checkedTracks.get(first<i?parts[first]:reviewed?.[i]);
+        if(check?.data!==data){
+          try{check={data,...waveFlags(data)}}
+          catch{check={data,invalid:true}}
+        }
+        checkedTracks.set(part,check);
+      }
+      if(check.invalid||check.silent)issues.push({type:check.invalid?'invalid':'silent',part:i+1});
+      else if(i===3&&check.review)issues.push({type:'review',part:4});
+    }
+    return issues;
+  }
+  // A possible second checking period affects strict timing, not playability.
+  const blocksPractice=issues=>issues.some(issue=>issue.type!=='review');
+  function trackMessage({type,part,other},t=localise){
+    if(type==='review')return t(
+      'Part 4 ends with at least two minutes of digital silence. OIRP adds two minutes for checking. Listen to the ending and replace the track without that interval for exam mode.',
+      '第 4 段末尾至少有两分钟数字静音。OIRP 会另计两分钟核对时间。请试听结尾，更换为不含这段核对时间的音轨后再核准。');
+    if(type==='duplicate')return t(
+      'Listening Part '+other+' and Part '+part+' use identical audio files.',
+      '听力第 '+other+' 部分和第 '+part+' 部分的音轨完全相同。');
+    if(type==='silent')return t('Listening Part '+part+' is entirely silent.','听力第 '+part+' 部分的音轨全程静音。');
+    return t('The audio for Listening Part '+part+' is invalid.','听力第 '+part+' 部分的音轨无效。');
   }
   async function read(file,kind){
     if(!(file instanceof Blob))throw message('Choose a local media file.','请选择本机文件。');
@@ -286,9 +364,9 @@
     }catch{
       throw message('The file could not be read. Choose a local copy.','文件读取失败。请选择本机副本。');
     }finally{clearTimeout(timer)}
-    const dimensions=await header(bytes,mime);
+    const metadata=await header(bytes,mime);
     const data='data:'+mime+';base64,'+encode(bytes);
-    return {data,...await probe(data,dimensions)};
+    return {data,...await probe(data,metadata)};
   }
-  globalThis.PaperMedia=Object.freeze({read,inspect});
+  globalThis.PaperMedia=Object.freeze({read,inspect,isSilentWave,inspectTracks,trackIssues,blocksPractice,trackMessage});
 })();

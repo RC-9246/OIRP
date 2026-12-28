@@ -9,7 +9,8 @@
     const listen=(node,type,fn,capture=false)=>node.addEventListener(type,fn,{capture,signal});
     const words=[], gaps=[];
     // Text leaves only. Never rebuild an ancestor of an input, option or figure.
-    const blocks=$$('[data-annotate]',area).filter(el=>
+    const blocks=$$('[data-annotate]',area)
+      .map(el=>globalThis.Questions?.annotationTarget?.(el) || el).filter(el=>
       !el.closest('input,textarea,button,select,svg,[contenteditable="true"]') &&
       [...el.children].every(node=>node.matches('span[data-w],span[data-an-space]')));
     const stream=Words.tokenize(blocks.map(el=>({text:el.textContent})));
@@ -49,7 +50,19 @@
     let popup=null;
     side.classList.add('annotation-side');
     const dismiss=()=>{popup?.remove();popup=null;};
-    function close(){dismiss();side.hidden=true;}
+    // Below the split layout breakpoint, the panel covers the exam controls.
+    // Leave pointer and keyboard navigation usable without focusing an answer
+    // underneath the panel. A wide, non-overlapping panel stays open.
+    const overlay=()=>window.matchMedia?.('(max-width: 850px)').matches??window.innerWidth<=850;
+    function close(){
+      dismiss();side.hidden=true;
+      $('#notes')?.setAttribute('aria-expanded','false');
+    }
+    function leave(){
+      const restore=overlay()||side.contains(document.activeElement);
+      close();
+      if(restore)$('#notes')?.focus({preventScroll:true});
+    }
     const quote=({start,end})=>{
       const sample=words.slice(start,Math.min(end+1,start+24)).map(w=>w.textContent).join(' ');
       return sample.slice(0,160)+(sample.length>160||end-start>=24?'…':'');
@@ -58,12 +71,13 @@
       if(signal.aborted)return;
       dismiss();
       side.hidden=false;
+      $('#notes')?.setAttribute('aria-expanded','true');
       side.replaceChildren();
       const heading=document.createElement('div');
       heading.className='an-head';
       heading.innerHTML='<strong>'+h(tr('Notes','笔记'))+'</strong><button type="button" aria-label="'+
         h(tr('Close notes','关闭笔记'))+'">'+icon('close',18)+'</button>';
-      $('button',heading).onclick=close;
+      $('button',heading).onclick=leave;
       side.append(heading);
       const list=document.createElement('div');
       list.className='an-list';
@@ -98,7 +112,10 @@
         jump.dataset.jumpNote='';
         jump.textContent=quote(item);
         jump.title=tr('Show in test','在试题中定位');
-        jump.onclick=()=>words[item.start].scrollIntoView?.({block:'center',inline:'nearest'});
+        jump.onclick=()=>{
+          if(overlay())leave();
+          words[item.start].scrollIntoView?.({block:'center',inline:'nearest'});
+        };
         const input=editor(item,'text',jump.textContent);
         input.dataset.noteEditor='';
         const remove=document.createElement('button');
@@ -116,7 +133,7 @@
       if(chosen){
         chosen.focus({preventScroll:true});
         chosen.closest('.an-card').scrollIntoView?.({block:'nearest'});
-      }
+      }else if(overlay())$('button',heading).focus({preventScroll:true});
     }
 
     function selection() {
@@ -125,13 +142,16 @@
       const r=sel.getRangeAt(0);
       if (!area.contains(r.commonAncestorContainer)||!sel.toString().trim()) return null;
       const match=Words.readSelection(area);
-      if (match && valid(match))return match;
+      if (match && valid(match) && !area.querySelector('.q-placed'))return match;
       // Dragging from a space, or double-clicking in WebKit, can put an
       // endpoint in a whitespace sibling. Clamp it to the first/last word.
       const covered=words.filter(node=>r.intersectsNode(node.firstChild) &&
         !(node.firstChild===r.startContainer&&r.startOffset===node.textContent.length) &&
         !(node.firstChild===r.endContainer&&r.endOffset===0));
       if(!covered.length)return null;
+      // A selection crossing a moved token may span non-adjacent source
+      // indices. Never highlight intervening words the user did not select.
+      if (+covered.at(-1).dataset.w - (+covered[0].dataset.w) + 1 !== covered.length) return null;
       return {start:Number(covered[0].dataset.w), end:Number(covered.at(-1).dataset.w),rect:r.getBoundingClientRect()};
     }
     function show({start,end,rect},pointer=null) {
@@ -218,13 +238,20 @@
       e.preventDefault();
       show(range||{start:Number(node.dataset.w),end:Number(node.dataset.w),rect:node.getBoundingClientRect()},e);
     });
-    listen(document,'pointerdown',e=>{if(popup&&!popup.contains(e.target))dismiss();},true);
+    function uncover(target) {
+      if(!side.hidden&&!side.contains(target)&&overlay())close();
+    }
+    listen(document,'pointerdown',e=>{
+      if(popup&&!popup.contains(e.target))dismiss();
+      uncover(e.target);
+    },true);
+    listen(document,'focusin',e=>uncover(e.target),true);
     listen(area,'scroll',dismiss,true);
-    listen(window,'resize',dismiss);
+    listen(window,'resize',()=>{dismiss();uncover(document.activeElement)});
     listen(document,'keydown',e=>{
       if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
         if(popup)dismiss();
-        else if(!side.hidden)close();
+        else if(!side.hidden)leave();
       }
     });
     return {

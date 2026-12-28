@@ -38,6 +38,8 @@
   add('invalid answer for this question','答案与本题不符，请核对题型、选项编号和原始答案。');
   add('answer exceeds word limit','答案超过本题的词数上限。');
   add('duplicate correct choice','正确选项不能重复。');
+  add('provide enough distinct choices for all blanks','题目限制每项只用一次，选项数量少于空格数。请核对题目和选项。');
+  add('single-use instruction conflicts with a repeated answer','题目限制每项只用一次，但答案重复。请对照原件核实说明和答案。');
   add('passage exceeds 100,000 characters','文章超过 100,000 个字符，请拆分。');
   add('expected 10 questions per listening part','每个听力部分须有 10 道题。');
   add('expected 40 questions','本科目须有 40 道题。');
@@ -173,6 +175,7 @@
   add('Local speech synthesis is unavailable. Import a paper with recorded audio.','本机语音合成不可用，请导入含录音的试卷。');
   add('Install a local English voice or import a paper with recorded audio. Online voices are disabled.',
     '请安装本机英语语音或导入带录音的试卷。在线语音已停用。');
+  add('Unsupported Web listening speech plan version.','当前版本无法恢复这次听力的语音分段，请用创建这次考试的版本继续。');
   add('Missing Web listening dialogue.','缺少网页版听力对话。');
   add('Invalid Web listening dialogue.','网页版听力对话无效。');
   add('Invalid Web listening dialogue duration.','网页版听力对话时长无效。');
