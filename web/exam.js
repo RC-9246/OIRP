@@ -107,7 +107,7 @@
     }
     const store=options=>{s.lastSeen=now();boundaryPending=false;return save(s,options)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
-    // Only a direct jump moves the answer pane. Typing, Tab and wheel input
+    // Only a direct jump animates the answer pane. Typing, Tab and wheel input
     // take priority over every pending frame. The exam clock never awaits it.
     const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     function settleJump(complete=false){
@@ -145,9 +145,26 @@
       }
       move.frame=requestAnimationFrame(step);
     }
-    for(const event of ['pointerdown','touchstart','wheel','keydown','focusin','input','dragstart']){
-      listen(document,event,()=>settleJump(),true);
+    // Native Tab scrolling does not account for the floating arrows.
+    // Keep focus and the passage still. Only uncover an obscured Reading field.
+    let tabPending=false;
+    function revealTabField(field){
+      if(s.section!=='reading'||!active()||dialog.open||!field.matches('#right input,#right select'))return;
+      const pane=$('#right'),arrows=$('.arrows').getBoundingClientRect();
+      if(arrows.top>=pane.getBoundingClientRect().bottom)return; // Docked in the footer.
+      const box=field.getBoundingClientRect();
+      if(box.right>arrows.left&&box.left<arrows.right&&box.bottom>arrows.top&&box.top<arrows.bottom){
+        pane.scrollTop+=Math.ceil(box.bottom-arrows.top+5);
+      }
     }
+    for(const event of ['pointerdown','touchstart','wheel','keydown','focusin','input','dragstart']){
+      listen(document,event,e=>{
+        settleJump();
+        if(tabPending&&event==='focusin')revealTabField(e.target);
+        tabPending=event==='keydown'&&e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
+      },true);
+    }
+    listen(document,'keyup',()=>{tabPending=false},true);
     listen(window,'resize',()=>settleJump(true));
     if(reduceMotion?.addEventListener)listen(reduceMotion,'change',()=>settleJump(true));
     function updateFlag(){

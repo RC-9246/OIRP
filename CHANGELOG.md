@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Reading answers clear of the floating navigation buttons when using Tab or Shift+Tab.
+
 - Keep the last reported word position across a strict Web Listening reload in the same tab. Ignore positions from another part, speech plan or sitting.
 
 - Let Web users retry a failed local voice without reopening the test. Keep the last confirmed cue, answers and original deadline.

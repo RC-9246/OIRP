@@ -772,6 +772,30 @@ function scrollFixture(t,reduced = false) {
   return {...ui,pane,frame,callbacks};
 }
 
+check('Reading uncovers a tabbed field without redirecting focus or scheduling a late jump',t=>{
+  const {doc,find,send,pane,callbacks,state}=scrollFixture(t);
+  const deadline=state.saved.deadline,first=find('[data-q="9"] input'),answer=find('[data-q="10"] input');
+  const arrows={left:1134,right:1248,top:650,bottom:705};
+  find('.arrows').getBoundingClientRect=()=>arrows;
+  answer.getBoundingClientRect=()=>({left:1034,right:1178,top:659-pane.scrollTop,bottom:681.4-pane.scrollTop});
+  find('#left').scrollTop=71;
+  for(const action of ['Tab','Shift+Tab','pointerdown','wheel','keyup','other key','docked']){
+    first.focus();pane.scrollTop=0;
+    send(first,'keydown',{key:action==='other key'?'a':'Tab',shiftKey:action==='Shift+Tab'});
+    if(['pointerdown','wheel','keyup'].includes(action))send(first,action);
+    if(action==='docked'){
+      arrows.top=731;arrows.bottom=784;
+      answer.getBoundingClientRect=()=>({left:1034,right:1178,top:728,bottom:750});
+    }
+    answer.focus();
+    assert.equal(pane.scrollTop,['Tab','Shift+Tab'].includes(action)?37:0,action);
+    assert.equal(doc.activeElement,answer);
+    assert.equal(find('#left').scrollTop,71);
+    assert.equal(callbacks.size,0);
+    assert.equal(state.saved.deadline,deadline);
+  }
+});
+
 check('a direct jump focuses now and scrolls the answer pane on a 500 ms cubic curve', t => {
   const {doc,pane,find,frame,callbacks,state} = scrollFixture(t);
   const deadline=state.saved.deadline;

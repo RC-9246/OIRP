@@ -20,6 +20,7 @@ module.exports=async function readingEdges(browser,scope){
       const initial=await current();
       assert.equal(initial.mode,'strict');
       await ctx.setOffline(true);
+      if(width===1280)await tabClearance(p,width,height);
       await overlayNotes(p,width,height);
       for(const n of [13,26]){
         const part=n/13;
@@ -91,6 +92,37 @@ module.exports=async function readingEdges(browser,scope){
   }
   console.log('PASS offline Reading notes, overlay focus, passage boundaries, final keyboard review, previous, bookmarks and unchanged strict clock');
 };
+
+// Native Tab traversal can leave the end of an inline answer behind
+// the floating Previous button, even when the whole field is inside its pane.
+async function tabClearance(p,width,height){
+  await p.setViewportSize({width:1280,height:940});
+  const target=p.locator('[data-q="10"] input');
+  for(const [from,key] of [[9,'Tab'],[11,'Shift+Tab']]){
+    await p.locator('[data-q="'+from+'"] input').focus();
+    const before=await target.evaluate(field=>{
+      const right=document.querySelector('#right'),left=document.querySelector('#left');
+      const arrows=document.querySelector('.arrows').getBoundingClientRect();
+      const b=field.getBoundingClientRect();
+      left.scrollTop=89;
+      right.scrollTop+=b.top-arrows.top-6;
+      return [left.scrollTop,arrows.x,arrows.y];
+    });
+    await p.keyboard.press(key);
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const view=await target.evaluate(field=>{
+      const a=document.querySelector('.arrows').getBoundingClientRect(),b=field.getBoundingClientRect();
+      const pane=document.querySelector('#right').getBoundingClientRect();
+      return {fixed:[document.querySelector('#left').scrollTop,a.x,a.y],
+        focused:field===document.activeElement,
+        clear:b.top>=pane.top&&b.bottom<=pane.bottom&&(b.right<=a.left||b.bottom<=a.top||b.top>=a.bottom)};
+    });
+    assert.deepEqual(view.fixed,before,'Tab must not move the passage or arrows');
+    assert.ok(view.focused&&view.clear,key+' must uncover the whole focused answer');
+  }
+  await p.evaluate(()=>{for(const id of ['left','right'])document.getElementById(id).scrollTop=0});
+  await p.setViewportSize({width,height});
+}
 
 async function overlayNotes(p,width,height) {
   const click=s=>p.locator(s).click();
