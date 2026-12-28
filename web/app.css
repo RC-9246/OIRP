@@ -18,6 +18,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:21px;letter-spacing:-.4px;font-weight:65
 .stage{flex:1;padding-top:clamp(24px,4vh,44px)}
 .foot{padding:19px 0 23px;border-top:1px solid var(--edge);justify-content:space-between;color:#66787c;font-size:12px;gap:18px;margin-top:32px;line-height:1.5}
 .foot #licence{flex:none;text-decoration:underline;font-size:12px;padding:6px 0}
+#build-source{white-space:pre-line;overflow-wrap:anywhere;user-select:text}
 #licence-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;max-height:36vh;overflow:auto;user-select:text}
 .foot span{gap:7px}.foot span:last-child{white-space:nowrap}
 .deskbar,.dividerlabel,.page-title,.tile>div,.choice{justify-content:space-between}
@@ -58,9 +59,28 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:21px;letter-spacing:-.4px;font-weight:65
 .audio-test{margin-top:18px;gap:18px}.audio-test .light{flex-shrink:0}.audio-test span{font-size:14px;color:var(--muted);line-height:1.5}
 .page-title{margin:0 0 22px}.page-title h1{margin:0}
 .historyrow{padding:14px 20px;gap:14px}.historyrow+.historyrow{border-top:1px solid var(--edge)}
-.historyrow>button:first-child{flex:1;gap:16px;text-align:left;padding:6px}
+.historyrow>button:first-child{flex:1;min-width:0;gap:16px;text-align:left;padding:6px;overflow-wrap:anywhere}
 .historyrow small{display:block;margin-top:5px}.historyrow>button:hover{color:var(--teal)}
+#result-save{width:min(93%,1140px);margin:14px auto 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 15px;border-radius:8px;background:#e6f4ef;color:#135248;line-height:1.5;font-size:14px}
+#result-save-text{flex:1 1 290px}
+#result-save:is([data-state=failed],[data-state=pending]){color:#842e20;background:#fff0ea}
+#retry-result{min-height:38px;padding:8px 14px}
+.historyrow :is([data-result-notice],[data-delete-notice]){color:#9c3429;font-weight:600}
+.historyrow :is([data-review-notice],[data-result-notice],[data-delete-notice]):empty{margin:0}
+.historyrow [data-review-notice],.rv-skills button small[data-rv-unsaved]{color:#9c3429;font-weight:600}
 .historymarks{margin-left:auto;gap:12px;font-size:14px;flex-wrap:wrap}.historymarks b{color:var(--teal)}
+.historymarks span{white-space:nowrap}
+@media(max-width:699px){
+ .history .page-title{align-items:flex-start;flex-direction:column;gap:5px;margin-bottom:16px}
+ .historyrow{padding:10px 8px;gap:4px;align-items:flex-start}
+ .historyrow>button:first-child{display:grid;grid-template-columns:32px minmax(0,1fr) 18px;gap:9px}
+ .historyrow .skill-icon{height:32px;width:32px;align-self:start}
+ .historyrow .skill-icon svg{height:19px;width:19px}
+ .historyrow small{line-height:1.4}
+ .historyrow .historymarks{grid-column:2/-1;grid-row:2;gap:5px 14px;margin-left:0}
+ .historyrow>button:first-child>svg{grid-column:3;grid-row:1;width:18px}
+ .historyrow [data-delete]{padding:10px}
+}
 .empty{padding:62px;display:grid;justify-items:center;gap:18px}
 dialog{border:none;width:min(500px,91vw);max-width:94vw;max-height:90vh;padding:28px;border-radius:15px;color:#1c3035;background:white;box-shadow:0 24px 100px #001c2733;overflow:auto}
 dialog.wide{width:min(710px,92vw)}

@@ -8,9 +8,9 @@ On 27 December 2026 the project adopted the [GNU General Public License, version
 
 Copies through [ded662f](https://github.com/RC-9246/OIRP/commit/ded662fa0dba2609780b5c3291343ac85719ff6c), including Alpha.1 through Alpha.5, retain their [original MIT grant](licenses/OIRP-legacy-MIT.txt). The retained notices do not offer the current combined work under MIT. Imported material, personal answers and recordings retain their own rights.
 
-For any published kit, use **Source code** on the [same release](https://github.com/RC-9246/OIRP/releases) for the editable project, build and installation scripts, lockfiles and [build instructions](https://github.com/RC-9246/OIRP/blob/main/CONTRIBUTING.md). Preserve access to the exact sources for versions you distribute.
+For a published kit, use **Source code** on its own release page or the matching archive identified with this build. For a local kit, keep the matching source archive. It includes the editable project, build and installation scripts, lockfiles and CONTRIBUTING.md. Preserve access to the exact sources for versions you distribute.
 
-自 2026 年 12 月 27 日起，OIRP 采用 GNU GPL 第 3 版，仅限该版本。可依许可修改及再分发，在法律允许范围内不提供担保。第 7 条附加许可仅适用于微软原版 WebView2 SDK 指定组件及运行时的链接和组合分发。OIRP 及其修改仍须提供对应源码。请从发行页同一标签的 Source code 获取源码与构建脚本。旧版 MIT 授权和第三方许可继续有效。用户自备材料与作答的权利不变。
+自 2026 年 12 月 27 日起，OIRP 采用 GNU GPL 第 3 版，仅限该版本。可依许可修改及再分发，在法律允许范围内不提供担保。第 7 条附加许可仅适用于微软原版 WebView2 SDK 指定组件及运行时的链接和组合分发。OIRP 及其修改仍须提供对应源码。发布版请从对应发行页的 Source code 或随包标明的归档获取源码与构建脚本。本地版请保留配套源码包。旧版 MIT 授权和第三方许可继续有效。用户自备材料与作答的权利不变。
 
 ## Third-party notices
 

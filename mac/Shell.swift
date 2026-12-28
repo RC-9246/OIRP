@@ -30,6 +30,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     private var activity: NSObjectProtocol?
     private var clockTimer: Timer?
     private var clockPending = false
+    private var sampleDeadline: Timer?
     private var exiting = false
     #if UITEST
     private var suite: Suite!
@@ -38,7 +39,11 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     static func main() {
         let app = NSApplication.shared
         let client = Client()
+        #if UITEST
+        app.setActivationPolicy(Suite.passive ? .accessory : .regular)
+        #else
         app.setActivationPolicy(.regular)
+        #endif
         app.delegate = client
         withExtendedLifetime(client) { app.run() }
     }
@@ -98,9 +103,11 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
             window.contentView = view
             window.delegate = self
             window.center()
-            window.makeKeyAndOrderFront(nil)
-            window.makeFirstResponder(view)
-            NSApp.activate(ignoringOtherApps: true)
+            #if UITEST
+            if Suite.passive { window.orderBack(nil) } else { showDesk() }
+            #else
+            showDesk()
+            #endif
             view.loadFileURL(entry, allowingReadAccessTo: directory)
         } catch {
             #if UITEST
@@ -114,6 +121,12 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
             NSApp.terminate(nil)
             #endif
         }
+    }
+
+    private func showDesk() {
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func installMenu() {
@@ -159,10 +172,31 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         return .terminateNow
     }
     func applicationWillTerminate(_ note: Notification) {
+        cancelSampleDeadline()
         media?.discard()
         media?.stopSpeech()
         files.sync {}
         setStrict(false)
+    }
+
+    // The recorder enforces the sample length. Also wake WebKit to transition
+    // to review if a covered practice window has stopped running JS timers.
+    private func cancelSampleDeadline() {
+        sampleDeadline?.invalidate()
+        sampleDeadline = nil
+    }
+    private func armSampleDeadline(_ sampleID: Int) {
+        cancelSampleDeadline()
+        let timer = Timer(timeInterval: SpeechAndMic.sampleDuration + 0.1, target: self,
+                          selector: #selector(sampleEnded(_:)), userInfo: sampleID, repeats: false)
+        sampleDeadline = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+    @objc private func sampleEnded(_ timer: Timer) {
+        guard timer === sampleDeadline, let sampleID = timer.userInfo as? Int else { return }
+        cancelSampleDeadline()
+        guard matchesEntry(view.url) else { return }
+        view.evaluateJavaScript("void window.dispatchEvent(new CustomEvent('oirp-sample-ended', {detail:{sampleId:\(sampleID)}}))")
     }
 
     // A covered WebKit view can stop making progress on JavaScript intervals.
@@ -171,9 +205,22 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     @objc private func checkDeadline(_ timer: Timer) {
         guard strict, timer === clockTimer, !clockPending, matchesEntry(view.url) else { return }
         clockPending = true
-        view.evaluateJavaScript("void window.dispatchEvent(new Event('oirp-clock'))") { [weak self] _, _ in
+        // One-second background pulses can otherwise start a fresh track
+        // almost a second late. Only the last interval of a part is shorter.
+        let pulse = """
+            (() => {
+                const detail = {};
+                window.dispatchEvent(new CustomEvent('oirp-clock', {detail}));
+                return detail.nextIn ?? 1;
+            })()
+            """
+        view.evaluateJavaScript(pulse) { [weak self] result, _ in
             guard let self, timer === self.clockTimer else { return }
             self.clockPending = false
+            if let seconds = result as? Double, seconds > 0, seconds < 1 {
+                let boundary = Date(timeIntervalSinceNow: max(0.025, seconds))
+                if boundary < timer.fireDate { timer.fireDate = boundary }
+            }
         }
     }
 
@@ -216,6 +263,7 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         #endif
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        cancelSampleDeadline()
         media.discard()
         media.stopSpeech()
         setStrict(false)
@@ -318,9 +366,17 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
             case "export", "exportPaper": try export(input, paper: op == "exportPaper", reply)
             case "speak": try media.speak(input["text"] as? String ?? "", reply: reply)
             case "stopSpeech": media.stopSpeech(); reply(true, nil)
-            case "record": media.record(reply)
+            case "record":
+                let check = input["check"] as? Bool == true
+                let sampleID = input["sampleId"] as? Int ?? 0
+                media.record(check: check) { [weak self] value, error in
+                    if check, value as? Bool == true { self?.armSampleDeadline(sampleID) }
+                    reply(value, error)
+                }
             case "level": reply(media.level(), nil)
-            case "stopRecord": reply(try media.stopRecord(), nil)
+            case "stopRecord":
+                cancelSampleDeadline()
+                reply(try media.stopRecord(), nil)
             case "keyHas": reply(try Provider(input).hasKey(), nil)
             case "keySet":
                 guard let key = input["key"] as? String else { throw BridgeError("Missing key.") }
@@ -331,6 +387,17 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 ReviewCall { result, error in reply(result, error) }.start(request)
             #if UITEST
             case "snapshot": try suite.snapshot(view, name: input["name"] as? String ?? "", reply: reply)
+            case "testSampleDeadline":
+                guard let begin = input["begin"] as? Bool else { throw BridgeError("Request rejected.") }
+                if begin { armSampleDeadline(input["sampleId"] as? Int ?? 0) } else { cancelSampleDeadline() }
+                reply(true, nil)
+            case "testVisibility":
+                guard Suite.passive, let shown = input["shown"] as? Bool else { throw BridgeError("Request rejected.") }
+                if shown { window.orderBack(nil) } else { window.orderOut(nil) }
+                reply(true, nil)
+            case "clockCheckpoint":
+                try suite.checkpoint(input["data"] as? String ?? "")
+                reply(true, nil)
             case "finishTest":
                 try suite.finish(input["data"] as? String ?? "")
                 exiting = true

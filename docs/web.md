@@ -21,12 +21,15 @@ For a quick visit on a phone, rotate to landscape and try an individual section.
 2. Before starting an exam, disconnect or stop the local server, then reload the bookmark. Verify that the test desk opens and your headphones work. If it fails, reconnect and check that the browser allows service workers and site storage.
 3. Use one tab and keep the device awake. With Web Locks, a second tab sharing the same browser storage shows Retry until the first releases the local database. Browsers without Web Locks cannot enforce this restriction. To update a local build, close its tabs, serve a fresh build on the same port and reopen it. Public hosts and browsers may check for updated static files. AI is off by default.
 
+When **An update is ready** appears on the test desk, finish the test and save any open draft. Export the recordings you want to keep from Results and copy any unsaved transcript or feedback. Close all OIRP tabs and application windows, then reopen the app. The browser applies the update after the last window closes. A page running an older build without this notice needs the same steps for its first upgrade. OIRP never forces a reload during a test or edit.
+
 ## What survives a reload
 
 | Item | Behavior |
 | --- | --- |
 | Written work, history, settings and imported paper | Saved locally in IndexedDB, database `OIRP-Web`. Storage is shared by pages on the [same origin](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API), including other paths on a shared host. Use a dedicated local origin for sensitive work. |
 | Timed listening, reading and writing | Reopening uses the last committed snapshot and original deadline. At expiry the engine locks the answers when it next runs. Closing a tab cannot stop the clock. An abrupt shutdown may lose recent edits. [Browser warnings](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) are best effort. |
+| Paused Listening, Reading or Writing practice | Wait for **Progress saved on this device** before reloading. If a write fails, stay on the page and select **Retry save**. After four seconds a slow write lets you resume with a warning. The Resume button alone does not confirm persistence. |
 | Speaking and API credentials | Live interview progress, clips and temporary keys disappear on reload or close. Export individual WAVs from Results first. The browser controls download completion. Exported files remain on disk until you remove them. |
 
 Private browsing, a full disk, site eviction or clearing site data can remove progress or prevent saves. After a save warning, keep the tab open and export available results. Clearing the site's storage can affect other apps on that origin. OIRP does not sync browser records with desktop clients.
@@ -37,7 +40,9 @@ Keep [paper exports](library.md) outside browser storage. The previous single do
 
 Set **Test volume** and use **Check headphones** before starting. Listen for a short English sentence on a built-in test, or a tone with imported recordings. If you hear nothing, check the tab, system output and local English voices, then retry on the same page. Start only after you hear the sample clearly. A playback callback cannot tell whether your headphones are connected.
 
-Install a local English voice before going offline. Built-in listening and examiner prompts use only voices the browser identifies as [local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). The original dialogue targets four 7½-minute parts. Voices, pause lengths, resumed word position and playback reliability vary by engine. Use an [authorized paper with embedded recordings](papers.md) for fixed listening audio. Browsers may require another user action to resume playback.
+Install a local English voice before going offline. Built-in listening and examiner prompts use only voices the browser identifies as [local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). The original dialogue targets four 7½-minute parts. Voices, pause lengths, resumed word position and playback reliability vary by engine. Use an [authorized paper with embedded recordings](papers.md) for fixed listening audio. A strict attempt saves the last completed speech cue and its following silence. The word position within a phrase is approximate on reload.
+
+If playback is blocked, choose **Enable audio**. If recordings or voices are unavailable on reopening, check your device and choose **Retry audio**. Playback joins the current part at the current test time. The deadline stays fixed while you work, even if you cannot restore audio. The answer check needs no voice. Its two minutes are part of the original deadline. A final recording that finishes slightly late can use up to 1.5 seconds of that time. Follow the on-screen clock. Results flag interrupted attempts.
 
 Recording requires HTTPS or a trustworthy loopback origin, [microphone permission](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and Web Audio with AudioWorklet. Allow the prompt, read the test sentence and check playback. Recordings are 16 kHz, mono, 16-bit PCM WAV. No samples or digital silence will fail the check. If the device is unavailable, practice offers an unrecorded option. Strict interviews require working audio. Browser sleep, device changes and revoked permissions can interrupt an interview.
 
@@ -69,10 +74,13 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 2. 考试前先断网或停止本机服务，再重新加载书签，检查首页和声音。失败时请重新连接，确认浏览器允许服务工作线程和网站存储。
 3. 只开一个标签页，保持设备唤醒。支持 Web Locks 时，共享同一浏览器存储的第二个标签页会提示重试。先关闭原页面再重试。旧版浏览器可能无法强制阻止多个标签页同时写入。更新本机版本时，关闭旧页面，在同一端口提供新构建并重新打开。浏览器可能检查静态文件更新，AI 默认关闭。
 
+首页提示**新版已就绪**时，请先完成考试、保存试卷草稿，在成绩页导出要保留的录音，另存未保存的转写稿或评分反馈。关闭所有 OIRP 标签页和应用窗口，再重新打开。浏览器会在最后一个窗口关闭后启用新版。首次从不带提醒的旧版升级时也请这样操作。答题和编辑期间不会强制刷新。
+
 ## 保存与恢复
 
 - **答卷、成绩、设置和导入试卷**保存在当前浏览器配置下的 IndexedDB 数据库 `OIRP-Web`。访问时保持相同的协议、主机和端口。[同源页面](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)可共享存储，同一托管域名下的不同路径也可能同源。敏感内容宜使用独立本机地址。
 - **听读写严格考试**按最近一次成功保存的状态和原截止时间恢复。退出不会暂停倒计时，过期后会在程序下次运行时锁卷。突然关页可能丢失最近输入，浏览器也可能不显示[退出提醒](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)。
+- **听读写练习暂停后**请等到显示“进度已保存在本机”再刷新。若写入失败，留在原页，点击“重试保存”。等待超过 4 秒时可以继续练习，但仍会提示保存尚未确认。看到继续按钮不代表写入已经完成。
 - **口语面试进度、录音和临时密钥**在刷新或关闭页面后失效。请提前在成绩页逐段导出 WAV，并检查下载是否完成。已下载文件需自行删除。
 
 隐私浏览、空间不足、系统回收或清除站点数据可能导致无法保存或进度丢失。遇到保存错误时请保持页面打开，导出已有结果。清除站点存储可能影响同源的其他应用。网页端与桌面端之间不自动同步。
@@ -83,7 +91,9 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 
 先调整“考试音量”，再点“耳机试音”。内置卷播放英文短句，自带录音的导入卷播放提示音。未听清时，请核对标签页静音、系统输出设备和本地英语语音，在原页面重试。浏览器无法判断耳机是否佩戴，听清后再开始。
 
-离线前请安装英语语音。内置听力和口语考官只使用浏览器标记为[本地](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)的英语声音。原创听力四段各以 7 分 30 秒为目标，音色、停顿、恢复时的单词位置和播放稳定性会随语音引擎变化。需要固定音轨时，请[导入有授权录音的试卷](papers.md)。恢复播放时浏览器可能要求再次点击。
+离线前请安装英语语音。内置听力和口语考官只使用浏览器标记为[本地](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)的英语声音。原创听力四段各以 7 分 30 秒为目标，音色、停顿、恢复时的单词位置和播放稳定性会随语音引擎变化。需要固定音轨时，请[导入有授权录音的试卷](papers.md)。严格考试会记录最近播完的语句和其后的停顿。刷新后，句内的恢复位置只能估算。
+
+浏览器阻止播放时，点 **Enable audio**。重开后无法加载录音或语音时，请检查设备，再点 **Retry audio**。音频从当前考试进度接入。恢复期间仍可继续答题，截止时间不变，核对答案无需语音。两分钟核对时间已计入原定时限。若最后一段录音稍有延迟，最多会占用其中 1.5 秒，请以屏幕倒计时为准。成绩页会标记中断。
 
 录音需要 HTTPS 或可信的本机回环地址、[麦克风权限](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)，以及支持 AudioWorklet 的 Web Audio。允许访问后朗读试音句并回放。导出格式为 16 kHz 单声道 16 位 PCM WAV。未收到样本或样本全部为数字静音时试录失败。练习模式可在设备不可用时选择不录音，严格口试必须具备可用的音频设备。休眠、设备切换或撤销权限可能中断面试。
 

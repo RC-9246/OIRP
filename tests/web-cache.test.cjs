@@ -96,3 +96,94 @@ test('a failed first install offers translated retries on the desk without reloa
     assert.equal(attempt,2);
     assert.equal(warning(),null);
   });
+
+function updateDesk(t) {
+  const dom=new JSDOM('<main id="app"><div class="deskbar"></div></main>',
+    {url:scope,runScripts:'outside-only'});
+  const {window:w}=dom;
+  t.after(()=>w.close());
+  const sw=state=>Object.assign(new w.EventTarget(),{scriptURL:scope+'sw.js',state});
+  const reg=Object.assign(new w.EventTarget(),{scope,active:sw('activated'),installing:null,waiting:null});
+  Object.defineProperty(w,'isSecureContext',{value:true});
+  Object.defineProperty(w.navigator,'serviceWorker',{value:{register:async()=>reg}});
+  const step=()=>new Promise(done=>setImmediate(done));
+  const start=async()=>{w.eval(source('site/pwa.js'));await step()};
+  const desk=w.document.querySelector('#app');
+  const notice=()=>desk.querySelector('#cache-update');
+  const emit=(target,type='statechange')=>target.dispatchEvent(new w.Event(type));
+  return {w,sw,reg,desk,notice,start,emit,step,status:w.document.documentElement.dataset};
+}
+
+test('an already waiting update is a bilingual desk notice and leaves the offline copy ready',
+  {skip:!JSDOM},async t=>{
+    const {w,sw,reg,desk,notice,start,step,emit,status}=updateDesk(t);
+    reg.waiting=sw('installed');
+    await start();
+    assert.equal(status.oirpCache,'ready');
+    assert.equal(notice()?.getAttribute('role'),'status');
+    assert.match(notice().textContent,/finish.*test.*save.*close all OIRP.*tabs.*windows.*reopen/i);
+    assert.equal(notice().querySelector('button,a'),null);
+    assert.equal(desk.querySelector('#cache-warning'),null);
+    for(const id of ['exam','paper-editor','shelf']){
+      desk.innerHTML='<section id="'+id+'"></section>';await step();
+      assert.equal(notice(),null);
+    }
+    w.document.documentElement.lang='zh-CN';
+    desk.innerHTML='<div class="deskbar"></div>';await step();
+    assert.match(notice().textContent,/完成考试.*保存.*关闭所有 OIRP.*标签页.*窗口.*重新打开/);
+    reg.active.state='redundant';emit(reg.active);await step();
+    assert.equal(notice(),null);
+    assert.equal(status.oirpCache,'ready');
+  });
+
+test('a later update must actually be waiting, leaves work alone and disappears when superseded',
+  {skip:!JSDOM},async t=>{
+    const {sw,reg,desk,notice,start,emit,step,status}=updateDesk(t);
+    await start();
+    assert.equal(notice(),null);
+    const failed=reg.installing=sw('installing');
+    emit(reg,'updatefound');
+    assert.equal(notice(),null);
+    reg.installing=null;failed.state='redundant';emit(failed);
+    assert.equal(notice(),null);
+    assert.equal(status.oirpCache,'ready');
+    desk.innerHTML='<textarea id="essay"></textarea>';
+    const essay=desk.firstChild;essay.value='Original answer';essay.focus();
+    const next=reg.installing=sw('installing');
+    emit(reg,'updatefound');
+    reg.installing=null;reg.waiting=next;next.state='installed';emit(next);
+    await step();
+    assert.equal(notice(),null);
+    assert.equal(essay.value,'Original answer');
+    assert.equal(desk.ownerDocument.activeElement,essay);
+    desk.innerHTML='<div class="deskbar"></div>';await step();
+    emit(next);emit(reg,'updatefound');await step();
+    assert.equal(desk.querySelectorAll('#cache-update').length,1);
+    reg.waiting=null;next.state='redundant';emit(next);await step();
+    assert.equal(notice(),null);
+    assert.equal(status.oirpCache,'ready');
+  });
+
+test('first installation and an update still installing on launch are not waiting upgrades',
+  {skip:!JSDOM},async t=>{
+    const initial=updateDesk(t),first=initial.sw('installed');
+    initial.reg.active=null;initial.reg.waiting=first;
+    await initial.start();
+    assert.equal(initial.status.oirpCache,'installing');
+    assert.equal(initial.notice(),null);
+    initial.reg.waiting=null;initial.reg.active=first;first.state='activated';initial.emit(first);
+    await initial.step();
+    assert.equal(initial.status.oirpCache,'ready');
+    assert.equal(initial.notice(),null);
+
+    const {reg,sw,start,emit,step,notice,status}=updateDesk(t);
+    const pending=reg.installing=sw('installing');
+    await start();
+    assert.equal(status.oirpCache,'ready');
+    assert.equal(notice(),null);
+    reg.installing=null;reg.waiting=pending;pending.state='installed';emit(pending);await step();
+    assert.ok(notice());
+    reg.waiting=null;reg.active=pending;pending.state='activating';emit(pending);await step();
+    assert.equal(notice(),null);
+    assert.equal(status.oirpCache,'ready');
+  });

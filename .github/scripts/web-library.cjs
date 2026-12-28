@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 
 module.exports=async function webLibrary(browser,scope){
+  await incompleteDraft(browser,scope);
   const ctx=await browser.newContext({viewport:{width:1180,height:770},acceptDownloads:true});
   const page=await ctx.newPage(),errors=[];
   const shot=async name=>{
@@ -148,33 +149,177 @@ module.exports=async function webLibrary(browser,scope){
   }finally{await ctx.close()}
 };
 
-// A distinct, valid 450 s PCM fixture per part. Never publish recordings or
-// attach an audio device to run this test. Phases use the unmodified clock.
+// Keep these deliberately unfinished papers out of the history and migration tests.
+async function incompleteDraft(browser,scope){
+  const ctx=await browser.newContext(),errors=[];
+  try{
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(18000);
+    page.on('pageerror',error=>errors.push(error.message));
+    await ctx.route(/^https?:/,route=>{
+      const req=route.request();
+      if(req.method()==='GET'&&req.url().startsWith(scope))return route.continue();
+      errors.push('unexpected request');return route.abort();
+    });
+    const el=q=>page.locator(q),click=q=>el(q).click();
+    const blocked=async zh=>{
+      assert.equal(await el('.lib-tools h2').innerText(),zh?'暂无可练习的完整单科':'No sections ready for practice');
+      assert.equal(await el('[data-lib=choose],[data-lib=approve]').count(),0);
+    };
+    await page.goto(scope);
+    await page.waitForFunction(()=>document.documentElement.dataset.oirpCache==='ready'&&navigator.serviceWorker.controller);
+    await ctx.setOffline(true);await page.reload();await click('#library');
+    // The bundled writing example is complete enough for practice.
+    await click('[data-lib=try]');await click('[data-ed-action=save]');await el('[data-lib=choose]').waitFor();
+    assert.equal(await el('.lib-tools h2').innerText(),'Ready for practice');
+    await click('[data-lib=back]');
+    await click('[data-lib=new]');await click('[data-ed-action=save]');await el('.lib-tag').waitFor();
+    await blocked(false);await click('[data-lib=back]');
+
+    const draft={format:'oirp-draft',version:1,sources:[],
+      missing:['reading.1.key — verify the answer sheet','image:pond — check the sketch on page 2'],
+      paper:{version:1,id:'pond',title:'The new pond',track:'Academic',reading:[{
+        title:'Pond survey',paragraphs:[{text:'A team counted frogs at the pond in June.'}],
+        groups:[{kind:'short',instruction:'Write one word.',limit:1,figure:'image:pond',
+          items:[{n:1,prompt:'Which animals did the team count?',key:[]}]}]
+      }]}};
+    async function review(paired,zh=false){
+      await el('details.lib-problem').waitFor();await blocked(zh);
+      assert.deepEqual(await el('.lib-problem h3').allInnerTexts(),zh?
+        ['当前校验问题','草稿中的待核对事项']:['Current validation issues','Draft notes to verify']);
+      const lists=el('.lib-problem ul');
+      assert.equal(await lists.count(),2);
+      const paths=await lists.first().locator('code').allInnerTexts();
+      assert.ok(!paths.some(path=>path.startsWith('missing[')));
+      assert.ok(paths.includes('reading[0].groups[0].items[0].key'));
+      assert.equal(paths.includes('reading[0].groups[0].figure'),!paired);
+      const notes=await lists.last().innerText();
+      for(const note of draft.missing)assert.ok(notes.includes(note),note);
+      await click('.lib-section summary');
+      assert.equal(await el('.lib-q strong').innerText(),zh?'缺答案':'Missing answer');
+      if(paired){
+        await click('.lib-media summary');
+        assert.deepEqual(await el('.lib-media img').evaluate(async img=>{
+          await img.decode();return [img.naturalWidth,img.naturalHeight];
+        }),[32,16]);
+      }
+    }
+    await el('[data-lib-file]').setInputFiles({name:'pond.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(draft))});
+    await click('#affirm');await click('[data-lib=store]');await el('.lib-tag').waitFor();
+    await review(false);
+    await click('[data-lib=edit]');await click('[data-ed-tab=reading]');
+    const png=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=32;canvas.height=16;
+      const pen=canvas.getContext('2d');pen.fillStyle='#4087ad';pen.fillRect(2,2,28,12);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await el('[data-ed-path="reading[0].groups[0].figure"] [data-ed-file=image]').setInputFiles({
+      name:'pond.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+    });
+    await el('img.pe-preview').waitFor();await click('[data-ed-action=save]');await review(true);
+    await page.reload();await click('#library');await el('[data-lib=new]').waitFor();await click('#lang');
+    await el('[data-lib-row]').filter({hasText:draft.paper.title}).locator('[data-lib=review]').click();
+    await review(true,true);
+    assert.deepEqual(errors,[]);
+    console.log('PASS Offline blank and incomplete drafts, PNG pairing, missing key and review notes across reload (EN/ZH)');
+  }finally{await ctx.close()}
+}
+
+// 450 s unsigned 8-bit PCM. Part 0 is digital silence. Each real part has a
+// different short, low-amplitude, balanced pulse every second. Never play it.
+function pcmTrack(part,tail=0){
+  const rate=8000,size=(450+tail)*rate;
+  const wav=Buffer.alloc(size+44,128);
+  wav.write('RIFF');wav.writeUInt32LE(size+36,4);wav.write('WAVEfmt ',8);
+  wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+  wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate,28);
+  wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);
+  wav.write('data',36);wav.writeUInt32LE(size,40);
+  const width=part*4;
+  if(width)for(let p=44;p<44+450*rate;p+=rate){
+    wav.fill(130,p,p+width);
+    wav.fill(126,p+width,p+2*width);
+  }
+  return wav;
+}
+
 async function fullPaper(page,ctx){
   const go=selector=>page.locator(selector).click();
   const ready=selector=>page.locator(selector).waitFor({timeout:45000});
   const candidate=JSON.parse(fs.readFileSync('docs/authoring/example-full.json','utf8')).paper;
   candidate.title='Original audio fixture';
   candidate.writing[0].figure='The percentages are rounded to whole numbers.';
-  const size=450*8000;
-  for(const [i,part] of candidate.listening.entries()){
-    const wav=Buffer.alloc(size+44,128);
-    wav.write('RIFF');wav.writeUInt32LE(size+36,4);wav.write('WAVEfmt ',8);
-    wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
-    wav.writeUInt32LE(8000,24);wav.writeUInt32LE(8000,28);
-    wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);
-    wav.write('data',36);wav.writeUInt32LE(size,40);wav[44]+=i;
-    part.audio='data:audio/wav;base64,'+wav.toString('base64');
-  }
-  const data=JSON.stringify(candidate);
-  const localFile={name:'original-v1.json',mimeType:'application/json',buffer:Buffer.from(data)};
+  const track=n=>'data:audio/wav;base64,'+pcmTrack(n).toString('base64');
+  candidate.listening.forEach((part,i)=>part.audio=track(i+1));
+  // Keep the intended v1 output untouched. Import one faulty copy and repair
+  // the audio in the editor, keeping all 80 questions fixed.
+  const listening=candidate.listening.slice();
+  listening[1]={...listening[1],audio:track(0)};
+  const localFile={name:'original-v1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...candidate,listening}))};
   await page.locator('[data-lib-file]').setInputFiles(localFile);
   await go('#affirm');await ready('[data-lib=store]');
   assert.equal(await page.locator('.lib-q').count(),80);
   assert.equal(await page.locator('.lib-media audio').count(),4);
   assert.match(await page.locator('.lib-media').innerText(),/30:00/);
-  await go('[data-lib=store]');await ready('[data-lib=approve]');
+  assert.ok(await page.locator('#shelf [data-media-issue=silent]').isVisible(),'silent track flagged before saving');
+  const previews=page.locator('.lib-media audio');
+  assert.deepEqual(await previews.evaluateAll(items=>items.map(a=>a.preload)),Array(4).fill('metadata'));
+  await page.waitForFunction(()=>[...document.querySelectorAll('.lib-media audio')].every(a=>a.duration===450));
+  assert.ok(await previews.evaluateAll(items=>items.every(a=>a.paused&&a.currentTime===0)));
   const approve=page.locator('[data-lib=approve]');
+  async function blockedBy(issue){
+    await ready('[data-lib=choose]');
+    assert.equal(await page.locator('.lib-tag').innerText(),'Replace audio');
+    assert.equal(await page.locator('.lib-tools div p').innerText(),'Reading · Writing · Speaking');
+    assert.equal(await approve.count(),0);
+    assert.equal(await page.locator('[data-lib-checked]').count(),0);
+    const warning=page.locator('#shelf [data-media-issue]');
+    assert.equal(await warning.count(),1);
+    assert.ok(await warning.isVisible());
+    assert.equal(await warning.getAttribute('data-media-issue'),issue);
+    const text=await warning.innerText();
+    assert.match(text,/Part 2\b/);
+    if(issue==='duplicate')assert.match(text,/Part 3\b/);
+  }
+  async function replaceTrack(part,source,tail=0){
+    await go('[data-lib=edit]');await go('[data-ed-tab=listening]');
+    await page.locator('[data-ed-action=part]').nth(part-1).click();
+    await page.locator('[data-ed-path="listening['+(part-1)+'].audio"] [data-ed-file=audio]').setInputFiles({
+      name:'part-'+part+'.wav',mimeType:'audio/wav',buffer:pcmTrack(source,tail)
+    });
+    await ready('.pe-dirty');await go('[data-ed-action=save]');
+  }
+  await go('[data-lib=store]');await blockedBy('silent');
+  await go('[data-lib=choose]');await ready('dialog[open] [data-media-issue=silent]');
+  await go('#affirm');await ready('#resume-review');
+  assert.ok(await page.locator('.lib-banner [data-media-issue=silent]').isVisible());
+  assert.ok(await page.locator('[data-mode=strict]').isDisabled());
+  assert.equal(await page.locator('[data-start=full]').count(),0);
+  assert.equal(await page.locator('[data-start=listening]').count(),0);
+  await go('[data-start=reading]');await go('#begin');await ready('#pause');
+  await go('#submit');await go('#affirm');await ready('#review');
+  assert.match(await page.locator('.page-title h1').innerText(),/Reading · Original audio fixture/);
+  await go('#home');await go('#resume-review');await ready('#shelf [data-media-issue=silent]');
+  await replaceTrack(2,3);await blockedBy('duplicate');
+  await replaceTrack(2,2);await ready('[data-lib=approve]');
+  assert.equal(await page.locator('.lib-tools div p').innerText(),'Listening · Reading · Writing · Speaking');
+  assert.equal(await page.locator('.lib-tag').innerText(),'Needs review');
+  assert.equal(await page.locator('#shelf [data-media-issue]').count(),0);
+  console.log('PASS Silent and duplicate tracks block exam approval, reading practice works, replacing Part 2 restores review');
+  await replaceTrack(4,4,120);await ready('#shelf [data-media-issue=review]');
+  assert.match(await page.locator('.lib-media').innerText(),/32:00/);
+  assert.match(await page.locator('.lib-tools div p').innerText(),/Listening/);
+  assert.equal(await approve.count(),0);
+  await go('[data-lib=choose]');await ready('dialog[open] [data-media-issue=review]');
+  await go('#affirm');await ready('#resume-review');
+  assert.ok(await page.locator('[data-mode=strict]').isDisabled());
+  assert.ok(await page.locator('[data-start=listening]').isVisible());
+  await go('#resume-review');await ready('#shelf [data-media-issue=review]');
+  await replaceTrack(4,4);await ready('[data-lib=approve]');
+  assert.equal(await page.locator('#shelf [data-media-issue]').count(),0);
+  assert.match(await page.locator('.lib-media').innerText(),/30:00/);
+  assert.match(await page.locator('.lib-approve').innerText(),/Part 4 excludes/);
+  console.log('PASS Part 4 review tail blocks strict only, replacing it restores the original duration');
   assert.ok(await approve.isDisabled());
   const checks=page.locator('[data-lib-checked]');
   assert.equal(await checks.count(),11);
@@ -200,6 +345,7 @@ async function fullPaper(page,ctx){
     try{await nativeCall('loadLibrary',{id:'index'});return false}catch{return true}
   }),true);
   // Migrate the old, one-file format in a second isolated profile.
+  const data=JSON.stringify(candidate);
   const other=await ctx.browser().newContext();
   try{
     const old=await other.newPage();await old.goto(page.url());await old.waitForSelector('#library');

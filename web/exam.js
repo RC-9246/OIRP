@@ -3,8 +3,10 @@
   'use strict';
   const {$,$$,h,icon,toast,clock,dialog,modal,ask}=UI;
   const names={listening:'Listening',reading:'Reading',writing:'Writing'};
-  function loadTracks(paper){
-    if(window.oirpWeb && paper.listening[0]?.audio?.startsWith('audio/'))return window.browserTracks();
+  function loadTracks(paper,attempt){
+    if(window.oirpWeb && paper.listening[0]?.audio?.startsWith('audio/')){
+      return window.browserTracks(attempt?(attempt.speechPlan??1):undefined);
+    }
     return Promise.all(paper.listening.map(({audio},i)=>new Promise((resolve,reject)=>{
       const player=new Audio();
       const fail=()=>{clearTimeout(timeout);reject(Error('Audio for Part '+(i+1)+' could not be decoded. Check the local recording.'))};
@@ -39,16 +41,29 @@
     return task.figure.startsWith('data:image/png;base64,')?`<img class="figure" alt="Task diagram" src="${h(task.figure)}">`:`<pre>${h(task.figure)}</pre>`;
   }
 
-  function start({root,awaitPlay=false,session,paper,tracks=[],prefs,save,finish,abandon,tr}){
+  // The browser host reloads history-cache restores from durable state.
+  // Never revive the old player, including a load still awaiting its voice.
+  let departed=false;
+  window.addEventListener('pagehide',()=>{departed=true},{once:true});
+  function start({root,awaitPlay=false,original=false,session,paper,tracks=[],prefs,save,finish,abandon,clearPause,tr}){
+    if(departed)return;
     let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
-    let playback=0,motion=null,warning=0,boundaryPending=false;
-    const strict=s.mode==='strict', events=new AbortController();
+    let playback=0,pendingPlay=null,blocked=false,loadingAudio=false,seekStarted=0,lastAutoResume=null;
+    let replayAfterLoad=null,replayStartedAt=null;
+    let motion=null,warning=0,boundaryPending=false,finishing=-1;
+    // Keep edit positions local to this sitting. They are never part of a grade.
+    const writingPositions=new Map();
+    let writingResize;
+    const strict=s.mode==='strict', newListening=awaitPlay, events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
+    // The selected question pane and the decoder have independent lifetimes.
+    // Capture the previous clock position before the first save overwrites it.
+    let timelinePart=listening()&&Number.isFinite(s.lastSeen)?Session.locate(s,s.lastSeen).index:-1;
     const sequence=()=>paper[s.section];
     const numbers=i=>writing()?[i+1]:sequence()[i].groups.flatMap(g=>g.items.map(q=>q.n));
     const answered=()=>writing()?new Set([1,2].filter(n=>s.answers[n]?.trim())):Core.answeredSet(sequence(),s.answers);
-    const opts=()=>`<span class="device" title="Local session" role="img" aria-label="Local session">${icon('local',22)}</span><button aria-label="Help" title="Help" id="help">${icon('bell',24)}</button><button aria-label="Options" title="Options" id="options">${icon('menu',26)}</button><button aria-label="Notes" title="Notes" id="notes">${icon('writing',24)}</button>`;
+    const opts=()=>`<span class="device" title="Local session" role="img" aria-label="Local session">${icon('local',22)}</span><button aria-label="Help" title="Help" id="help">${icon('bell',24)}</button><button aria-label="Options" title="Options" id="options">${icon('menu',26)}</button><button aria-label="Notes" title="Notes" id="notes" aria-controls="side" aria-expanded="false">${icon('writing',24)}</button>`;
     // Use elapsed and wall time so a sleeping computer or a clock adjustment
     // cannot return time within a strict attempt. Only a practice pause extends the deadline.
     const base=Math.max(Date.now(),s.lastSeen||0),monotonic=performance.now();
@@ -58,7 +73,7 @@
       latest=Math.max(latest,Date.now(),base+performance.now()-monotonic);
       return latest;
     }
-    const store=()=>{s.lastSeen=now();boundaryPending=false;save(s)};
+    const store=options=>{s.lastSeen=now();boundaryPending=false;return save(s,options)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
     // Only a direct jump moves the answer pane. Typing, Tab and wheel input
     // take priority over every pending frame. The exam clock never awaits it.
@@ -104,23 +119,36 @@
     listen(window,'resize',()=>settleJump(true));
     if(reduceMotion?.addEventListener)listen(reduceMotion,'change',()=>settleJump(true));
     function updateFlag(){
-      const el=$('#flag');el.classList.toggle('on',s.flags.includes(s.focus));
-      el.setAttribute('aria-pressed',String(s.flags.includes(s.focus)));
-      el.title='Flag for review · '+s.focus;
+      const el=$('#flag'),ns=members(s.focus),flagged=ns.some(n=>s.flags.includes(n));
+      el.classList.toggle('on',flagged);
+      el.setAttribute('aria-pressed',String(flagged));
+      el.title='Flag for review · '+(ns.length>1?ns[0]+'–'+ns.at(-1):s.focus);
     }
     function position(n){
       if(writing())return n-1;
       return sequence().findIndex((p,i)=>numbers(i).includes(n));
     }
+    // A choose-N set is one stop on the question strip. Keep each original
+    // number for scoring, progress, review jumps and existing saved flags.
+    const ranges=new Map();
+    const members=n=>ranges.get(n)||[n];
+    function numberButton(n,done){
+      const ns=members(n);
+      if(ns[0]!==n)return '';
+      const range=ns.length>1, label=range?n+'–'+ns.at(-1):String(n);
+      const here=ns.includes(s.focus),complete=ns.every(m=>done.has(m)),flagged=ns.some(m=>s.flags.includes(m));
+      const status=range?(complete?', attempted':', not attempted'):(complete?', answered':'');
+      return `<button data-nav="${n}" class="number${range?' range':''}${here?' here':''}${flagged?' flagged':''}${complete?' answered':''}" aria-current="${here}" aria-label="Question ${label}${status}${flagged?', flagged':''}">${label}</button>`;
+    }
     function nav(){
-      const done=answered();
+      const done=answered(),overview=!!$('#review-page');
       const html=sequence().map((p,i)=>{
-        const ns=numbers(i),selected=s.part===i;
+        const ns=numbers(i),selected=!overview&&s.part===i;
         const written=writing()&&done.has(i+1),flagged=ns.some(n=>s.flags.includes(n));
         const progress=selected||written?'':`<span>${ns.filter(n=>done.has(n)).length} of ${ns.length}</span>`;
         const status=writing()?` aria-label="Part ${i+1}, ${written?'answered':'unanswered'}${flagged?', flagged':''}"`:'';
         const label=`<button data-part="${i}" class="tablabel${written?' written':''}" aria-current="${selected}"${status}>${written?icon('tick',16):''}Part ${i+1}${progress}${!selected&&flagged?icon('flag',13):''}</button>`;
-        return `<div class="parttab ${selected?'expanded':''}">${label}${selected&&!writing()?`<div class="navcells">${ns.map(n=>`<button data-nav="${n}" class="number ${s.focus===n?'here':''} ${s.flags.includes(n)?'flagged':''} ${done.has(n)?'answered':''}" aria-current="${s.focus===n}" aria-label="${writing()?'Task':'Question'} ${n}${done.has(n)?', answered':''}${s.flags.includes(n)?', flagged':''}">${n}</button>`).join('')}</div>`:''}</div>`;
+        return `<div class="parttab ${selected?'expanded':''}">${label}${selected&&!writing()?`<div class="navcells">${ns.map(n=>numberButton(n,done)).join('')}</div>`:''}</div>`;
       }).join('');
       const container=$('#sections');
       if(container.innerHTML!==html){
@@ -132,8 +160,9 @@
           ($(selector,container)||$('.expanded .tablabel',container))?.focus({preventScroll:true});
         }
       }
-      $('#prev').disabled=s.focus===1;
-      $('#next').disabled=s.focus===(writing()?2:40);
+      $('#prev').disabled=!overview&&members(s.focus)[0]===1;
+      $('#next').disabled=overview||(listening()&&members(s.focus).at(-1)===40);
+      $('#check').setAttribute('aria-pressed',String(overview));
       updateFlag();
       const cells=$('.navcells'),here=cells&&$('.here',cells);
       if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft-cells.clientWidth/2;
@@ -148,26 +177,67 @@
       nav();store();return true;
     }
     function rememberScroll(){
+      // A hidden pane reports zero. Listening can switch parts while the
+      // overview is open, even if the user never touches navigation.
+      if($('#review-page'))return;
       s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+      if(s.section==='reading'&&s.scroll[s.part][0]>0&&s.passageBookmarks)delete s.passageBookmarks[s.part];
+    }
+    function restoreScroll(){
+      const saved=s.scroll[s.part];
+      if(!saved||$('#review-page'))return;
+      if($('#left'))$('#left').scrollTop=saved[0];
+      $('#right').scrollTop=saved[1];
     }
     // Let the existing checkpoints persist the open part too. Scrolling
     // never issues its own save or moves focus back to the active question.
     listen(root,'scroll',e=>{
       if(e.target.id==='left'||e.target.id==='right')rememberScroll();
     },true);
-    function go(n,focus=true){
+    function navigate(n,{arrow=false}={}){
+      const group=ranges.get(n);
+      // A legacy flag may belong to a later member of the same group.
+      const target=group?(group.find(m=>s.flags.includes(m))??group[0]):n;
+      // Crossing a passage leaves focus on the arrow. Within a passage
+      // text fields still receive immediate focus from either arrow.
+      const crossReading=arrow&&s.section==='reading'&&position(target)!==s.part;
+      // Some hosts dispatch click without moving focus to its button. A
+      // range keeps navigation focus, never the preceding offscreen answer.
+      if(crossReading||arrow&&group)$(target<s.focus?'#prev':'#next').focus({preventScroll:true});
+      else if(group)$('[data-nav="'+group[0]+'"]')?.focus({preventScroll:true});
+      go(target,true,{keepFocus:crossReading||!!group,crossReading});
+    }
+    function go(n,align=true,{keepFocus=false,crossReading=false}={}){
       if(!active()){tick();return}
       settleJump();
       const target=position(n);
       if(target<0||target>=sequence().length)return;
       if(s.part!==target){
+        replayAfterLoad=null;
+        if(replayStartedAt!==null)stopAudio();
         rememberScroll();
+        if(writing()){
+          const el=$('#essay');
+          writingPositions.set(s.part,[el.selectionStart,el.selectionEnd,el.selectionDirection,el.scrollTop]);
+        }
+        if(crossReading){
+          // Preserve the earlier passage offset for a later Part-tab visit.
+          // A compact pane can still need a jump to reveal the first answer.
+          const previous=s.scroll[target]?.[0];
+          if(previous)(s.passageBookmarks??={})[target]=previous;
+          s.scroll[target]=[0,0];
+        }else if(s.section==='reading'&&!align&&s.passageBookmarks?.[target]){
+          s.scroll[target]=[s.passageBookmarks[target],s.scroll[target]?.[1]||0];
+          delete s.passageBookmarks[target];
+        }
         s.part=target;s.focus=n;part();
       }else{ s.focus=n;nav() }
-      if(writing()){
-        if(focus)$('#essay').focus();
-      }else if(focus)Questions.focus($('#right'),n,scrollAnswer);
-      else Questions.mark($('#right'),n);
+      // Switching writing tasks is navigation. Do not send the next keystroke
+      // into another response, or scroll its selection behind the footer.
+      if(!writing()){
+        if(align)Questions.focus($('#right'),n,scrollAnswer,keepFocus);
+        else Questions.mark($('#right'),n);
+      }
       store();
     }
     function split(){
@@ -188,8 +258,67 @@
       bar.ondblclick=()=>{resize(50);store()};
       bar.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(s.split+(e.key==='ArrowLeft'?-3:3));store()}};
     }
+    function writingEditor(t){
+      const input=$('#essay'),pane=$('#right'),counter=$('#count');
+      const position=writingPositions.get(t-1);
+      input.value=s.answers[t]||'';
+      // Browsers with field-sizing wrap natively on split, notes and zoom.
+      // Keep older WebKit inside the same pane without a second scrollbar.
+      const auto=globalThis.CSS?.supports?.('field-sizing','content');
+      function size(){
+        if(auto||!input.isConnected||!pane.clientWidth)return;
+        const top=pane.scrollTop,inner=input.scrollTop;
+        input.style.height='auto';
+        input.style.height=(input.scrollHeight+2)+'px';
+        pane.scrollTop=top;
+        input.scrollTop=inner;
+      }
+      let pinned=false,composition=null;
+      const atBottom=()=>input.selectionStart===input.value.length&&pane.scrollTop>0&&
+        pane.scrollHeight-pane.scrollTop-pane.clientHeight<=1;
+      input.onbeforeinput=()=>{pinned=atBottom()};
+      function revealEnd(stick){
+        if(input.selectionStart!==input.value.length)return;
+        // Compact windows scroll inside the textarea. A WebKit edit can
+        // update the caret before revealing it, even with the count visible.
+        if(input.scrollHeight-input.clientHeight-input.scrollTop>1)input.scrollTop=input.scrollHeight;
+        const bottom=counter.getBoundingClientRect().bottom;
+        const covered=bottom-$('.arrows').getBoundingClientRect().top;
+        // Reveal only the overlap unless already pinned or a large insertion
+        // put the end outside the pane altogether.
+        if(stick||bottom>pane.getBoundingClientRect().bottom)pane.scrollTop=pane.scrollHeight;
+        else if(covered>0)pane.scrollTop+=Math.ceil(covered);
+      }
+      function count(editing){
+        counter.textContent='Words: '+Core.writingCount(input.value);
+        size();
+        if(editing)revealEnd(pinned);
+        pinned=false;
+      }
+      input.addEventListener('compositionstart',()=>{
+        composition={value:input.value,pinned:atBottom()};
+      });
+      input.addEventListener('compositionend',()=>{
+        // The final input can still be marked as composing. Its answer was
+        // already saved. Only reveal a changed, current response.
+        const prior=composition;
+        composition=null;
+        if(prior&&input.value!==prior.value&&pane===$('#right')&&!$('#review-page')&&
+           active()&&input.value===s.answers[t])revealEnd(prior.pinned);
+      });
+      count(false);
+      if(position){
+        input.setSelectionRange(position[0],position[1],position[2]);
+        input.scrollTop=position[3];
+      }
+      input.oninput=e=>{if(changeBatch(pane,[[t,input.value]]))count(!e.isComposing)};
+      if(!auto&&globalThis.ResizeObserver){
+        writingResize=new ResizeObserver(size);
+        writingResize.observe(pane,{box:'content-box'});
+      }
+    }
     function part(){
-      settleJump();notes?.destroy();
+      settleJump();notes?.destroy();writingResize?.disconnect();
       const area=$('#area'),p=sequence()[s.part],ns=numbers(s.part);
       $('#section-name').textContent='Part '+(s.part+1);
       $('#instruction').textContent=writing()?`You should spend about ${s.part?40:20} minutes on this task. Write at least ${p.min} words.`:
@@ -201,41 +330,69 @@
       if(writing()){
         const t=s.part+1;
         area.innerHTML=`<article id="left" class="pane writing-task">${p.prompt.split(/\n\n+/).filter(v=>!/^You should spend about (?:20|40) minutes on this task\.$|^Write at least (?:150|250) words\.$/i.test(v.trim())).map(v=>`<p data-annotate>${h(v)}</p>`).join('')}${illustration(p)}</article>${div}
-          <div id="right" class="pane essaybox"><textarea id="essay" aria-label="Task ${t} answer" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" maxlength="60000"></textarea><div id="count"></div></div>`;
-        const input=$('#essay');input.value=s.answers[t]||'';
-        const count=()=>{
-          $('#count').textContent='Words: '+Core.writingCount(input.value);
-          const top=input.scrollTop;
-          input.style.height='auto';
-          input.style.height=Math.max(193,input.scrollHeight+2)+'px';
-          input.scrollTop=top;
-        };
-        const pane=$('#right');
-        count();input.oninput=()=>{if(changeBatch(pane,[[t,input.value]]))count()};
+          <div id="right" class="pane essaybox"><textarea id="essay" rows="9" aria-label="Task ${t} answer" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" maxlength="60000"></textarea><div id="count"></div></div>`;
+        writingEditor(t);
       }else{
         area.innerHTML=`${listening()?'':`<article id="left" class="pane passage">${title}${passage}</article>${div}`}<div id="right" class="pane answers"></div>`;
         const pane=$('#right');
         const batch=entries=>changeBatch(pane,entries);
         Questions.render(pane,p,s.answers,(n,value)=>batch([[n,value]]),
-          n=>{if(pane===$('#right'))selected(n)},batch);
+          n=>{if(pane===$('#right'))selected(n)},batch,{original,legacy:s.bankVersion!==1});
         Questions.mark(pane,s.focus);
       }
       if(!listening())split();
       const side=$('#side');side.hidden=true;
       notes=Annotations.mount({area,side,marks:(s.marks[s.part]??={}),save:store,tr});
-      if(s.scroll[s.part]){
-        if($('#left'))$('#left').scrollTop=s.scroll[s.part][0];
-        $('#right').scrollTop=s.scroll[s.part][1];
-      }
+      restoreScroll();
       nav();
     }
-    function review(){
+    function closeReview(){
+      const page=$('#review-page');
+      if(!page)return;
+      page.remove();$('#exam').classList.remove('reviewing');
+      restoreScroll();nav();
+    }
+    function backToTest(){
+      closeReview();
+      $('#check').focus({preventScroll:true});
+    }
+    function review({fromCheck=false}={}){
+      if(!active()){tick();return}
+      if(dialog.open)dialog.close();
+      if($('#review-page')){ $('#review-back').focus();return }
+      settleJump(true);rememberScroll();notes?.close();
       const done=answered();
-      modal(`<h2>Review your answers</h2><p>${done.size} of ${writing()?2:40} answered &nbsp; · &nbsp; ${s.flags.length} flagged</p>
-        ${sequence().map((p,i)=>`<h3>Part ${i+1}</h3><div class="review-cells">${numbers(i).map(n=>`<button class="number ${s.flags.includes(n)?'flagged':''} ${done.has(n)?'answered':''}" data-jump="${n}">${n}</button>`).join('')}</div>`).join('')}
-        <p class="muted">Underlined numbers have an answer. Circles mark questions for review.</p>
-        <div class="actions"><button class="primary" data-close>Back to test</button></div>`,'wide');
-      $$('[data-jump]',dialog).forEach(b=>b.onclick=()=>{dialog.close();go(+b.dataset.jump)});
+      const jump=n=>{
+        const marked=s.flags.includes(n),has=done.has(n);
+        const label=(writing()?'Task ':'Question ')+n+(has?', answered':', unanswered')+(marked?', flagged':'');
+        return `<button class="number${marked?' flagged':''}${has?' answered':''}" data-jump="${n}" aria-label="${label}">${n}</button>`;
+      };
+      // Keep the live header, timer, audio controls and footer. The public demo
+      // offers an early exit here. Returning to the test never submits a section.
+      const page=document.createElement('section');
+      page.id='review-page';
+      page.setAttribute('aria-labelledby','review-title');
+      page.innerHTML=`<div class="review-band"><div>
+        <h2 id="review-title">Review your answers</h2>
+        <button id="review-back" aria-label="Back to test">${icon('left',20)}Back</button>
+      </div></div>
+      <div class="review-list">
+        <p>${done.size} of ${writing()?2:40} answered &nbsp; · &nbsp; ${s.flags.length} flagged</p>
+        ${sequence().map((p,i)=>`<h3>Part ${i+1}</h3><div class="review-cells">${numbers(i).map(jump).join('')}</div>`).join('')}
+        <p>Underlined numbers have an answer. Circles mark questions for review.</p>
+      </div>`;
+      $('.workarea').after(page);
+      $('#exam').classList.add('reviewing');
+      nav();
+      $('#review-back').onclick=backToTest;
+      page.onclick=e=>{
+        const item=e.target.closest('[data-jump]');if(!item)return;
+        closeReview();go(+item.dataset.jump);
+        if(writing())$('#essay')?.focus({preventScroll:true});
+      };
+      // Keep the footer entry focused. Next becomes disabled on this page,
+      // so offer a visible keyboard return target on that path.
+      $(fromCheck&&s.section==='reading'?'#check':'#review-back').focus({preventScroll:true});
     }
     function style(){
       $('#exam').dataset.contrast=prefs.contrast||'normal';
@@ -277,7 +434,7 @@
       if(yes){stop();abandon()}
     }
     function help(){
-      modal(`<h2>Test help</h2><p>${writing()?'Use either task tab to switch between essays. The two tasks share one hour. Task 2 has twice the weight of Task 1.':'Choose a number at the bottom to move to a question. Tab moves between fields. Use Shift + Tab to move back. Drag a label or choose it from its drop-down list.'}</p>
+      modal(`<h2>Test help</h2><p>${writing()?'Use either task tab to switch between essays. The two tasks share one hour. Task 2 has twice the weight of Task 1.':'Choose a number at the bottom to move to a question. Tab moves between fields. Use Shift + Tab to move back. Drag a label or use the drop-down list. For a movable word, focus it and use the arrow keys. Delete returns it to the list.'}</p>
         <p>Select text to highlight, underline or add a note. Use the flag for a question you want to check. The tick opens an overview.</p>
         <p>${strict?'The timer keeps running. Answers are submitted automatically at zero. You can copy and paste within this section.':'You can pause, resume or finish this practice section early.'}</p>
         ${listening()?'<p>Audio includes time to read the questions. You have two minutes to check your answers after the final recording.</p>':''}
@@ -287,34 +444,268 @@
       if(strict||closed)return;
       s=Session.pause(s,now());
       if(s.pausedAt===null)return;
-      stopAudio();store();
-      modal(`<h2>Practice paused</h2><p>Time remaining &nbsp; ${clock(Session.remaining(s))}</p><div class="actions"><button class="light" id="exitPaused">Abandon</button><button class="primary" id="resume">Resume</button></div>`);
-      dialog.oncancel=e=>e.preventDefault();
-      $('#resume').onclick=()=>{s=Session.resume(s,now());dialog.close();store();tick()};
-      $('#exitPaused').onclick=async()=>{await discard();if(!closed)pause()};
+      stopAudio();
+
+      // A confirmation dialog can temporarily replace the pause dialog.
+      // Keep the pending write and its outcome attached to this pause.
+      const labels={
+        saving:tr('Saving pause…','正在保存暂停进度…'),
+        saved:tr('Progress saved on this device.','进度已保存在本机。'),
+        failed:tr('Progress not saved. Keep this window open and retry.','进度未保存，请保持窗口开启并重试。'),
+        pending:tr('Save not confirmed yet. Keep this window open.','尚未确认保存，请保持窗口开启。')
+      };
+      let state='saving',revision=0,notice,resume,retry;
+      function paint(next){
+        state=next;
+        if(closed||!dialog.open||!notice.isConnected)return;
+        notice.dataset.state=state;
+        notice.textContent=labels[state];
+        retry.hidden=state!=='failed';
+        resume.hidden=state==='saving';
+        if(document.activeElement===notice&&!resume.hidden)(retry.hidden?resume:retry).focus();
+      }
+      function persist(){
+        // A delayed reply must not change the controls of a later write.
+        const id=++revision;
+        notice.focus({preventScroll:true});
+        paint('saving');
+        const timeout=setTimeout(()=>{if(id===revision)paint('pending')},4000);
+        const finish=ok=>{
+          clearTimeout(timeout);
+          if(id===revision)paint(ok===true?'saved':'failed');
+        };
+        const saving=store({inlineError:true});
+        if(saving?.then)saving.then(finish,()=>finish(false));else finish(saving);
+      }
+      async function leave(){
+        const yes=await ask(tr('Abandon this attempt?','放弃本次练习？'),
+          tr('Your answers for this attempt will be discarded. You cannot return to it.','本次练习的作答将被丢弃，无法恢复。'),
+          tr('Abandon','放弃练习'),tr('Keep working','保留练习'));
+        if(closed)return;
+        if(!yes){openPause();return}
+        modal('<h2>'+tr('Discarding practice…','正在放弃练习…')+'</h2>'+
+          '<div class="actions"><button class="light" id="keep-paused">'+tr('Keep practice','保留练习')+'</button></div>');
+        dialog.oncancel=e=>e.preventDefault();
+        const keep=new Promise(resolve=>{$('#keep-paused').onclick=()=>resolve('keep')});
+        const result=await Promise.race([clearPause(),keep]);
+        if(closed)return;
+        if(result===true){stop();abandon(true);return}
+        if(result==='keep'){
+          // Queue the frozen record after the outstanding removal. Only this
+          // new acknowledgement can confirm that it is safe to close.
+          state='saving';openPause();persist();
+        }else openPause(true);
+      }
+      function openPause(discardFailed=false){
+        const warning=discardFailed?'<p role="alert">'+tr('Could not discard this practice. It is still paused.','未能放弃本次练习，当前仍处于暂停状态。')+'</p>':'';
+        modal('<h2>'+tr('Practice paused','练习已暂停')+'</h2>'+
+          '<p>'+tr('Time remaining','剩余时间')+' &nbsp; '+clock(Session.remaining(s))+'</p>'+warning+
+          '<p id="pause-save" role="status" tabindex="-1" autofocus></p>'+
+          '<div class="actions"><button class="light" id="exitPaused">'+tr('Abandon','放弃练习')+'</button>'+
+          '<button class="light" id="retry-pause" hidden>'+tr('Retry save','重试保存')+'</button>'+
+          '<button class="primary" id="resume" hidden>'+tr('Resume','继续练习')+'</button></div>');
+        dialog.oncancel=e=>e.preventDefault();
+        notice=$('#pause-save');resume=$('#resume');retry=$('#retry-pause');
+        retry.onclick=()=>{if(state==='failed'&&!closed)persist()};
+        resume.onclick=()=>{
+          if(closed||resume.hidden||!dialog.open||!resume.isConnected)return;
+          s=Session.resume(s,now());dialog.close();store();tick();
+        };
+        $('#exitPaused').onclick=leave;
+        notice.focus({preventScroll:true});paint(state);
+      }
+      openPause();persist();
+    }
+    function silencePlayer(audio){
+      // WebKit can restart an already paused, background player when the
+      // window becomes visible. Silence that player before releasing it.
+      audio.muted=true;
+      audio.onplay=audio.onplaying=()=>{if(!audio.paused)audio.pause()};
     }
     function stopAudio(){
-      playback++;
-      tracks.forEach(a=>{a.onerror=null;a.pause()});index=-1;
+      replayAfterLoad=null;
+      if(replayStartedAt!==null){
+        replayStartedAt=null;
+        if($('#replay'))$('#replay').disabled=false;
+      }
+      playback++;pendingPlay=null;blocked=false;loadingAudio=false;lastAutoResume=null;
+      finishing=-1;
+      tracks.forEach(a=>{
+        a.onerror=null;
+        if('onvoicestart' in a)a.onvoicestart=null;
+        if(a.restoreProgress)a.oncue=null;
+        else if(strict){
+          a.onpause=a.onended=null;
+          if(a===tracks[index])silencePlayer(a);
+        }
+        a.pause();
+      });index=-1;
     }
-    function failure(i,token){
+    function audioAction(status,id,label,reason){
+      // Keep recovery instructions outside the answer pane, including at high DPI.
+      status.innerHTML='<span id="audio-reason"></span><button aria-describedby="audio-reason"></button>';
+      $('#audio-reason').textContent=reason+' Time continues.';
+      const button=status.querySelector('button');
+      button.id=id;button.textContent=label;button.title=reason+' Join at the current test time.';
+      return button;
+    }
+    async function reloadAudio(status){
+      // The user can answer, navigate and reach the next section while devices
+      // are unavailable. No player can start after this section has closed.
+      if(loadingAudio)return;
+      loadingAudio=true;
+      const ticket=++playback;
+      status.textContent='Loading audio…';
+      let list;
+      try{list=await loadTracks(paper,s)}catch{/* Offer a local retry below. */}
+      if(ticket!==playback||closed||!listening())return;
+      if(!active()){tick();return}
+      const replayPart=replayAfterLoad;
+      replayAfterLoad=null;
+      const checking=Session.locate(s,now()).index===4;
+      const valid=list?.length===s.lengths.length&&list.every((a,i)=>Math.abs(a.duration-s.lengths[i])<.25);
+      if(checking){
+        loadingAudio=false;
+        status.textContent='Check your answers';
+        if(replayPart===null||replayPart!==s.part){tick();return}
+        if(!valid){toast('Replay unavailable. Check your audio and try again.');return}
+      }
+      if(valid){
+        tracks=list;loadingAudio=false;delete s.brokenPart;
+        if(replayPart===s.part)replay();else tick();
+        return;
+      }
+      const message='Audio unavailable after reopening. The clock continued.';
+      if(!s.interruptions.includes(message))s.interruptions.push(message);
+      audioAction(status,'retry-audio','Retry audio','Audio unavailable.').onclick=()=>{
+        if(ticket!==playback||closed||!listening())return;
+        loadingAudio=false;tick();
+      };
+      store();
+    }
+    function requireGesture(i,permission){
+      // A browser may require a new user gesture after a reload. Leaving
+      // the button visible must never freeze time or cause automatic retries.
+      const ticket=++playback,audio=tracks[i],status=$('#soundstatus');
+      pendingPlay=null;blocked=true;
+      const muted=audio.muted;
+      if(strict&&!audio.restoreProgress)silencePlayer(audio);
+      audio.onerror=null;audio.pause();
+      const message=(permission?'Playback permission required':'Playback stalled')+
+        ' in Part '+(i+1)+'. The clock continued.';
+      if(!s.interruptions.includes(message))s.interruptions.push(message);
+      const reason=permission?'Playback blocked.':'Playback stalled.';
+      audioAction(status,'enable-audio','Enable audio',reason).onclick=()=>{
+        if(ticket!==playback||!blocked||!listening()||!active())return;
+        const cursor=Session.locate(s,now());
+        if(cursor.index!==i){tick();return}
+        blocked=false;lastAutoResume=null;status.textContent='Audio · Part '+(i+1);
+        if(strict&&!audio.restoreProgress){
+          audio.onplay=audio.onplaying=null;
+          audio.muted=muted;
+        }
+        playTrack(i,audio,Math.max(audio.currentTime,cursor.offset));
+      };
+      store();
+    }
+    function failure(i,token,error){
       if(token!==playback||broken||closed||!listening()||!active()||Session.locate(s,now()).index!==i)return;
+      const denied=error?.name==='NotAllowedError';
+      if(index===i&&(denied||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
       broken=true;s.brokenPart=i;stopAudio();
       s.interruptions.push('Audio interrupted. Recording timeline continued.');
       toast('Audio interrupted. The clock continues. This attempt will be marked as interrupted.',8500);
       store();
     }
+    function cancelReplay(){
+      stopAudio();
+      toast('Replay unavailable. Check your audio and try again.');
+      tick();
+    }
+    function playTrack(i,audio,offset){
+      // A late rejection from an older play request must not stop a newer one.
+      const token=++playback,failed=error=>{
+        if(token!==playback)return;
+        if(replayStartedAt!==null)cancelReplay();
+        else failure(i,token,error);
+      };
+      const confirmReplay=()=>{
+        if(token!==playback||replayStartedAt===null)return;
+        if(!active()||s.part!==i){stopAudio();tick();return}
+        const position=audio.currentTime;
+        if(!Number.isFinite(position)||position<0||position>=s.lengths[i]||
+          audio.paused===true||now()-replayStartedAt>=12000){cancelReplay();return}
+        const elapsed=s.lengths.slice(0,i).reduce((a,b)=>a+b,0)+position;
+        s.sectionStartedAt=now()-elapsed*1000;
+        s.deadline=s.sectionStartedAt+s.duration*1000;
+        delete s.brokenPart;delete s.speechProgress;
+        broken=false;index=timelinePart=i;replayStartedAt=null;
+        $('#replay').disabled=false;
+        $('#soundstatus').textContent='Audio · Part '+(i+1);
+        store();tick();
+      };
+      const voiceStart=replayStartedAt!==null&&'onvoicestart' in audio;
+      if(voiceStart)audio.onvoicestart=confirmReplay;
+      audio.onerror=failed;
+      try{
+        // A practice pause can retain an exact word boundary in memory.
+        // Apply a persisted speech cursor only to a fresh practice player.
+        const restore=replayStartedAt===null&&offset!==undefined&&(strict||audio.currentTime===0);
+        if(offset!==undefined&&(replayStartedAt!==null||audio.currentTime!==offset))audio.currentTime=offset;
+        if(strict&&!audio.restoreProgress){
+          // Background web views can defer intervals. A real media event can
+          // wake the same clock without authorising a replay or extra time.
+          audio.onpause=audio.onended=()=>{
+            if(token===playback&&(audio.paused||audio.ended))tick();
+          };
+        }
+        if(audio.restoreProgress&&(strict||audio.speechPlan)){
+          if(restore&&s.speechProgress?.part===i)audio.restoreProgress(s.speechProgress);
+          audio.oncue=({completed,silentUntil})=>{
+            if(token!==playback||replayStartedAt!==null||!active()||!listening()||Session.locate(s,now()).index!==i)return;
+            s.speechProgress={part:i,completed,silentUntil};
+            lastSave=now();store();
+          };
+        }
+        seekStarted=now();pendingPlay={from:audio.currentTime,at:seekStarted};
+        Promise.resolve(audio.play()).then(()=>{
+          if(token!==playback)return;
+          pendingPlay=null;
+          if(!voiceStart)confirmReplay();
+        },failed);
+      }catch(error){failed(error)}
+    }
     const audioTolerance=1.75;
+    // A newly started decoder may take a fraction of a second to deliver
+    // its first sample. Keep audio sequential near a normal part change.
+    // Bound the TOTAL lag against the original clock, never per recording.
+    const handoffLimit=audioTolerance-.25;
+    const reachedEnd=(a,i)=>!!a?.played?.length&&!a.restoreProgress&&
+      (a.ended||s.lengths[i]-a.currentTime<=.005);
+    function completingPart(cursor){
+      if(!strict||index<0||cursor.index!==index+1||
+         broken||blocked||pendingPlay)return false;
+      const prior=tracks[index];
+      if(!prior?.played?.length||prior.restoreProgress||prior.ended||prior.paused||
+         prior.seeking||prior.readyState<2)return false;
+      const left=s.lengths[index]-prior.currentTime;
+      if(!(left>0&&left+cursor.offset<=handoffLimit))return false;
+      finishing=index;
+      return true;
+    }
     function checkAudioBoundary({index:next,offset},at){
       // Inspect the outgoing player before stopAudio or catchUp discards it.
       // A resume starts without an outgoing player. A failed one was logged already.
-      if(!strict||broken||index<0||index>=next)return;
+      if(!strict||broken||blocked||index<0||index>=next)return;
       const prior=tracks[index],checking=next===s.lengths.length;
       // A single stall can cut the tail of one part and the start of another.
       // Time spent checking answers is silent and never counts as missed audio.
       const tail=prior.ended?0:Math.max(0,s.lengths[index]-prior.currentTime);
       const gap=(Number.isFinite(tail)?tail:0)+(checking?0:offset);
-      if(next===index+1&&gap<=audioTolerance)return;
+      // Scheduling tolerance lets a healthy new track start at zero. It
+      // must not hide samples discarded when retiring a real media element.
+      const cutOff=!prior.restoreProgress&&(!Number.isFinite(tail)||tail>.005);
+      if(next===index+1&&!cutOff&&gap<=audioTolerance&&prior.speechComplete!==false)return;
       const target=checking?'the answer check':'Part '+(next+1);
       s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
       // A part change or section submission normally saves this same tick.
@@ -323,50 +714,106 @@
     }
     function sound(at,cursor){
       if(!listening()||s.pausedAt!==null||closed)return;
+      if(replayStartedAt!==null){
+        if(at-replayStartedAt>=12000)cancelReplay();
+        return;
+      }
       const i=cursor.index;
       const audio=tracks[i];
       const status=$('#soundstatus');
       if(i===4){
-        if(index!==4){stopAudio();index=4;status.textContent='Check your answers';toast('You have two minutes to check your answers.')}
+        if(index!==4){
+          stopAudio();index=4;status.textContent='Check your answers';
+          toast('Check your answers. Time remaining: '+clock(Session.remaining(s,at)));
+        }
         return;
       }
+      const previous=timelinePart;
+      timelinePart=i;
+      if(previous>=0&&previous<4&&s.part===previous&&i!==previous)go(numbers(i)[0],false);
+      if(!tracks.length){reloadAudio(status);return}
       if(s.brokenPart===i){broken=true;status.textContent='Audio interrupted';return}
       if(!audio){failure(i,playback);status.textContent='Audio unavailable';return}
       if(index!==i){
         const before=index;
+        // WebKit may reach the final sample, then queue "ended" for a
+        // later event turn. Count that as a completed handoff as well.
+        const prior=tracks[before];
+        const completed=!blocked&&!broken&&reachedEnd(prior,before);
         stopAudio();index=i;broken=false;
-        if(before>=0&&before<4&&s.part===before&&i!==before)go(numbers(i)[0],false);
         status.textContent='Audio · Part '+(i+1);
-        // Pausing can reject a pending play() after a new track has started.
-        const token=playback,failed=()=>failure(i,token);
-        audio.onerror=failed;
         audio.volume=prefs.volume??0.8;
-        try{
-          audio.currentTime=Math.max(0,cursor.offset);
-          audio.play().catch(failed);
-        }catch{failed()}
-      }else if(!broken&&!audio.seeking&&!audio.ended&&cursor.offset-audio.currentTime>audioTolerance){
+        // Do not seek past the first syllable for ordinary render jitter on
+        // a fresh handoff. Reopened attempts still join at elapsed time.
+        const fresh=strict&&(before>=0||newListening)&&before+1===i&&
+          cursor.offset<=(completed?audioTolerance:.25)&&!audio.restoreProgress;
+        playTrack(i,audio,fresh?0:Math.max(0,cursor.offset));
+        return;
+      }
+      if(broken||blocked||audio.ended||strict&&audio.paused&&reachedEnd(audio,i))return;
+      // A stalled decoder or pending play request may never reject. Wait for
+      // ordinary seeking, then require a gesture instead of replaying in a loop.
+      if(audio.seeking){
+        if(at-seekStarted>audioTolerance*1000)requireGesture(i,false);
+        return;
+      }
+      seekStarted=at;
+      // play() sets paused=false before the first sample. A seek here would
+      // make our own clock adjustment look like playback progress.
+      if(pendingPlay&&audio.currentTime<=pendingPlay.from+.001){
+        if(at-pendingPlay.at>audioTolerance*2000)requireGesture(i,false);
+        return;
+      }
+      if(strict&&audio.paused){
+        // An OS policy may immediately pause each successful play(). Never
+        // spin between pause and play. Wait for the candidate in that case.
+        if(lastAutoResume!==null&&at-lastAutoResume<audioTolerance*1000)return requireGesture(i,false);
+        lastAutoResume=at;
+      }
+      if(cursor.offset-audio.currentTime>audioTolerance){
         // Recovery seeks forward only, preserving the single-play restriction.
-        const token=playback;
-        try{
-          audio.currentTime=cursor.offset;
-          if(audio.paused)audio.play().catch(()=>failure(i,token));
-        }catch{failure(i,token);return}
+        if(audio.paused)playTrack(i,audio,cursor.offset);
+        else try{audio.currentTime=cursor.offset}catch(error){failure(i,playback,error);return}
         if(!s.interruptions.includes('Audio resynchronised after interruption.')){
           s.interruptions.push('Audio resynchronised after interruption.');
           // Preserve the interruption even if the app closes before the next checkpoint.
           lastSave=at;store();
           toast('Audio resumed at the current test time.');
         }
+      }else if(audio.paused){
+        // An OS interruption can pause an otherwise healthy player. Resume
+        // the held sample promptly instead of waiting for a large drift.
+        const message='Audio paused unexpectedly in Part '+(i+1)+'. The clock continued.';
+        if(!s.interruptions.includes(message)){
+          s.interruptions.push(message);lastSave=at;store();
+        }
+        playTrack(i,audio);
       }
     }
     function replay(){
-      if(strict||!active())return;
-      const elapsed=s.lengths.slice(0,s.part).reduce((a,b)=>a+b,0);
-      s.sectionStartedAt=now()-elapsed*1000;s.deadline=s.sectionStartedAt+s.duration*1000;
-      delete s.brokenPart;broken=false;stopAudio();store();tick();
+      if(strict||!active()||replayStartedAt!==null)return;
+      // A request made during discovery follows the latest explicit choice.
+      // Browsing to another part, pausing or exiting cancels that request.
+      if(!tracks.length){
+        replayAfterLoad=s.part;
+        if($('#retry-audio'))loadingAudio=false;
+        reloadAudio($('#soundstatus'));return;
+      }
+      stopAudio();
+      replayStartedAt=now();
+      $('#replay').disabled=true;
+      $('#soundstatus').textContent='Starting audio…';
+      const audio=tracks[s.part];
+      audio.volume=prefs.volume??0.8;
+      playTrack(s.part,audio,0);
     }
     function build(){
+      ranges.clear();
+      if(!writing())for(const part of sequence())for(const group of part.groups){
+        if(group.kind!=='multi')continue;
+        const ns=group.items.map(q=>q.n);
+        for(const n of ns)ranges.set(n,ns);
+      }
       oldTime=undefined;warning=0;clip='';
       root.innerHTML=`<section id="exam" data-skill="${s.section}" lang="en" aria-label="${names[s.section]} test">
         <header class="examhead">
@@ -375,7 +822,7 @@
           <div class="topcontrols">${listening()?`<label class="volume">${icon('volume',19)}<input id="volume" aria-label="Volume" type="range" min="0" max="100" value="${Math.round(100*(prefs.volume??0.8))}"></label>`:''}${opts()}</div>
         </header>
         ${strict?'':`<div class="practicebar"><strong>Practice</strong><button id="pause">${icon('pause',16)} Pause</button>${listening()?`<button id="replay">${icon('replay',16)} Replay part</button>`:''}<button id="submit">Finish section ${icon('tick',17)}</button></div>`}
-        <div class="instruction"><div><b id="section-name"></b><span id="instruction"></span></div><div id="soundstatus"></div>
+        <div class="instruction"><div><b id="section-name"></b><span id="instruction"></span></div><div id="soundstatus" role="status"></div>
         <button id="flag" aria-label="Flag for review">${icon('flag',20)}<span>Review</span></button></div>
         <div class="workarea"><div id="area"></div><aside id="side" hidden></aside></div>
         <div class="arrows"><button id="prev" aria-label="Previous">${icon('left',31)}</button><button id="next" aria-label="Next">${icon('right',31)}</button></div>
@@ -383,16 +830,29 @@
       </section>`;
       style();part();
       $('#notes').onclick=()=>notes.toggle();
-      $('#check').onclick=review;$('#options').onclick=options;$('#help').onclick=help;
+      $('#check').onclick=()=>$('#review-page')?backToTest():review({fromCheck:true});$('#options').onclick=options;$('#help').onclick=help;
       $('#flag').onclick=()=>{if(!active())return;
-        s.flags=s.flags.includes(s.focus)?s.flags.filter(x=>x!==s.focus):[...s.flags,s.focus];
+        // A checkbox reached by Tab may refer to the first mark of a range
+        // whose flag belongs to another number in an earlier session.
+        const ns=members(s.focus);
+        s.flags=ns.some(n=>s.flags.includes(n))?s.flags.filter(n=>!ns.includes(n)):[...s.flags,s.focus];
         nav();store();
       };
-      $('#prev').onclick=()=>go(s.focus-1);
-      $('#next').onclick=()=>go(s.focus+1);
+      $('#prev').onclick=()=>{
+        if(!$('#review-page'))return navigate(members(s.focus)[0]-1,{arrow:true});
+        closeReview();
+        if(s.section==='reading')$('#prev').focus({preventScroll:true});
+        go(writing()?2:members(40)[0],true,{keepFocus:true});
+      };
+      $('#next').onclick=()=>{
+        const last=members(s.focus).at(-1);
+        if((writing()&&s.part===1)||(s.section==='reading'&&last===40))return review();
+        navigate(last+1,{arrow:true});
+      };
       $('#sections').onclick=e=>{
         const b=e.target.closest('button');if(!b)return;
-        if(b.dataset.part!=null)go(numbers(+b.dataset.part)[0],false);else go(+b.dataset.nav);
+        closeReview();
+        if(b.dataset.part!=null)go(numbers(+b.dataset.part)[0],false);else navigate(+b.dataset.nav);
       };
       if(listening())$('#volume').oninput=e=>{
         prefs.volume=+e.target.value/100;tracks.forEach(t=>t.volume=prefs.volume);store();
@@ -406,13 +866,44 @@
         };
       }
     }
+    function clearWarning(){
+      if(!warning)return;
+      warning=0;
+      $('#time').parentElement.classList.remove('blink');
+      $('#time-alert').textContent='';
+      const label=$('#dialog-time-alert',dialog);
+      if(label){label.textContent='';label.removeAttribute('aria-live')}
+    }
+    // showModal() makes the header inert. Prime a live region in every
+    // running test dialog, including confirmations opened from annotations.
+    listen(dialog,'oirp-dialog-open',()=>{
+      if(listening())return;
+      if(s.pausedAt!==null){clearWarning();return}
+      if(warning&&Session.remaining(s,now())<=warning-3)clearWarning();
+      const label=document.createElement('span');
+      label.id='dialog-time-alert';label.lang='en';label.setAttribute('role','status');
+      if(warning){
+        // This crossing was already announced. Keep it visible on menu
+        // changes without announcing the same warning a second time.
+        $('#time-alert').textContent='';
+        label.setAttribute('aria-live','off');
+        label.textContent=warning/60+' minutes remaining';
+      }
+      dialog.append(label);
+    });
+    listen(dialog,'close',()=>{
+      // close can be delivered after another submenu has already opened.
+      if(!dialog.open)$('#dialog-time-alert',dialog)?.remove();
+    });
     function stop(){
-      closed=true;settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
+      clearWarning();
+      closed=true;writingResize?.disconnect();settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
       if(dialog.open)dialog.close();
       nativeCall('setStrict',{value:false}).catch(()=>{});
     }
     function transition(next){
       if(closed||next===s)return;
+      clearWarning();
       if(dialog.open)dialog.close();
       settleJump();stopAudio();notes?.destroy();notes=null;s=next;
       if(s.status==='complete'){stop();finish(s);return}
@@ -421,7 +912,10 @@
     function tick(){
       if(awaitPlay||closed||s.pausedAt!==null)return;
       const at=now(),cursor=listening()?Session.locate(s,at):null;
-      if(cursor)checkAudioBoundary(cursor,at);
+      // Finish an in-flight final phrase under the same bounded allowance
+      // as other handoffs. The displayed clock and deadline never stop.
+      const finishingAudio=cursor&&completingPart(cursor);
+      if(cursor&&!finishingAudio)checkAudioBoundary(cursor,at);
       const next=Session.catchUp(s,at);
       if(next!==s){transition(next);return}
       const left=Math.ceil(Session.remaining(s,at));
@@ -434,17 +928,15 @@
         const crossed=!listening()&&[600,300].find(n=>oldTime>n&&left<=n&&left>n-3);
         if(crossed){
           warning=crossed;
-          $('#time-alert').textContent=crossed/60+' minutes remaining';
+          const label=(dialog.open&&$('#dialog-time-alert',dialog))||$('#time-alert');
+          label.removeAttribute('aria-live');
+          label.textContent=crossed/60+' minutes remaining';
           time.parentElement.classList.add('blink');
-        }else if(warning&&left<=warning-3){
-          warning=0;
-          time.parentElement.classList.remove('blink');
-          $('#time-alert').textContent='';
-        }
+        }else if(warning&&left<=warning-3)clearWarning();
         oldTime=left;
       }
-      if(!broken)sound(at,cursor);
-      else if(listening()){
+      if(!broken&&!finishingAudio)sound(at,cursor);
+      else if(broken&&listening()){
         $('#soundstatus').textContent='Audio interrupted';
         if(cursor.index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at,cursor)}
       }
@@ -454,13 +946,18 @@
       if(!active()&&!dialog.contains(e.target)){
         e.preventDefault();e.stopImmediatePropagation();tick();return;
       }
+      if(e.type==='keydown'&&e.key==='Escape'&&!dialog.open&&$('#review-page')){
+        e.preventDefault();backToTest();return;
+      }
       if(!strict)return;
       if(e.type==='keydown'&&(e.metaKey||e.ctrlKey)&&['f','g','p','s','r','l','+','-'].includes(e.key.toLowerCase()))e.preventDefault();
       if(e.type==='copy'||e.type==='cut'){
         const t=e.target;
-        clip=typeof t.selectionStart==='number'?t.value.substring(t.selectionStart,t.selectionEnd):window.getSelection()?.toString()||'';
+        clip=(typeof t.selectionStart==='number'?t.value.substring(t.selectionStart,t.selectionEnd):window.getSelection()?.toString()||'').replace(/\r\n/g,'\n');
       }
-      if(e.type==='paste'&&(!clip||e.clipboardData?.getData('text/plain')!==clip)){
+      // Native clipboards can serialize a paragraph break as CRLF. Keep
+      // whitespace, case and the section boundary intact.
+      if(e.type==='paste'&&(!clip||e.clipboardData?.getData('text/plain')?.replace(/\r\n/g,'\n')!==clip)){
         e.preventDefault();toast('Only text copied within this section can be pasted.');
       }
       if(e.type==='drop'&&!(e.dataTransfer?.types||[]).includes('application/x-oirp-answer')){
@@ -471,8 +968,17 @@
     if(strict&&s.pausedAt!==null)s.pausedAt=null;
     const timer=setInterval(tick,200);
     listen(document,'visibilitychange',()=>{if(document.hidden)settleJump(true);tick()});
+    listen(window,'pagehide',stop);
     listen(window,'focus',tick);
-    if(strict)listen(window,'oirp-clock',tick);
+    if(strict)listen(window,'oirp-clock',event=>{
+      tick();
+      // Let the desktop timer make its next check at the track boundary.
+      // It never supplies the clock or controls the selected part.
+      if(!event.detail||typeof event.detail!=='object'||!active()||!listening())return;
+      const {index:i,offset}=Session.locate(s,now());
+      const left=finishing>=0?handoffLimit-offset:s.lengths[i]-offset;
+      if(left>0&&left<1)event.detail.nextIn=left;
+    });
     listen(window,'blur',()=>{if(strict&&!awaitPlay){s.losses++;store()}});
     for(const name of ['keydown','copy','cut','paste','beforeinput','drop'])listen(document,name,guard,true);
     build();
@@ -487,8 +993,7 @@
       };
       return;
     }
-    store();
-    if(s.pausedAt!==null)pause();else tick();
+    if(s.pausedAt!==null)pause();else{store();tick()}
   }
   globalThis.Exam={loadTracks,start};
 })();

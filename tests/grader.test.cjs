@@ -46,6 +46,23 @@ test('weights exact task means before rounding once',async()=>{
   const r=await run(d); assert.equal(r.estimate,6.5);
   assert.equal(r.reviews[0].tasks[0].mean,6.25); assert.equal(r.reviews[0].tasks[1].mean,6.75);
 });
+test('explicit task numbers must match the answers in order, legacy unnumbered replies still work',async()=>{
+  const d=model();
+  assert.equal((await run(d)).estimate,7.5);
+  d.tasks[0].task=1; d.tasks[1].task=2;
+  assert.equal((await run(d)).estimate,7.5);
+  for(const [first,second] of [[2,1],[1,1],['1',2],[1,null]]){
+    d.tasks[0].task=first; d.tasks[1].task=second;
+    const result=await run(d);
+    assert.equal(result.estimate,null);
+    assert.deepEqual(result.reviews[0].tasks,[]);
+    assert.match(result.reviews[0].error,/task numbers or order/);
+  }
+  const pair=await G.grade({...input,lang:'zh'},[one,two],mock(model(),d));
+  assert.equal(pair.estimate,null);
+  assert.equal(pair.reviews[0].estimate,7.5);
+  assert.match(pair.reviews[1].error,/编号或顺序/);
+});
 test('no transmission if any endpoint or model profile is unsafe',async()=>{
   let calls=0; const f=async()=>calls++;
   for(const endpoint of ['file:///tmp/x','http://example.org','https://name:pass@example.com','https://example.org/?secret=x','https://localhost/#x','http://localhost.example.org','http://127.0.0.1@evil.org']){
@@ -107,6 +124,7 @@ test('audio needs real WAV bytes, coverage and a plausible time interval',async(
 test('prompt examples parse, low confidence is visible and identical or copied essays are withheld',async()=>{
   for (const [type,mode] of [['writing','text'],['speaking','audio'],['speaking','text']]) {
     const schema=JSON.parse(G.prompt(type,'en',mode).match(/Use (\{.+?\})\. Replace/)[1]);
+    assert.deepEqual(schema.tasks.map(t=>t.task),type==='writing'?[1,2]:[1]);
     assert.equal(typeof schema.tasks[0].criteria.KEY,'object');assert.ok(Array.isArray(schema.tasks[0].errors));
   }
   const d=model();

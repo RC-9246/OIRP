@@ -304,7 +304,7 @@ globalThis.LISTENING = [
               "how far some had travelled for the interview",
               "how precisely they recalled prices"
             ],
-            "explanation": "The students expected adults who had just left school. Nearly all the interviewees had helped by age ten."
+            "explanation": "The students expected people to have started working at the market after leaving school. Nearly all the interviewees had helped there by age ten."
           },
           {
             "n": 23,

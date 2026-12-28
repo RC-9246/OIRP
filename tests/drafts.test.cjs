@@ -255,3 +255,24 @@ test('IPA and shorthand choices in legacy papers remain text, without accepting 
     assert.throws(()=>parse(original),/plain text/);
   }
 });
+
+test('an explicit one-use instruction must be satisfiable before approval, without losing a legacy file',()=>{
+  const p=template(), group=p.reading[1].groups.find(g=>g.kind==='summary');
+  group.instruction='Complete the summary. Use each letter once only.';
+  group.options=['beginning','middle','end'];
+  group.items.forEach((q,i)=>{q.key=[['A','A','B'][i]]});
+  assert.throws(()=>Core.validateSkill(p,'reading'),/single-use/);
+  assert.throws(()=>Core.validate(p,true),/single-use/);
+  const record=Drafts.parse(p);
+  assert.deepEqual(record.paper,p);
+  const issues=Drafts.inspect(record).issues;
+  assert(issues.some(i=>i.path.endsWith('.items[1].key')&&i.message.includes('single-use')));
+  group.options.pop();
+  assert.throws(()=>Core.validateSkill(p,'reading'),/choices for all/);
+  group.instruction='Use a letter more than once if necessary.';
+  assert.equal(Core.validateSkill(p,'reading'),p);
+  group.options.push('end');
+  group.items[1].key=['C'];
+  group.instruction='Complete the summary. Use each letter once only.';
+  assert.equal(Core.validateSkill(p,'reading'),p);
+});

@@ -8,11 +8,13 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../web/speaking.js'), 'utf8');
 
 function rig({strict = true, denied = false, failVoice = false, stuckVoice = false, voiceDelay = 0,
-              recordDelay = 0, failSave = false, level = () => 0.1, prompts} = {}) {
+              recordDelay = 0, failSave = false, play, lock, permission, level = () => 0.1, prompts} = {}) {
   const listeners = {}, timers = new Map(), log = [], finished = [], views = [];
   let count = 0, now = 0, recording = false, serial = 0, exited = 0, openedAt = 0;
   const elements = {};
+  const hostWindow = new EventTarget();
   const root = {
+    ownerDocument: Object.assign(new EventTarget(),{defaultView:hostWindow}),
     set innerHTML(text) { this.html = text; views.push(text); },
     get innerHTML() { return this.html; },
     querySelector(selector) { return elements[selector] ||= {style:{}, value:'', textContent:'', focus() {}, setAttribute() {}}; },
@@ -22,8 +24,10 @@ function rig({strict = true, denied = false, failVoice = false, stuckVoice = fal
   };
   const bridge = async (op, params = {}) => {
     log.push([op, now, params]);
+    if (op === 'setStrict' && params.value && lock) return lock();
     if (op === 'level') return level(now, now-openedAt);
     if (op === 'record') {
+      if (permission) await permission();
       if (denied) throw new Error('permission denied');
       assert.equal(recording, false, 'Two simultaneous recordings');
       if (serial > 0) now += recordDelay;
@@ -51,7 +55,7 @@ function rig({strict = true, denied = false, failVoice = false, stuckVoice = fal
     clearInterval(n) { timers.delete(n); },
     Audio: class {
       constructor(src) { this.src = src; }
-      async play() { log.push(['listen', now, this.src]); }
+      async play() { log.push(['listen', now, this.src]); if (play) return play(); }
       pause() {} removeAttribute() {} load() {}
     }
   };
@@ -75,7 +79,16 @@ function rig({strict = true, denied = false, failVoice = false, stuckVoice = fal
     await settle(); await step(3000); await click('stop-check'); await click('listen');
     await click('start');
   }
-  return {root, views, log, timers, finished, step, click, settle, check, controller,
+  function ended(sampleId) {
+    const event = Object.assign(new Event('oirp-sample-ended'),{detail:{sampleId}});
+    hostWindow.dispatchEvent(event);
+  }
+  function pulse() {
+    const detail={};
+    hostWindow.dispatchEvent(Object.assign(new Event('oirp-clock'),{detail}));
+    return detail.nextIn;
+  }
+  return {root, views, log, elements, ended, pulse, timers, finished, step, click, settle, check, controller,
     get recording() {return recording;}, get now() {return now;},
     get exited() {return exited;}, paper:context.Speaking.paper};
 }
@@ -278,4 +291,139 @@ test('practice can complete a full unrecorded interview without synthesising cli
   assert.equal(sim.log.filter(e => e[0] === 'stopRecord').length,0);
   assert.equal(sim.log.filter(e => e[0] === 'record').length,1);
   assert.equal(sim.timers.size,0);
+});
+
+function deferred() {
+  let resolve,reject;
+  const promise = new Promise((yes,no) => {resolve=yes; reject=no;});
+  return {promise,resolve,reject};
+}
+
+test('replaying a failed test clip clears the old message only on successful playback', async () => {
+  let count = 0;
+  const sim = rig({play:async()=>{ if (!count++) throw Error('offline device'); }});
+  await sim.settle(); await sim.click('stop-check'); await sim.click('listen');
+  const notice = sim.elements['[data-listen-status]'];
+  assert.match(notice.textContent,/Playback failed/);
+  await sim.click('start');
+  assert.equal(sim.log.some(e=>e[0]==='speak'),false);
+  await sim.click('listen');
+  assert.match(notice.textContent,/hear yourself clearly/);
+  await sim.click('start');
+  assert.equal(sim.log.filter(e=>e[0]==='speak').length,1);
+  await sim.controller.destroy();
+});
+
+test('an outdated playback rejection cannot replace a newer playback or a replacement check', async () => {
+  const a=deferred(),b=deferred(); const pending=[a,b];
+  const sim=rig({play:()=>pending.shift().promise});
+  await sim.settle();await sim.click('stop-check');await sim.click('listen');await sim.click('listen');
+  b.resolve();await sim.settle();a.reject(Error('replaced'));await sim.settle();
+  assert.doesNotMatch(sim.elements['[data-listen-status]']?.textContent||'',/Playback failed/);
+  assert.equal(sim.elements['[data-sp="start"]'].disabled,false);
+  await sim.click('retry');await sim.click('stop-check');await sim.click('start');
+  assert.equal(sim.log.some(e=>e[0]==='setStrict'),false);
+  await sim.controller.destroy();
+});
+
+test('back cancels a pending strict interview even if the host confirms later', async () => {
+  const ready = deferred();
+  const sim = rig({lock:()=>ready.promise});
+  await sim.check();
+  assert.match(sim.root.html,/data-stage="starting"/);
+  await sim.click('exit');
+  assert.match(sim.root.html,/data-stage="closing"/);
+  assert.equal(sim.timers.size,0);
+  ready.resolve(true);await sim.settle();
+  assert.equal(sim.exited,1);
+  assert.equal(sim.recording,false);
+  assert.equal(sim.finished.length,0);
+  assert.deepEqual(sim.log.filter(e=>e[0]==='setStrict').map(e=>e[2].value),[true,false]);
+  assert.equal(sim.log.filter(e=>e[0]==='record').length,1);
+  assert.equal(sim.log.some(e=>e[0]==='speak'),false);
+});
+
+test('a negative or failed host acknowledgement allows explicit retry before the clock starts', async () => {
+  for(const fail of [false,true]) {
+    let first=true;
+    const sim=rig({lock:async()=>{if(!first)return true;first=false;if(fail)throw Error('busy');return false;}});
+    await sim.check();
+    assert.match(sim.root.html,/data-stage="start-error"/);
+    assert.doesNotMatch(sim.root.html,/Recording interrupted/);
+    assert.equal(sim.log.some(e=>e[0]==='speak'),false);
+    assert.equal(sim.recording,false);
+    await sim.step(40000);
+    await sim.click('start');
+    assert.match(sim.root.html,/data-stage="answer"/);
+    assert.match(sim.root.html,/04:30/);
+    await sim.controller.destroy();
+    assert.deepEqual(sim.log.filter(e=>e[0]==='setStrict').map(e=>e[2].value),[true,false,true,false]);
+  }
+});
+
+test('back shows a pending permission cancellation and discards a late grant exactly once', async () => {
+  const p=deferred(),sim=rig({permission:()=>p.promise});
+  await sim.settle();await sim.click('exit');
+  assert.match(sim.root.html,/data-stage="closing"/);
+  assert.match(sim.root.html,/permission/i);
+  assert.equal(sim.timers.size,0);
+  p.resolve();await sim.settle();
+  assert.equal(sim.exited,1);
+  assert.equal(sim.recording,false);
+  assert.deepEqual(sim.log.map(e=>e[0]),['record','stopRecord']);
+  assert.equal(sim.finished.length,0);
+});
+
+test('only the current device sample can complete a check without a UI deadline tick',async()=>{
+  for(const strict of [true,false]){
+    const sim=rig({strict});
+    await sim.settle();
+    const first=sim.log.find(e=>e[0]==='record')[2].sampleId;
+    assert.ok(Number.isSafeInteger(first)&&first>0);
+    await sim.step(7999);sim.ended(first);await sim.settle();
+    assert.match(sim.root.html,/data-stage="review"/);
+    await sim.click('retry');
+    const second=sim.log.filter(e=>e[0]==='record').at(-1)[2].sampleId;
+    assert.notEqual(second,first);
+    sim.ended(first);sim.ended(null);await sim.settle();
+    assert.match(sim.root.html,/data-stage="check"/);
+    sim.ended(second);sim.ended(second);await sim.settle();
+    assert.equal(sim.log.filter(e=>e[0]==='stopRecord').length,2);
+    await sim.click('listen');await sim.click('start');
+    sim.ended(second);await sim.settle();
+    assert.match(sim.root.html,/data-stage="answer"/);
+    assert.equal(sim.recording,true);
+    assert.deepEqual(Object.keys(sim.log.filter(e=>e[0]==='record').at(-1)[2]),[]);
+    await sim.controller.destroy();
+  }
+});
+
+test('sample completion before the UI receives a delayed record acknowledgement is retained',async()=>{
+  const p=deferred(),sim=rig({permission:()=>p.promise});
+  await sim.settle();
+  const id=sim.log.find(e=>e[0]==='record')[2].sampleId;
+  await sim.step(8500);sim.ended(id);p.resolve(true);await sim.settle();
+  assert.match(sim.root.html,/data-stage="review"/);
+  assert.equal(sim.recording,false);
+  assert.equal(sim.log.filter(e=>e[0]==='stopRecord').length,1);
+  await sim.controller.destroy();
+});
+
+test('the native timer only shortens its final interval and never ends a turn early',async()=>{
+  const sim=rig();
+  await sim.check();
+  assert.equal(sim.pulse(),undefined);
+  await sim.step(26000);
+  assert.equal(sim.pulse(),undefined);
+  await sim.step(123);
+  assert.equal(sim.pulse(),0.877);
+  assert.equal(sim.recording,true);
+  await sim.step(876);
+  assert.equal(sim.pulse(),0.001);
+  assert.equal(sim.log.filter(e=>e[0]==='speak').length,1);
+  await sim.step(1);
+  assert.equal(sim.pulse(),undefined);
+  assert.equal(sim.log.filter(e=>e[0]==='speak').length,2);
+  await sim.controller.destroy();
+  assert.equal(sim.pulse(),undefined);
 });

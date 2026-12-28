@@ -1,0 +1,74 @@
+{
+  "description": "Original synthetic Academic responses and an invented interview transcript. Independent blind A and DSH reviews. Each row gives the item, criterion and two [band, exact quote] pairs. No audio, credentials or examiner results.",
+  "writing": {
+    "type": "writing",
+    "track": "Academic",
+    "answers": [
+      "The table is about tickets in three boats. It show the number in April and September. In overall, South is the first in all months and East did not change. In April, the number for South is fifty thousands. This is more than two times compared to the North. The East has thirty and this is also higher than twenty for North. When September it was thirty five for North so now it became the second place. The change in South was only five thousand less. I think people prefer the North because a new office was build near the port. East is no different, there are thirty thousand in both month. If we put them together we have one hundred and ten thousand in the last month. The figure in the first month is one hundred thousand. That means the company have got ten thousand more passengers for September.",
+      "A library that collects every fine yet loses the reader has made a poor bargain. On balance, I think ending daily fines does more good than harm, provided that a late borrower cannot keep borrowing indefinitely.\n\nA charge of a few coins per day sounds harmless. For a parent who has taken out six picture books at once, however, a week spent looking after a sick relative could turn a free visit into a considerable bill. It is easy to imagine the books sitting by the door for another month while the parent puts off an embarrassing conversation at the desk. Being able to walk in and simply hand them back would help both the family and the next reader.\n\nThe obvious objection is that people need a reason to return books promptly. Consider a student who needs the only copy of an exam guide in the branch. A stranger keeping it for another fortnight could make a real difference to her chances of passing. Free reminders alone might do little to change that stranger's behaviour. I would therefore suspend new loans as soon as an item is a week late, restoring borrowing rights the moment it comes back. I would also keep a separate replacement charge for books that are genuinely lost.\n\nThe aim is to keep books moving. A temporary limit on further loans targets the people holding them up, whereas a growing debt can discourage precisely the return that the library wants. That is why I favour dropping fines but keeping a practical consequence for delay."
+    ],
+    "prompts": [
+      {
+        "prompt": "Summarise the ticket sales of three ferry routes in April and September, comparing the figures where relevant.",
+        "chart": {
+          "title": "Ferry ticket sales",
+          "unit": "thousands of tickets",
+          "labels": [
+            "North",
+            "East",
+            "South"
+          ],
+          "series": [
+            {
+              "name": "April",
+              "values": [
+                20,
+                30,
+                50
+              ]
+            },
+            {
+              "name": "September",
+              "values": [
+                35,
+                30,
+                45
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "prompt": "Some cities have stopped charging overdue fines at public libraries. Do the advantages of this policy outweigh the disadvantages?"
+      }
+    ]
+  },
+  "speaking": {
+    "type": "speaking",
+    "track": "Academic",
+    "prompts": {
+      "intro": [
+        "Use of public facilities"
+      ],
+      "card": "Describe a public facility",
+      "discussion": [
+        "Sharing public facilities"
+      ]
+    },
+    "transcript": "I go to the sports hall maybe two time a week. Usually I am going with my cousin because he know how to book it online. Last year they repaired the roof, and we had to practise outside for six weeks. The floor now is very smooth but on rainy days the entrance gets slippery. Once my cousin fell over and everybody rushed to help him. He was more embarrassed than hurt. For the last question, I think the schools should share their halls in the evening. The caretaker could have a list of people who paid. It will be more cheaper for the town than to build another centre, although somebody has to pay the extra bills."
+  },
+  "ratings": [
+    ["A", "TA", [6, "East did not change"], [6, "South is the first in all months"]],
+    ["A", "CC", [6, "it became the second place"], [5, "If we put them together"]],
+    ["A", "LR", [5, "tickets in three boats"], [5, "tickets in three boats"]],
+    ["A", "GRA", [5, "It show the number"], [5, "It show the number"]],
+    ["B", "TR", [9, "a growing debt can discourage precisely the return that the library wants"], [8, "does more good than harm"]],
+    ["B", "CC", [9, "both the family and the next reader"], [8, "The obvious objection is"]],
+    ["B", "LR", [8, "a late borrower"], [9, "made a poor bargain"]],
+    ["B", "GRA", [9, "restoring borrowing rights the moment it comes back"], [9, "provided that a late borrower cannot"]],
+    ["C", "FC", [null, ""], [null, ""]],
+    ["C", "LR", [6, "the entrance gets slippery"], [6, "the entrance gets slippery"]],
+    ["C", "GRA", [6, "because he know how to book it online"], [6, "because he know how"]],
+    ["C", "P", [null, ""], [null, ""]]
+  ]
+}

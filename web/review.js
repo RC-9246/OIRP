@@ -231,7 +231,8 @@
       <h2>${t('Review what will be sent','确认发送内容')}</h2>
       <p>${t('Only selected services receive your work and scoring instructions. They may log requests or charge your account. Choose services you trust.','只有勾选的服务会收到上述科目的材料和评分提示词。服务商可能记录请求并收费，请仅选择可信的服务。')}</p>
       ${body}
-      ${replacing?`<p class="rv-error">${t('A new review with usable evidence will replace your current feedback for this section. Export your results first to keep both.','新评分含有效依据时将替换本单科已有的反馈。如需保留两份，请先导出成绩。')}</p>`:''}
+      <p class="rv-mini">${t('Quotations and edits are saved and exported with the result. A short answer may be quoted in full.','评分引文和改写将随成绩保存和导出，短答可能被全文引用。')}</p>
+      ${replacing?`<p class="rv-error">${t('A successful review will replace your current feedback for this section. An incomplete review cannot replace a saved estimate. Export your results first to keep both.','复评成功后将替换本科目已有的反馈。复评不完整时会保留已有估分。如需保留两份，请先导出成绩。')}</p>`:''}
       <div class="rv-actions"><p class="rv-mini">${t('The estimate is saved with this attempt. No automatic retries.','估分将保存在本次记录中。失败后不会自动重试。')}</p>
       <div class="actions"><button class="light" data-close>${t('Cancel','取消')}</button>
       <button class="primary" data-rv-send>${t('Send for review','发送并评分')}</button></div></div></div>`,'rv-dialog');
@@ -329,15 +330,37 @@
       </label>${items}`;
   }
 
+  // Older attempts store the English event text. Translate exact matches
+  // only at render time so a language change never rewrites the history.
+  const interruptions=new Map([
+    ['App reopened. The original deadline was retained.','重新打开应用后，考试截止时间保持不变。'],
+    ['Audio interrupted. Recording timeline continued.','音频中断，播放进度仍按原时间推进。'],
+    ['Audio resynchronised after interruption.','音频中断后已按考试进度重新同步。'],
+    ['Audio unavailable after reopening. The clock continued.','重新打开应用后无法加载音频，考试继续计时。']
+  ]);
+  for(let i=1;i<=4;i++){
+    const part='第 '+i+' 部分';
+    interruptions.set('Playback permission required in Part '+i+'. The clock continued.',part+'需要播放权限，考试继续计时。');
+    interruptions.set('Playback stalled in Part '+i+'. The clock continued.',part+'播放卡住，考试继续计时。');
+    interruptions.set('Audio paused unexpectedly in Part '+i+'. The clock continued.',part+'意外暂停，考试继续计时。');
+    interruptions.set('Audio gap between Part '+i+' and the answer check.',part+'与检查答案阶段之间出现音频中断。');
+    for(let j=i+1;j<=4;j++){
+      interruptions.set('Audio gap between Part '+i+' and Part '+j+'.',part+'与第 '+j+' 部分之间出现音频中断。');
+    }
+  }
+
   // UI state belongs to this in-memory attempt only. Never include draft
   // transcripts, request callbacks or the active tab in saved/exported data.
   const sessions=new WeakMap();
-  function show({root,record,paper,prefs,save,tr:t,back,clips=[],startSpeaking}) {
+  // Keep the unsaved report in the current session. Expose only its state
+  // to the results list, never the tentative score or evidence.
+  const needsSave=(record,skill)=>!!sessions.get(record)?.updates.get(skill)?.retry;
+  function show({root,record,paper,prefs,save,saveReview,tr:t,back,clips=[],startSpeaking,onReviewChange}) {
     const results=record.results;
     clips=Array.isArray(clips)?clips:[];
-    if(!sessions.has(record))sessions.set(record,{selected:results[0]?.skill,transcript:'',busy:new Map()});
+    if(!sessions.has(record))sessions.set(record,{selected:results[0]?.skill,transcript:'',busy:new Map(),updates:new Map()});
     const session=sessions.get(record),busy=session.busy,scores=new Map();
-    let {selected,transcript}=session;
+    let {selected}=session;
     for(const row of results){
       if(!row.report && ['listening','reading'].includes(row.skill) && paper?.[row.skill]){
         row.report=Core.score(paper[row.skill],row.answers,row.skill,paper.track);
@@ -370,9 +393,10 @@
         return `<button data-rv-skill="${h(skill)}" aria-pressed="${selected===skill}">
           <span>${icon(skill,18)} ${t(...names[skill])}</span>
           <strong>${asBand(score)}</strong><small>${meta}</small>
+          ${needsSave(record,skill)?`<small data-rv-unsaved role="status">${t('New review not saved','新评分未保存')}</small>`:''}
         </button>`;
       }).join('');
-      const alert=record.interruptions?.length?`<p class="rv-error">${t('Interruptions during this attempt may affect the result.','本次模拟曾中断，结果可能受到影响。')} ${record.interruptions.map(x=>h(x)).join(' · ')}</p>`:'';
+      const alert=record.interruptions?.length?`<p class="rv-error">${t('Interruptions during this attempt may affect the result.','本次模拟曾中断，结果可能受到影响。')} ${record.interruptions.map(x=>h(t(x,interruptions.get(x)??x))).join(' · ')}</p>`:'';
       const speak=typeof startSpeaking==='function'&&!scores.has('speaking');
       get('[data-rv-summary]').innerHTML=`<div class="rv-flex rv-top">
         <div>${overall===null?`<strong>${t('Practice estimates','练习估分')}</strong>`:
@@ -402,11 +426,35 @@
       if(page.isConnected&&page.parentNode===root){header();if(selected===skill)section();}
     }
     for(const skill of busy.keys())busy.set(skill,refresh);
-    function askForReview(skill,input){
+    function finishUpdate(skill){
+      const update=busy.get(skill);
+      busy.delete(skill);
+      update?.(skill);
+      onReviewChange?.(record);
+    }
+    async function storeFeedback(skill,feedback,current){
+      if(!current()){session.updates.set(skill,'changed');return}
+      const original=session.transcript;
+      let saved=false;
+      try{saved=await saveReview(record,skill,feedback,current)}catch{/* Retry locally below. */}
+      if(!saved){
+        session.updates.set(skill,current()?{feedback,retry:current}:'changed');
+        return;
+      }
+      session.updates.delete(skill);
+      if(skill==='speaking')session.older=original!==session.transcript;
+    }
+    function askForReview(row,input){
+      const skill=row.skill,prior=record.reviews?.[skill],key=record.paperKey;
+      const current=()=>record.paperKey===key&&record.results.includes(row)&&record.reviews?.[skill]===prior&&
+        (skill==='speaking'?input.transcript===session.transcript:
+          input.answers.every((answer,i)=>answer===(row.answers?.[i+1]||'')));
       const profiles=prefs.aiEnabled?prefs.profiles?.filter(p=>slots.includes(p.slot)):[];
       if(!profiles?.length)return openSettings();
       consent(input,profiles,t,async recipients=>{
-        if(busy.has(skill)||!prefs.aiEnabled)return;
+        if(busy.has(skill)||!prefs.aiEnabled||!page.isConnected||page.parentNode!==root||selected!==skill)return;
+        if(!current()){session.updates.set(skill,'changed');refresh(skill);return}
+        session.updates.delete(skill);
         busy.set(skill,refresh);
         if(selected===skill)section();
         try{
@@ -415,26 +463,20 @@
             return {slot,model,endpoint,audio,useStored:!window.oirpWeb&&useStored,...(key?{key}:{})};
           });
           const feedback=await Grader.grade(input,chosen,nativeCall);
-          if(!record.reviews)record.reviews={};
-          const prior=record.reviews[skill];
+          if(!current()){session.updates.set(skill,'changed');return}
           const usable=r=>!r.error&&r.tasks?.some(task=>Object.values(task.criteria||{}).some(c=>Number.isFinite(c.band)&&c.evidence));
-          if(prior?.reviews?.some(r=>!r.error)&&!feedback.reviews.some(usable)){
-            const notice=t('Update failed. The previous review is shown.','更新失败，仍显示上次评分。');
-            record.reviews[skill]={...prior,flags:[...new Set([notice,...feedback.reviews.map(r=>r.error).filter(Boolean),...(prior.flags||[])])]};
-          } else {
-            record.reviews[skill]=feedback;
+          // A failed provider, a disagreement or missing citations must not
+          // remove a saved band. The new evidence is for this view only.
+          if(prior&&((Number.isFinite(prior.estimate)&&!Number.isFinite(feedback.estimate))||
+            (prior.reviews?.some(r=>!r.error)&&!feedback.reviews.every(usable)))){
+            session.updates.set(skill,{feedback});
+            return;
           }
-          try{if(await save()===false)throw Error()}catch{
-            if(prior)record.reviews[skill]=prior;
-            else delete record.reviews[skill];
-            toast(t('Could not save the review. Previous feedback was kept.','评分保存失败，已保留原反馈。'));
-          }
+          await storeFeedback(skill,feedback,current);
         }catch(error){
           toast(t('Review unavailable.','暂时无法评分。'));
         }finally{
-          const update=busy.get(skill);
-          busy.delete(skill);
-          update?.(skill);
+          finishUpdate(skill);
         }
       },!!record.reviews?.[skill]);
     }
@@ -458,6 +500,9 @@
       const configured=prefs.aiEnabled&&prefs.profiles?.length;
       const pending=busy.has(row.skill);
       const manual=globalThis.ManualReview&&globalThis.ManualGrades;
+      const update=session.updates.get(row.skill);
+      const changed=writing?t('The answers changed. Request a new review for the current answers.','作答已更改，请用当前作答重新申请评分。'):
+        t('The transcript changed. Request a new review for the current text.','转写稿已更改，请用当前文本重新申请评分。');
       body.innerHTML=`<div class="rv-flex rv-toolbar">
         <div><h3>${t('AI feedback','AI 评分')}</h3><p>${unavailable?t('The original paper is no longer available.','未找到本次作答对应的原试卷。'):
           pending?t('Waiting for the selected reviewers…','正在等待模型返回结果…'):
@@ -473,54 +518,67 @@
             ${configured?t('Request review','申请评分'):manual?t('Set up API','配置 API'):t('Set up AI','配置 AI')}</button>
         </div>
       </div>
+      ${!writing&&feedback?`<p data-rv-older role="status" class="rv-error" ${session.older?'':'hidden'}>${t('The saved feedback predates this transcript edit.','下方反馈来自编辑转写稿之前的评分。')}</p>`:''}
+      ${update?`<div data-rv-update><p class="rv-error" role="status">${update==='changed'?changed:update.retry?
+        t('Not saved. This review is available in this session only. Retry saving without sending another request.','本次复评未保存，仅在本次会话中可见。请重试本地保存，无需重新发送请求。'):
+        t('The new review was incomplete. The previous review is shown and remains saved.','本次复评不完整，已保留并显示上次评分。')}</p>
+        ${update.retry?`<button class="light" data-rv-retry-save ${pending?'disabled':''}>${t('Retry local save','重试本地保存')}</button>`:''}
+        ${update==='changed'?'':`<details ${update.retry?'open':''}><summary>${t('Inspect the unsaved review','查看未保存的复评反馈')}</summary>${Grader.render({...update.feedback,lang:prefs.lang})}</details>`}</div>`:''}
       ${feedback?Grader.render({...feedback,lang:prefs.lang}):''}
-      ${writing?essays(row,paper?.writing,t):recordings(clips,transcript,t)}`;
+      ${writing?essays(row,paper?.writing,t):recordings(clips,session.transcript,t)}`;
       get('[data-rv-config]').onclick=openSettings;
+      if(update?.retry)get('[data-rv-retry-save]').onclick=async()=>{
+        const skill=row.skill;
+        if(busy.has(skill)||session.updates.get(skill)!==update||!page.isConnected||selected!==skill)return;
+        busy.set(skill,refresh);section();
+        try{await storeFeedback(skill,update.feedback,update.retry)}
+        finally{finishUpdate(skill)}
+      };
       const input=()=>writing?{type:'writing',lang:prefs.lang,track:paper.track,prompts:paper.writing,
         answers:[row.answers?.[1]||'',row.answers?.[2]||'']}:
-        {type:'speaking',lang:prefs.lang,track:paper.track,prompts:paper.speaking,clips,transcript};
+        {type:'speaking',lang:prefs.lang,track:paper.track,prompts:paper.speaking,clips,transcript:session.transcript};
       get('[data-rv-grade]').onclick=()=>{
-        if(!unavailable&&!busy.has(row.skill))askForReview(row.skill,input());
+        if(!unavailable&&!busy.has(row.skill))askForReview(row,input());
       };
+      function editTranscript(value){
+        if(session.transcript===value)return;
+        session.transcript=value;
+        if(feedback){session.older=true;get('[data-rv-older]').hidden=false}
+        session.updates.delete('speaking');get('[data-rv-update]')?.remove();
+        get('[data-rv-skill=speaking] [data-rv-unsaved]')?.remove();
+      }
       if(manual)get('[data-rv-manual]').onclick=()=>{
         const skill=row.skill;
-        const current=()=>page.isConnected&&page.parentNode===root&&selected===skill&&
-          record.results.includes(row)&&!busy.has(skill)&&record.reviews?.[skill]===feedback;
+        const matches=()=>page.isConnected&&page.parentNode===root&&selected===skill&&
+          record.results.includes(row)&&record.reviews?.[skill]===feedback;
+        const current=()=>matches()&&!busy.has(skill);
         if(unavailable||!current())return;
         ManualReview.open({
           // Older saved papers may predate paperKey. The request also binds
           // the original prompts, exact responses and attempt identifier.
           input,tr:t,attemptId:record.startedAt??record.id,paperKey:record.paperKey??paper.id??'legacy',
-          current,hasPrior:!!feedback,
+          current,hasPrior:!!feedback,hasEstimate:Number.isFinite(feedback?.estimate),
           onTranscript:value=>{
-            session.transcript=transcript=value;
+            editTranscript(value);
             get('[data-rv-transcript]').value=value;
           },
           apply:async report=>{
             if(!current())return false;
             busy.set(skill,refresh);
-            const previous=record.reviews;
-            record.reviews={...previous,[skill]:report};
             try{
-              if(await save()===false)throw Error();
+              if(!await saveReview(record,skill,report,matches))return false;
+              session.updates.delete(skill);
+              if(!writing)session.older=false;
               return true;
-            }catch{
-              // Preserve concurrent changes to any other skill.
-              if(feedback)record.reviews[skill]=feedback;
-              else delete record.reviews[skill];
-              if(!previous&&!Object.keys(record.reviews).length)delete record.reviews;
-              return false;
-            }finally{
-              const update=busy.get(skill);
-              busy.delete(skill);
-              update?.(skill);
-            }
+            }catch{return false}
+            finally{finishUpdate(skill)}
           }
         });
       };
       if(!writing){
         const field=get('[data-rv-transcript]');
-        field.oninput=()=>{session.transcript=transcript=field.value;};
+        field.readOnly=pending;
+        field.oninput=()=>{if(field.isConnected&&field===get('[data-rv-transcript]'))editTranscript(field.value)};
         for(const audio of $$('[data-rv-audio]',body)){
           const clip=clips[Number(audio.dataset.rvAudio)];
           if(clip.base64)audio.src='data:audio/wav;base64,'+clip.base64;
@@ -536,5 +594,5 @@
     header();section();
     return openSettings;
   }
-  globalThis.Review=Object.freeze({settings,show});
+  globalThis.Review=Object.freeze({settings,show,needsSave});
 })();

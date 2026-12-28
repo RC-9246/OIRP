@@ -9,7 +9,7 @@ import posixpath
 import re
 from tempfile import TemporaryDirectory
 
-from notices import UPSTREAM, check_notices, source_notice
+from notices import UPSTREAM, check_notices, documentation_root, source_notice
 
 RUNTIME_NOTICE = re.compile(r"third-party/(?:NET/\d+\.\d+\.\d+/(?:LICENSE|THIRD-PARTY-NOTICES)\.TXT|WindowsDesktop/\d+\.\d+\.\d+/LICENSE)")
 
@@ -18,15 +18,20 @@ def windows_notices(inputs):
     # MSBuild can copy notices for several runtime versions from a warm NuGet
     # cache. Only the versions in this self-contained build may satisfy the gate.
     config = json.loads(inputs["OIRP.runtimeconfig.json"].read_text(encoding="utf-8-sig"))
-    libraries = json.loads(inputs["OIRP.deps.json"].read_text(encoding="utf-8-sig"))["libraries"]
+    deps = json.loads(inputs["OIRP.deps.json"].read_text(encoding="utf-8-sig"))
+    libraries = deps["libraries"]
     entries = config["runtimeOptions"]["includedFrameworks"]
     versions = {item["name"]: item["version"] for item in entries}
     if len(entries) != 2 or set(versions) != {"Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"}:
         raise ValueError("Review includedFrameworks and licences for this Windows build")
+    runtime_packs = set()
     for name, version in versions.items():
         runtime = f"runtimepack.{name}.Runtime.win-x64/{version}"
         if not re.fullmatch(r"\d+\.\d+\.\d+", version) or runtime not in libraries:
             raise ValueError(f"Missing matching runtimepack for {name} {version}")
+        runtime_packs.add(runtime)
+    from windows_payload import verify_windows_payload
+    verify_windows_payload(inputs, deps, runtime_packs)
     net = versions["Microsoft.NETCore.App"]
     desktop = versions["Microsoft.WindowsDesktop.App"]
     return {"third-party/WebView2/LICENSE.txt", "third-party/WebView2/NOTICE.txt",
@@ -42,10 +47,13 @@ def desktop_bytes(source, name, names):
     if name.startswith("third-party/") or source.suffix.lower() in {".exe", ".dll", ".png", ".icns"}:
         return data
     data = data.replace(b"\r\n", b"\n")
+    repo = os.environ.get("GITHUB_REPOSITORY", "RC-9246/OIRP")
     if name == "NOTICE.md":
-        data += source_notice(os.environ.get("GITHUB_REPOSITORY", "RC-9246/OIRP")).encode("utf-8")
+        data = source_notice(repo).lstrip().encode("utf-8") + b"\n" + data
     if not name.endswith(".md"):
         return data
+
+    base = documentation_root(repo)
 
     def link(match):
         prefix, href = match.groups()
@@ -54,13 +62,20 @@ def desktop_bytes(source, name, names):
         if key in names:
             return match.group()
         if key == "windows/README.md" and "Readme-Windows.md" in names:
-            return prefix + posixpath.relpath("Readme-Windows.md", posixpath.dirname(name) or ".") + sep + anchor
+            return prefix + posixpath.relpath("/OIRP/Readme-Windows.md", "/OIRP/" + posixpath.dirname(name)) + sep + anchor
         if key.startswith("../") or not key.endswith((".md", ".json", ".py", ".js", ".cjs", ".csproj", ".txt", ".yml", ".sh")):
             raise ValueError(f"Unresolved package link in {name}: {href}")
-        return prefix + "https://github.com/RC-9246/OIRP/blob/main/" + key + sep + anchor
+        target = base + key if base else posixpath.relpath("/OIRP-source/" + key, "/OIRP/" + posixpath.dirname(name))
+        return prefix + target + sep + anchor
 
-    # Retain local links to the bundled guides and original images. Only source
-    # references that are absent from the kit should open the public repository.
+    # A local distributor extracts OIRP-source beside OIRP. Never silently
+    # substitute a different revision from the public repository.
+    if base:
+        data = data.replace(b"https://github.com/RC-9246/OIRP/blob/main/", base.encode("ascii"))
+        # Follow the hosting fork for general release links. Preserve historical
+        # tag and commit URLs, which identify upstream artefacts.
+        data = re.sub(rb'https://github\.com/RC-9246/OIRP/releases(?=[)"])',
+                      f"https://github.com/{repo}/releases".encode("ascii"), data)
     return re.sub(r'(\]\(|(?:href|src)=")([A-Za-z0-9_.-][A-Za-z0-9_./#-]*)(?=[)"])',
                   link, data.decode("utf-8")).encode("utf-8")
 
@@ -77,7 +92,11 @@ def windows_asset(name):
         return path.name.lower() in {"license", "license.txt", "notice.txt", "third-party-notices.txt"}
     if path.parent == Path("web"):
         return path.name == "index.html" or path.suffix in {".js", ".css", ".svg"}
-    return path.suffix.lower() == ".dll"
+    if path.suffix.lower() != ".dll":
+        return False
+    # A second pass matches every binary to the selected publish target.
+    from windows_payload import SDK_DLLS
+    return "webview" not in name.casefold() or name in SDK_DLLS
 
 def files(platform):
     common = ["LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "README.zh-CN.md", "CHANGELOG.md",
@@ -196,6 +215,9 @@ def archive_files(platform, folder, sources, root):
     with ZipFile(archive) as kit:
         if kit.testzip() is not None:
             raise ValueError("ZIP checksum failed")
+        if platform == "windows-x64":
+            from windows_payload import check_sdk_bytes, reviewed_sdk
+            check_sdk_bytes(lambda name: kit.read("OIRP/" + name), reviewed_sdk())
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     entry = f"{digest}  {archive.name}\n"
     archive.with_suffix(".zip.sha256").write_bytes(entry.encode("ascii"))

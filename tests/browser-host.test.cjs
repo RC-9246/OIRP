@@ -323,20 +323,54 @@ test('Transport errors, echoes, cancelled requests and oversized responses are w
 
 test('Examiner uses local English only, waits for playback and can be cancelled',async()=>{
   const voices=[{lang:'en-GB',localService:false},{lang:'zh-CN',localService:true},{lang:'en-US',localService:true}];
-  let utterance;
-  const {call}=browser({speechSynthesis:{
+  let now=0,utterance;
+  const {call}=browser({performance:{now:()=>now},speechSynthesis:{
     getVoices:()=>voices,speak:value=>{utterance=value},cancel(){}
   },SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}});
   const speaking=call('speak',{text:'Check headphones.'});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(utterance.voice,voices[2]);
+  now+=1800;
   utterance.onend();
   assert.equal(await speaking,true);
   const again=call('speak',{text:'Done.'});
+  const late=utterance.onend;
   await call('stopSpeech');
-  await again.catch(()=>{});
+  assert.equal(await again,false);
+  const next=call('speak',{text:'Thanks.'});
+  late(); // An old completion cannot advance or cancel the new prompt.
+  now+=160;
+  utterance.onend();
+  assert.equal(await next,true);
   voices.pop();
   await assert.rejects(call('speak',{text:'No cloud.'}));
+});
+
+test('Examiner rejects empty playback even after a clock jump or a delayed voice start',async()=>{
+  let now=0,wall=0,u;
+  const {call}=browser({performance:{now:()=>now},Date:{now:()=>wall},speechSynthesis:{
+    getVoices:()=>[{lang:'en-US',localService:true}],speak:value=>{u=value},cancel(){}
+  },SpeechSynthesisUtterance:class{}});
+  await call('setStrict',{value:true});
+  const say=()=>call('speak',{text:'What do you like about it?'});
+  const silent=say();
+  wall+=5000;
+  u.onend();
+  await assert.rejects(silent,/offline English voice/);
+  const queued=say();
+  now+=1800;
+  u.onstart();
+  u.onend();
+  await assert.rejects(queued,/offline English voice/);
+  const spoken=say();
+  u.onstart();
+  now+=180;
+  wall-=10000;
+  u.onstart(); // A duplicate event must not reset the first start.
+  const end=u.onend;
+  end();
+  end();
+  assert.equal(await spoken,true);
 });
 
 test('Microphone rejects unsafe context before capture',async()=>{
@@ -393,11 +427,13 @@ function device(hz=16000) {
     constructor(context,name,config){
       assert.equal(name,'oirp-capture');
       assert.equal(config.channelCount,1);
+      microphone.options=config.processorOptions;
       this.port={postMessage:value=>{
         assert.equal(value,'stop');
         this.port.onmessage({data:'done'});
       },close(){}};
       microphone.feed=buffer=>this.port.onmessage({data:buffer});
+      microphone.error=()=>this.onprocessorerror?.();
     }
     connect(){}
     disconnect(){}
@@ -535,7 +571,7 @@ test('Committed full-test snapshots resume at elapsed time and expire across mul
 test('a Web listening sample requires the selected local narrator, app volume and real elapsed time',async()=>{
   const narrator={name:'Local IE',voiceURI:'device-ie',lang:'en-IE',localService:true};
   let now=0,utterance;
-  const {call}=browser({Date:{now:()=>now},speechSynthesis:{
+  const {call}=browser({performance:{now:()=>now},Date:{now:()=>now},speechSynthesis:{
     getVoices:()=>[{lang:'en-US',localService:true},{...narrator,localService:false},{...narrator}],
     speak:u=>{utterance=u},cancel(){}
   },SpeechSynthesisUtterance:class{constructor(text){this.text=text}}});
@@ -583,4 +619,51 @@ test('an imported Web paper requires a completed audio check, including after a 
   const blocked=browser({AudioContext:class extends AudioContext{async resume(){throw Error('blocked')}}});
   assert.equal(await blocked.call('checkTone',{volume:.7}),false);
   assert.equal(context.state,'closed');
+});
+
+test('the audio processor caps only the sound check even if its UI interval is suspended',()=>{
+  for(const rate of [16000,44100,48000]) for(const check of [true,false]) {
+    let Processor;
+    const blocks=[];
+    vm.runInNewContext(read('pcm-worker.js'),{
+      sampleRate:rate,
+      AudioWorkletProcessor:class{constructor(){this.port={postMessage:v=>blocks.push(v)}}},
+      registerProcessor:(name,type)=>{Processor=type},Float32Array
+    });
+    const processor=new Processor({processorOptions:{check}});
+    const quantum=new Float32Array(128).fill(0.0625);
+    const output=new Float32Array(128);
+    const total=9*rate;
+    for(let n=0;n<total;n+=128) processor.process([[quantum.subarray(0,Math.min(128,total-n))]],[[output]]);
+    if(check)assert.equal(blocks.at(-1),'done');
+    else assert.notEqual(blocks.at(-1),'done');
+    processor.port.onmessage({data:'stop'});
+    assert.equal(blocks.pop(),'done');
+    assert.equal(blocks.reduce((n,a)=>n+a.length,0),check?8*rate:total);
+    assert.ok(output.every(s=>s===0));
+  }
+});
+
+test('completed sample releases the stream before a delayed UI read and cannot be read twice',async()=>{
+  const {call,track,microphone}=device(16000);
+  await call('record',{check:true});
+  assert.equal(microphone.options.check,true);
+  const block=new Float32Array(16000).fill(0.125);
+  for(let i=0;i<8;i++)microphone.feed(block);
+  microphone.feed('done');
+  assert.equal(track.readyState,'ended');
+  assert.equal(microphone.closed,true);
+  assert.equal(await call('level'),0);
+  track.onended?.();microphone.error();
+  microphone.feed(block);
+  assert.equal(Buffer.from(await call('stopRecord'),'base64').length,256044);
+  await assert.rejects(call('stopRecord'));
+});
+
+test('page exit discards an already stopped sound check and clears all retained samples',async()=>{
+  const {call,microphone,events}=device();
+  await call('record',{check:true});
+  microphone.feed(new Float32Array(1024).fill(.1));microphone.feed('done');
+  events.dispatchEvent(new Event('pagehide'));
+  await assert.rejects(call('stopRecord'));
 });

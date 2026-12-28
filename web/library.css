@@ -33,7 +33,9 @@
 .lib-approved{background:#e2f3ed;color:#0b5348}
 .library .lib-problem{margin:15px 0;background:#fff4e7;border:1px solid #ecd1b2;border-radius:10px;padding:14px 17px;color:#7a371d;font-size:14px}
 .lib-problem summary{color:inherit}
-.lib-problem ul{max-height:26vh;overflow:auto;line-height:1.7;padding-left:20px;margin-bottom:0}
+.lib-problem h3{margin:14px 0 4px;font-size:15px;color:inherit}
+.lib-problem h3+p{color:inherit;margin:4px 0;line-height:1.5}
+.lib-problem ul{margin-top:4px;max-height:26vh;overflow:auto;line-height:1.7;padding-left:20px;margin-bottom:0}
 .lib-section,.lib-media,.lib-approve{padding:16px 20px;margin:10px 0}
 .lib-section summary{line-height:1.5;font-size:16px}
 .lib-section p,.lib-q{white-space:pre-wrap;margin:12px 0;color:#293d40}

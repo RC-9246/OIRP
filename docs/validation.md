@@ -2,6 +2,15 @@
 
 Use the [platform matrix](release-gate.md) for the current release decision. It distinguishes automated checks, native observations and missing evidence.
 
+## Speaking preflight and interview timing
+
+The [British Council practice guide](https://takeielts.britishcouncil.org/take-ielts/prepare/free-ielts-english-practice-tests/speaking) gives the 11–14 minute range and three part durations of 4–5, 3–4 and 4–5 minutes. [IDP](https://ielts.idp.com/prepare/article-free-speaking-practice-questions) describes the cue card, one minute of preparation, up to two minutes of speech and brief follow-up questions. [IELTS](https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-speaking) describes a recorded interview with an examiner. OIRP uses scripted prompts and a local voice. The microphone check and its eight-second window are OIRP setup choices. They precede the exam clock.
+
+- Run `node --test tests/speaking.test.cjs tests/browser-host.test.cjs` for synthetic timing, a race between cancelling and starting, permission and playback failures, stale callbacks and sample limits. No device is needed.
+- The Chromium suite opens Speaking through its start card. A local audio graph drives a synthetic stream while the page interval is disabled and the recording acknowledgement is delayed. A single completed WAV contains 128,000 mono frames at 16 kHz. The track must be released and the sample must play before Start becomes available. The graph cannot demonstrate how quickly a physical microphone releases if the entire browser process is suspended.
+- For an optional natural-duration Mac check, run `bash tools/smoke-mac.sh --speaking-wall` on a logged-in Mac with the build dependencies. Allow about 14 minutes. The isolated test uses a fresh profile, silent data, synthetic device replies, real section clocks and normal local result storage. It creates partial observations in `timing-progress.json` and records a verdict only in `results.txt`. The same scenario in `tests/speaking-wall.js` accepts an observation callback and a screenshot callback in an isolated, local Web test page. It never belongs in a public client.
+- Verify the actual input device, human audibility and full response recordings separately with consent. The native Mac recorder has its own eight-second sample limit. Web limits the frames in the audio processor and closes the stream on the main thread. Windows still relies on the shared UI for the short check. Verify its behaviour independently before release. If a browser or system permission prompt stays open during cancellation, dismiss it to finish closing the session.
+
 ## Shared Web entry
 
 The earlier public client failed offline reload from a shared URL with a query string. On the revised site, a clean Safari private window opened the same parameterised address after the local server stopped. A strict Writing answer, its three-word count and flag returned after a second offline reload. The clock continued. In separate clean Chrome for Testing and Edge profiles on Apple silicon, both browsers retained two answers and the original deadline on offline restart. The 48 cached public files matched the build. These were the complete browsers in headless mode. Screens at 320, 390, 810 and 1366 CSS pixels had no page-level horizontal overflow in either language.
@@ -20,13 +29,43 @@ An immediate reload after selecting a practice paper exposed a race. Three of fo
 
 A separate [manual feedback](manual-grades.md) trial used two original Academic responses, 167 and 260 words, in the deployed Web client with the API disabled. The exported prompt was given to an external DeepSeek reviewer via DSH. A second AI reviewer read the tasks and responses independently. Both caught an incorrect comparison of two increases, 17 and 19 percentage points. All eight returned quotations were present. Changing the binding prevented import. The original JSON passed and the saved estimate reopened at 7.5. The independent rating translated to 7.0. Three of eight criteria matched exactly and seven differed by at most half a band. The mean absolute difference between reviewers was 0.375. This measures agreement on one synthetic pair. It cannot establish accuracy against an examiner or validate a live API connection.
 
+## Local checks on the independent development branch
+
+These are development builds. Public releases, Windows hardware and human listening require separate checks.
+
+- In Chromium an original paper with a silent second WAV or identical second and third files could previously enter exam mode. The [library regression](../.github/scripts/web-library.cjs) now checks both blocks, a completed Reading practice attempt, correction of Part 2, all eleven confirmations and the strict entry page. Two isolated upgrades from the earlier local build preserved the stored paper and blocked Listening and exam mode while leaving the three other sections available. The local Edge check confirmed that all four returned after repair. Activation of the new offline copy must complete first.
+- In Chromium and Edge, synthetic Writing answers of 166 and 265 words produced an imported 6.5 from fixed task ratings of 6 and 7. An unchanged template and a cancelled partial replacement left the exported results byte-for-byte identical after offline reload. Explicitly accepting the partial report removed the estimate while retaining both answers.
+- Chrome for Testing and an isolated Mac test client exercised the local HTTP adapter with deterministic replies. Cancelling sent no requests. After one injected storage failure the retry saved the result without a second request. A second test switched to Results while the local save was pending. Its failure notice stayed with the correct row and disappeared on retry. In Chrome the English and Chinese notices and score fit at 320, 390 and 810 CSS pixels. The secondary responder then returned HTTP 503. Reopening retained the original estimate and both essays. The [storage tests](../tests/review-storage.test.cjs) also cover an overlapping language change, export, second skill and history navigation. These checks measure client behaviour only. They do not measure model accuracy.
+- Chromium received an offline update during strict Writing and in a separate unsaved paper editor. The answer, focus, deadline and pending draft survived. The notice appeared only at the desk, including in both languages at 320 CSS pixels. Closing all app tabs let the new worker activate. Offline reopening loaded the changed script. The test requested an update explicitly. A client that predates the notice cannot show it for its first upgrade.
+
 ## Listening continuity
 
 A muted, real-time run on [Windows alpha.4](https://github.com/RC-9246/OIRP/pull/12) reached 450 seconds on the fourth track with only 448.1 seconds of accumulated media playback and a recorded resynchronisation. A separate Mac run of the alpha.5 source recorded a forward resynchronisation during the fourth track. Both fail the uninterrupted playback check. Neither result identifies a device cause or tells us which words, if any, a listener missed.
 
-The strict player saves the first same-track correction promptly. It also checks the outgoing player at transitions. A late start of the next track, a truncated tail beyond the existing 1.75-second tolerance or an entire skipped part can leave a gap in the attempt record. The deadline and single-play policy do not change. A normal answer check is silent. Practice pauses, part replay and the first cue after a resume are handled separately.
+The strict player saves the first same-track correction promptly. It also checks the outgoing player at transitions. A part skipped entirely, a late cue outside the 1.75-second scheduling tolerance or a recording stopped more than 5 ms short leaves a gap in the attempt record. The deadline and single-play policy do not change. A healthy final media element can finish within a total lag budget of 1.5 seconds. Its last samples can overlap the scheduled check period. The clock continues, and the displayed check message uses the actual time remaining. Practice pauses, part replay and the first cue after a resume are handled separately.
 
-For the four 450-second diagnostic tracks, the [real-time observer](../tests/realtime-evidence.cjs) requires a single played range of at least 448 seconds per track, with no logged interruption, missed phase or observation gap over five seconds. The tolerance allows normal start and end sampling. This cannot certify gap-free sound or replace a listening test with headphones. Earlier position-only traces cannot pass this check.
+For the four 450-second diagnostic tracks, the [real-time observer](../tests/realtime-evidence.cjs) requires one continuous range starting within 10 ms of zero and ending no more than 10 ms short of 450 seconds per track, with no logged interruption, missed phase or observation gap over five seconds. The five seconds apply to observing the UI. Sampled position peaks and browser-reported played ranges have separate checks. This cannot certify gap-free sound or replace a listening test with headphones. Earlier position-only traces cannot pass this check.
+
+### Full-duration development observations
+
+- Offline Chromium on local revision `79ea401` finished in 9,120.221 seconds. Its 32, 60 and 60 minute section deadlines, four warnings, answers, flag and submitted marks matched the fixture. There were no recorded interruptions. The opening positions of Parts 2–4 were 99, 94 and 94.5 ms late. This passed the old timing check and fails the new playback-range requirement.
+- An isolated Mac build at `c6380cc` reached results at 9,120.783 seconds. It recorded two interruptions, six play requests, late starts and a 6.337-second observation gap. Uninterrupted playback failed. Neither muted run establishes audibility.
+- A subsequent 32-minute Mac diagnostic with digital silence reached the result at 1,920.093 seconds and retained the answer and flag. It started all four parts at zero, but the fourth stopped at 448.748 of 450 seconds. This failed the new range check. After the fix, a separate synthetic saved session in WKWebView resumed at 441.548 seconds, played to 450 and emitted a natural end event. Reopening expired single and full tests retained the original deadlines, saved answers and one strict interruption. These are recovery checks. Repeat the uninterrupted run on the release candidate.
+- After the playback fixes, offline Chromium at `5b5d994` finished in 9,120.547 seconds and isolated Mac WebKit at `881c5ad` in 9,120.218 seconds. Each had four ordered continuous ranges from 0 to 450 seconds at normal speed, no logged interruptions, both Reading and Writing reminders, preserved answers and timed results. The longest observer intervals were 618 and 450 ms respectively. Web used muted original WAVs with its local server stopped. Mac played digital silence. Headphone confirmation was simulated. These runs did not test actual listening quality, the browser voice engine or later candidates.
+
+### Check a local listening build
+
+On macOS, run `python3 tools/listening.py --audit /path/to/a/new/local/folder`. This generates four private WAV files and four JSON reports. Keep these voice files on the device. The report gives each line's speaker, first sample, length and following silence in sample frames. It includes the WAV hash and signal measurements, without the transcript or file paths. Different voice installations may generate different waveforms.
+
+The local mixer checks the output of every spoken line before adding the intended silence. It removes the mean in each 20 ms window and counts windows with RMS at least 100 PCM16 units. Fewer than three active windows or less than 10% activity fails the line. This catches silence, a constant offset and isolated clicks. Noise can still pass. Listen to names, numbers, sentence endings and voice changes through the intended headphones.
+
+The Web edition speaks original text with installed English voices. New attempts use phrase boundaries chosen for the whole line. Older saved attempts use their original boundaries because their progress records count completed utterances. Reloading midway through an utterance estimates the remaining word position. These calculations do not change the deadline. Imported recordings follow their own media timeline.
+
+### Reproduce an early Mac track change
+
+Run `bash tools/smoke-mac.sh --handoff` in an interactive macOS session. The optional test creates four private, digitally silent PCM files with a 30-minute total. It observes about 20 seconds of the real clock. The isolated test window hides and returns while the first three recordings end. The last track only starts. The test simulates the headphone prompt and never opens the microphone. Avoid muting the HTML media element for this diagnostic. In a paired check, hiding the test window paused the muted element while an unmuted element playing the same digital zeros continued.
+
+Before the fix, a hidden player could start the next part 0.65 seconds into the file and a retired part could start again after the window returned. The revised diagnostic observed a single start at zero per part and full first three ranges of 5.45, 5.50 and 5.75 seconds. Short decoder delays can consume the existing drift allowance. Large interruptions still require forward recovery. The original section deadline remains fixed. This diagnostic cannot validate the end of the fourth recording, physical sound or a full sitting.
 
 ## Mac installer follow-up
 
@@ -116,7 +155,9 @@ The [three-platform run](https://github.com/RC-9246/OIRP/actions/runs/5205305118
 
 The local production Mac app opened at the exam desk. Start remained disabled until its headphone sample completed. The public [Pages deployment](https://github.com/RC-9246/OIRP/actions/runs/52053256084) served the client. A seven-word synthetic answer survived a real reload while the deadline continued. That check also uncovered a delayed dialog close event swallowing confirmation of a discard. A repeatable Chrome regression failed before the fix. The local Chrome and WebKit checks now exercise both cancelling and confirming after the Options menu closes.
 
-## Layout measurements
+## Earlier layout measurements
+
+The table records the earlier Mac build. See the [newer comparison](visual-variants.md#writing-grouped-answers-and-review) for the current desktop editor, grouped controls and review. The foreground Mac regression exercised 22 screens with accelerated time and simulated audio input. A separate background check failed the focused Reading field transition assertion. Keep this as a limitation when checking a window that lacks operating system focus.
 
 We measured the public browser demo at 1280 × 800 CSS pixels, default zoom, and the local WebKit build at the same CSS size, 2× device scale. [The comparison script](../tools/layout.py) contains the reference coordinates. It compares rounded viewport rectangles at 29 selected anchors. 102 of 105 measured x, y, width or height values matched. The footer and check tile were one pixel shorter, and the Play button began one pixel farther left. This narrow regression measure is sensitive to viewport size. It is not a whole-image similarity percentage or a claim about a live centre.
 
@@ -145,6 +186,8 @@ python3 tools/layout.py "$OIRP_TEST_DIR/results.txt"
 ```
 
 ## 中文验收摘要
+
+本地开发分支已复测静音和重复音轨拦截、保留其他科目的练习入口、成绩保存失败后的本地重试，以及离线更新期间的作答和草稿保留。评分接口使用固定的合成回复，未验证模型准确度。早期 Chromium 和 Mac 均按时完成 152 分钟听读写。Chromium 第 2–4 段各漏掉不足 0.1 秒的开头，Mac 出现两次中断，均不满足收紧后的连续播放条件。另一次 32 分钟 Mac 测试发现约 1.25 秒尾音未播。修复后在独立的临近结束存档中实测第四段从 441.548 秒播放至 450 秒。该结果只验证这一段的恢复。修复后的两次独立开发版复测均正常收卷，四段播放记录完整且没有中断。Web 使用静音播放，Mac 使用数字静音文件，仍需在最终版本上实听。
 
 Alpha.3 的三端公开下载包与主分支构建、独立发布任务及校验文件一致。Mac 正常升级保留两篇合成答卷、标记和原截止时间。较早开发版的 152 分钟联考虽按时收卷，但出现一次音频向前同步，漏掉检查时间的画面。旧脚本误报通过，现已增加中断、各阶段时点、采样间隔和提示的失败判定。仍需在目标设备上按自然时间重跑。
 

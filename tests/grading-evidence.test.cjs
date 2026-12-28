@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const [first,second] = require('../calibration/blind.json');
 require('../web/core.js');
 require('../web/grader.js');
+const {speaking,clips} = require('../docs/scoring/samples.cjs');
 const reviewer = {slot:'primary',endpoint:'http://localhost/v1/chat/completions',model:'fixture',audio:true};
 const criteria = (codes,evidence,band=7) => Object.fromEntries(codes.map(code=>[code,{
   evidence,band,confidence:'medium',reason:'Check the sample.',next:'Compare the marked words.'
@@ -73,4 +74,57 @@ test('an audible citation can reach the final frame and may use either stereo ch
     assert.equal(r.reviews[0].tasks[0].criteria.P.end,10);
     assert.doesNotMatch(JSON.stringify(r),/UklG|signalMask/);
   }
+});
+
+// The synthetic clips exercise evidence matching only. They contain no speech.
+function interview(evidence='a quiet square by the river') {
+  const scores=criteria(['FC','LR','GRA','P'],evidence);
+  for(const [index,c] of Object.values(scores).entries()){
+    const part=index%3+1;
+    Object.assign(c,{part,clip:part,start:1,end:3});
+  }
+  return {task:1,criteria:scores,errors:[]};
+}
+const listen=(task,overrides={})=>Grader.grade({...speaking,clips:clips(),...overrides},[reviewer],reply([task]));
+test('audio evidence must match any supplied transcript, with an explicit audio-only retry path',async()=>{
+  const task=interview('An unrelated quotation');
+  const mismatch=await listen(task);
+  assert.equal(mismatch.estimate,null);
+  assert.ok(Object.values(mismatch.reviews[0].tasks[0].criteria).every(c=>c.band===null));
+  assert.match(Grader.render(mismatch),/check the transcript or request an audio-only review/i);
+  assert.doesNotMatch(Grader.render(mismatch),/An unrelated quotation/);
+  for(const transcript of ['',undefined,'  '])assert.equal((await listen(task,{transcript})).estimate,7);
+  const partial=interview();
+  partial.criteria.P.evidence='An unrelated quotation';
+  const result=await listen(partial,{lang:'zh'});
+  assert.equal(result.estimate,null);
+  assert.equal(result.reviews[0].tasks[0].criteria.P.band,null);
+  assert.equal(result.reviews[0].tasks[0].criteria.LR.band,7);
+  assert.match(Grader.render(result),/转写稿.*仅用录音/);
+  assert.equal((await listen(interview('a   quiet square\nby the river'))).estimate,7);
+});
+test('audio corrections require a retained citation even when the phrase occurs in the transcript',async()=>{
+  const task=interview();
+  const supported={original:'quiet square',revision:'peaceful square',why:'Synthetic test correction.'};
+  task.errors=[supported,{...supported,original:'I walk on most evenings'}];
+  const result=await listen(task);
+  assert.equal(result.estimate,7);
+  assert.deepEqual(result.reviews[0].tasks[0].errors,[supported]);
+  assert.match(Grader.render(result),/unsupported correction/);
+  task.criteria.P.evidence='I walk on most evenings';
+  task.criteria.P.start=4; task.criteria.P.end=6; // Silent interval, unusable as evidence.
+  assert.deepEqual((await listen(task)).reviews[0].tasks[0].errors,[supported]);
+  task.criteria.P.start=1; task.criteria.P.end=3;
+  assert.deepEqual((await listen(task,{transcript:''})).reviews[0].tasks[0].errors,task.errors);
+});
+test('a fabricated suffix cannot disappear at the evidence or correction character limit',async()=>{
+  const transcript='word '.repeat(79)+'words';
+  const task=interview(transcript);
+  const original=transcript.slice(0,350)+'invented';
+  task.errors=[{original,revision:'A test revision',why:'A test explanation.'}];
+  assert.equal((await listen(task,{transcript})).estimate,7);
+  task.criteria.FC.evidence+=' invented';
+  const result=await listen(task,{transcript});
+  assert.equal(result.estimate,null);
+  assert.deepEqual(result.reviews[0].tasks[0].errors,[]);
 });

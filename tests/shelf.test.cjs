@@ -3,12 +3,13 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 require('../web/core.js');
 require('../web/drafts.js');
+require('../web/paper-media.js');
 require('../web/shelf.js');
 require('../web/listening.js');
 require('../web/reading.js');
 const {PaperShelf,Drafts,LISTENING,READING,WRITING}=globalThis;
 
-// Original OIRP questions and synthetic, short, silent PCM fixtures. Audio
+// Original OIRP questions and synthetic, short, distinct PCM fixtures. Audio
 // duration and playback checks are the responsibility of the import UI.
 function sample(title='An original test') {
   const wav=Buffer.alloc(364);
@@ -17,9 +18,12 @@ function sample(title='An original test') {
   wav.writeUInt32LE(16000,24); wav.writeUInt32LE(32000,28);
   wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34);
   wav.write('data',36); wav.writeUInt32LE(320,40);
-  const audio='data:audio/wav;base64,'+wav.toString('base64');
+  const track=i=>{
+    wav.writeInt16LE(i,44);
+    return 'data:audio/wav;base64,'+wav.toString('base64');
+  };
   return structuredClone({version:1,id:'original-paper',title,track:'Academic',
-    listening:LISTENING.map(part=>({...part,audio})),reading:READING,writing:WRITING,
+    listening:LISTENING.map((part,i)=>({...part,audio:track(i+1)})),reading:READING,writing:WRITING,
     speaking:{intro:['What do you enjoy?'],card:'Describe a public garden.',
       follow:['When did you go?'],discussion:['Who looks after gardens?']}});
 }
@@ -92,6 +96,29 @@ test('separate imports, immutable revision history, local approval and display a
   assert.equal(host.records.get(entry.key),unchanged);
   assert.ok((await restored.approve(edition.key)).approved);
   assert.equal((await restored.update(edition.key,changed)).approved,false);
+});
+
+test('stored audio decides approval, while repairs preserve blocked revisions and their answer keys',async()=>{
+  const shelf=local().open(),paper=sample();
+  const reviewed=sample().listening;
+  assert.deepEqual(PaperMedia.trackIssues(reviewed),[]);
+  const silent=Buffer.from(paper.listening[1].audio.split(',')[1],'base64');
+  silent.writeInt16LE(0,44);
+  paper.listening[1].audio='data:audio/wav;base64,'+silent.toString('base64');
+  const bad=await shelf.add(paper);
+  assert.equal(bad.complete,true);
+  await assert.rejects(shelf.approve(bad.key,reviewed),/Part 2.*silent/);
+  assert.equal(shelf.find(bad.key).approved,false);
+  const revised=sample();
+  revised.listening[1].audio=revised.listening[2].audio;
+  const duplicate=await shelf.update(bad.key,revised);
+  await assert.rejects(shelf.approve(duplicate.key),/Part 2.*Part 3.*identical/);
+  assert.equal(shelf.find(duplicate.key).approved,false);
+  const fixed=await shelf.update(duplicate.key,sample());
+  assert.equal((await shelf.approve(fixed.key,reviewed)).approved,true);
+  assert.deepEqual((await shelf.get(bad.key)).paper,paper);
+  assert.deepEqual((await shelf.get(duplicate.key)).paper,revised);
+  assert.deepEqual((await shelf.get(fixed.key)).paper,sample());
 });
 
 test('partial and blank drafts remain editable, cannot be approved and carry no imported trust',async()=>{

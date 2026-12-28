@@ -1,15 +1,23 @@
 // UI-test-only preflight and Part 2 captures. No device or permission requests.
 // The sample is a quarter second of synthetic silence. Playback is real.
 globalThis.captureSpeaking = async function captureSpeaking(root, snapshot) {
-  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const waitFor = async selector => {
-    for (let n=0; n<100; n++) {
+  // Covered WKWebViews can suspend short sleeps for many seconds. Observe
+  // real UI transitions instead, including replacement by the next answer.
+  const waitFor = (selector,previous) => new Promise((resolve,reject) => {
+    const observer = new MutationObserver(check);
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(Error('Speaking screen did not reach ' + selector));
+    },8000);
+    function check() {
       const node = root.querySelector(selector);
-      if (node) return node;
-      await sleep(30);
+      if (node && node !== previous) {
+        observer.disconnect();clearTimeout(timeout);resolve(node);
+      }
     }
-    throw Error('Speaking screen did not reach ' + selector);
-  };
+    observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+    check();
+  });
   const click = async name => (await waitFor('[data-sp="' + name + '"]:not([disabled])')).click();
   function silence() {
     const bytes = new Uint8Array(8044);
@@ -36,18 +44,16 @@ globalThis.captureSpeaking = async function captureSpeaking(root, snapshot) {
   });
   try {
     await waitFor('[data-stage="check"]');
-    await sleep(300);
     await snapshot('speaking-check');
     await click('stop-check');
     await click('listen');
     await click('start');
+    let previous;
     for (const _ of globalThis.Speaking.paper.intro) {
-      await waitFor('[data-stage="answer"]');
+      previous = await waitFor('[data-stage="answer"]',previous);
       await click('next');
-      await sleep(10);
     }
     await waitFor('[data-stage="prepare"]');
-    await sleep(150);
     await snapshot('speaking');
   } finally {
     await controller.destroy();

@@ -131,6 +131,9 @@
             }
             reject(Error('Local storage failed. Check available space and site permissions.'));
           };
+          // Let the browser start committing a session before the next UI
+          // turn. Only oncomplete acknowledges durability to the caller.
+          if(write && id==='session')tx.commit?.();
         });
       }
       if (paperBlob && await attempt(paperBlob)) return true;
@@ -262,7 +265,7 @@
         done = true;
         clearTimeout(timeout);
         synth.removeEventListener?.('voiceschanged',start);
-        if (utterance) utterance.onend = utterance.onerror = null;
+        if (utterance) utterance.onstart = utterance.onend = utterance.onerror = null;
         stopVoice = undefined;
         if (result === true) resolve(true);
         else {
@@ -287,9 +290,12 @@
           if (!match(utterance.voice)) return finish();
           utterance.lang = voice.lang;
           if (sample) utterance.volume = sample.volume;
-          const started = Date.now();
-          // Some disabled engines immediately report "end" without speaking.
-          utterance.onend = () => finish(!sample || Date.now()-started >= 50 ? true : undefined);
+          // A disabled engine can emit an immediate end after waiting in the
+          // queue. Exclude that wait when the engine reports a start event.
+          const queued = performance.now();
+          let started;
+          utterance.onstart = () => { started ??= performance.now(); };
+          utterance.onend = () => finish(performance.now() - (started ?? queued) >= 50 ? true : undefined);
           utterance.onerror = () => finish();
           synth.speak(utterance);
         } catch { finish(); }
@@ -379,18 +385,21 @@
   }
 
   let mic;
-  function release(capture) {
-    if (!capture) return;
-    if (mic === capture) mic = undefined;
+  function disconnectInput(capture) {
     clearTimeout(capture.limit);
     capture.stream?.getTracks().forEach(track => track.stop());
     capture.node?.port.close();
     capture.source?.disconnect();
     capture.node?.disconnect();
     capture.context.close().catch(()=>{});
+  }
+  function release(capture) {
+    if (!capture) return;
+    if (mic === capture) mic = undefined;
+    if (!capture.buffered) disconnectInput(capture);
     capture.finish?.(false);
   }
-  async function record() {
+  async function record(check, sampleId) {
     if (mic || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia ||
         !window.AudioContext || !window.AudioWorkletNode || !window.OfflineAudioContext)
       throw Error('Recording needs HTTPS or localhost, microphone permission and Web Audio.');
@@ -414,19 +423,31 @@
       if (!track || track.readyState !== 'live') throw Error('Microphone unavailable.');
       capture.source = context.createMediaStreamSource(capture.stream);
       const node = capture.node = new AudioWorkletNode(context,'oirp-capture',{
-        channelCount:1,channelCountMode:'explicit',outputChannelCount:[1]
+        channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{check}
       });
       node.port.onmessage = ({data}) => {
-        if (mic !== capture) return;
-        if (data === 'done') { capture.finish?.(true); return; }
+        if (mic !== capture || capture.buffered) return;
+        if (data === 'done') {
+          if (capture.finish) capture.finish(true);
+          else if (check) {
+            // Release the stream even when the UI has not requested the clip.
+            // Only this pending check may consume the buffered PCM, once.
+            capture.buffered = true;
+            capture.level = 0;
+            disconnectInput(capture);
+            if (Number.isSafeInteger(sampleId) && sampleId > 0)
+              window.dispatchEvent(new CustomEvent('oirp-sample-ended',{detail:{sampleId}}));
+          }
+          return;
+        }
         capture.parts.push(data);
         capture.frames += data.length;
         let sum = 0;
         for (const sample of data) sum += sample*sample;
         capture.level = Math.min(1,Math.sqrt(sum/data.length));
       };
-      node.onprocessorerror = track.onended = () => release(capture);
-      capture.limit = setTimeout(() => release(capture),150000);
+      node.onprocessorerror = track.onended = () => { if (!capture.buffered) release(capture); };
+      capture.limit = setTimeout(() => release(capture),check ? 10000 : 150000);
       capture.source.connect(node);
       node.connect(context.destination);
       return true;
@@ -438,6 +459,10 @@
   async function stopRecord() {
     const capture = mic;
     if (!capture?.node || capture.finish) throw Error('Recording unavailable.');
+    if (capture.buffered) {
+      mic = undefined;
+      return wav(capture);
+    }
     try {
       const flushed = await new Promise(resolve => {
         const timer = setTimeout(() => resolve(false),2000);
@@ -488,7 +513,7 @@
         return true;
       case 'export': return download(params);
       case 'exportPaper': return exportPaper(params);
-      case 'record': return record();
+      case 'record': return record(params.check === true, params.sampleId);
       case 'stopRecord': return stopRecord();
       case 'level': return mic?.level ?? 0;
       case 'speak': return speak(params.text,params.sample);

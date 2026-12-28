@@ -6,7 +6,7 @@ import json
 import re
 import sys
 
-from notices import UPSTREAM, check_notices, source_link, source_notice
+from notices import UPSTREAM, check_notices, documentation_root, source_link, source_notice
 
 
 def read_file(path):
@@ -80,7 +80,7 @@ def application(repo):
     check_notices()
     if {p.as_posix() for p in Path("licenses").glob("*.txt")} != UPSTREAM.keys():
         raise ValueError("Review the Web licence list before publication")
-    licences = [read_text('NOTICE.md') + source_notice(repo), read_text('LICENSE')]
+    licences = [source_notice(repo).strip(), read_text('NOTICE.md'), read_text('LICENSE')]
     licences.extend(read_text(name) for name in sorted(UPSTREAM))
     assets['licences.txt'] = '\n\n'.join(licences).encode('utf-8')
 
@@ -114,9 +114,11 @@ def site(repo):
              for name in ('index.html', 'style.css')}
     url = source_link(repo)
     if url:
-        files["index.html"] = swap(files["index.html"].decode("utf-8"),
-            f'https://github.com/{repo}/tree/main" data-build-source',
-            f'{url}" data-build-source').encode("utf-8")
+        html = swap(files["index.html"].decode("utf-8"),
+            '<a href="./app/licences.txt" data-build-source>Local source details / 本地源码说明</a>',
+            f'<a href="{url}" data-build-source>Web source / 网页源码</a>')
+        files["index.html"] = html.replace(f"https://github.com/{repo}/blob/main/",
+                                           documentation_root(repo)).encode("utf-8")
     files.update({'app/' + name: data for name, data in application(repo).items()})
     return files
 

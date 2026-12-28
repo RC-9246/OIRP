@@ -13,7 +13,7 @@ const host=window.nativeCall;
 const checks=[];
 const layout={viewport:[innerWidth,innerHeight,devicePixelRatio]};
 const snapshot=async name=>{
-  await wait(160);
+  if (!name.startsWith('speaking')) await wait(160);
   if(['listening','reading','writing','notes','options','large','map','play'].includes(name)){
     const boxes=layout[name]={};
     for(const selector of ['.examhead','.taker strong','#help','#options','#notes','.instruction','#section-name','#instruction','#left h2','#left p','#divider','#divider span','.q-range','#essay','#count','.arrows #prev','#next','.examfoot','.navcells .number','#check','#side:not([hidden])','.optbar h1','#submission','#contrast','#play-once']){
@@ -74,7 +74,7 @@ assert(audios.every(a=>a.paused),'track running in review');
 assert($('#soundstatus').textContent.includes('Check'),'review phase');
 await snapshot('listening-check');
 await jump(120000);await seen('.passage');
-layout.motion=await measureExamMotion();
+layout.motion=await measureExamMotion({passive:oirpTestPassive});
 click('[data-nav="7"]');field('[data-q="7"] input','pencil');
 click('[data-nav="1"]');$('#right').scrollTop=0;
 await wait(1900);await snapshot('reading');

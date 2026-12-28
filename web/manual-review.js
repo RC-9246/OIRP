@@ -40,7 +40,7 @@
     return btoa(header+frames.join(''));
   }
 
-  function open({input,tr:t,attemptId,paperKey,current,hasPrior,onTranscript,apply}){
+  function open({input,tr:t,attemptId,paperKey,current,hasPrior,hasEstimate,onTranscript,apply}){
     const first=input(),speaking=first.type==='speaking',lang=first.lang==='zh'?'zh':'en';
     const explain=e=>e instanceof LocalIssue?e.message:
       globalThis.LocalText?.error(e,t)||e?.message||t('Check the selected file and try again.','请检查所选文件并重试。');
@@ -317,14 +317,24 @@
       const latest=await prepare(material());
       return ManualGrades.validate(latest,parsed);
     }
+    const rated=report=>report.reviews.some(r=>r.tasks.some(task=>
+      Object.values(task.criteria).some(c=>Number.isFinite(c.band)&&c.evidence)));
+    const losesEstimate=report=>hasEstimate&&!Number.isFinite(report.estimate);
     function describe(report){
+      const usable=rated(report),confirm=usable&&losesEstimate(report);
       const band=Number.isFinite(report.estimate)?report.estimate.toFixed(1):t('Partial feedback only','仅有部分反馈');
       summary.innerHTML=`<strong id="mr-estimate">${t('External AI or tutor · ','外部 AI 或人工评分 · ')}${h(band)}</strong>
-        <p>${hasPrior?t('Saving will replace the existing feedback for this skill.','保存后将替换本科目已有的评分。'):
+        <p role="status">${!usable?t('No verified ratings. Paste a completed response with evidence to save feedback.','没有通过核验的单项评分。请粘贴包含评分依据的完整回复，再保存反馈。'):
+        hasPrior?t('Saving will replace the existing feedback for this skill.','保存后将替换本科目已有的评分。'):
         t('Save this feedback with the current attempt.','保存到当前作答的成绩记录中。')}</p>
+        ${usable?`<p class="rv-mini">${t('Quotations and edits are saved and exported with the result. A short answer may be quoted in full.','评分引文和改写将随成绩保存和导出，短答可能被全文引用。')}</p>`:''}
+        ${confirm?`<label class="rv-check"><input type="checkbox" data-mr-replace-partial>${t('Replace my saved estimate with partial feedback and no overall score for this skill.','我确认用部分反馈替换已有估分，替换后此科目将无总分。')}</label>`:''}
         <details><summary>${t('Inspect scores and evidence','查看评分与依据')}</summary>${Grader.render(report)}</details>`;
       summary.hidden=false;check.hidden=true;save.hidden=false;
-      save.focus();
+      save.disabled=!usable||confirm;
+      const accept=get('[data-mr-replace-partial]');
+      if(accept)accept.onchange=()=>{save.disabled=!accept.checked};
+      (accept||(usable?save:summary.querySelector('summary'))).focus();
     }
     check.onclick=async()=>{
       if(!live()||!packet||saving||check.disabled)return;
@@ -333,7 +343,7 @@
       try{
         const report=await verify();
         if(!live()||pending!==edits||raw!==result.value)return;
-        checked=raw;
+        checked=rated(report)?raw:null;
         describe(report);
       }catch(e){
         if(live()&&pending===edits)error(explain(e));
@@ -342,7 +352,7 @@
       }
     };
     save.onclick=async()=>{
-      if(!live()||!packet||saving||checked===null||checked!==result.value)return;
+      if(!live()||!packet||saving||save.disabled||checked===null||checked!==result.value)return;
       saving=true;save.disabled=true;
       const pending=edits;
       const controls=all('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)');
@@ -351,6 +361,7 @@
       try{
         const report=await verify();
         if(!live()||edits!==pending||result.value!==checked)return;
+        if(!rated(report)||(losesEstimate(report)&&!get('[data-mr-replace-partial]')?.checked))return;
         if(!await apply(report))throw new LocalIssue(t('Could not save locally. Check your storage and try again.',
           '本地保存失败，请检查存储空间后重试。'));
         if(mounted())d.close();

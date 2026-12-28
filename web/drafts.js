@@ -155,7 +155,7 @@
     // Legacy papers cannot silently become partial papers. The two CLI audio
     // markers are admissible on import but never grant playback readiness.
     const draft=blank();
-    draft.paper=Core.validate(paper(value,'paper',ctx),true);
+    draft.paper=Core.readV1(paper(value,'paper',ctx),true);
     return draft;
   }
 

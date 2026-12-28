@@ -161,3 +161,40 @@ check('right click anchors four actions and disables unavailable clearing withou
   assert.ok(parseInt($('.an-context').style.left)<1024&&parseInt($('.an-context').style.top)<768);
   action('clear');assert.equal(marks.highlights.length,0);
 });
+
+check('overlay notes keep focus visible, preserve text and release the outside target on navigation',t=>{
+  const {w,d,ui,area,side,$,marks,originalInput,fire}=setup(t);
+  const resize=width=>{w.innerWidth=width;w.dispatchEvent(new w.Event('resize'))};
+  const button=d.createElement('button');button.id='notes';area.before(button);
+  resize(850);button.focus();ui.toggle();
+  assert.equal(d.activeElement,$('.an-head button'));
+  assert.equal(button.getAttribute('aria-expanded'),'true');
+  const scratch=$('[data-note-scratch]');
+  scratch.focus();scratch.value='Visible';fire(scratch,'input');
+  resize(849);assert.equal(d.activeElement,scratch);
+  d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(side.hidden,true);assert.equal(d.activeElement,button);
+  assert.equal(button.getAttribute('aria-expanded'),'false');
+  ui.toggle();assert.equal($('[data-note-scratch]').value,'Visible');
+  originalInput.focus();
+  assert.equal(side.hidden,true);assert.equal(d.activeElement,originalInput);
+  ui.toggle();fire(originalInput,'pointerdown');
+  assert.equal(side.hidden,true);assert.equal(marks.scratch,'Visible');
+  resize(851);button.focus();ui.toggle();originalInput.focus();fire(originalInput,'pointerdown');
+  assert.equal(side.hidden,false);assert.equal(d.activeElement,originalInput);
+  resize(850);assert.equal(side.hidden,true);assert.equal(d.activeElement,originalInput);
+  ui.toggle();$('.an-head button').click();assert.equal(d.activeElement,button);
+  ui.destroy();
+});
+
+check('a note selection or deletion never moves overlay focus to a hidden answer',t=>{
+  const {w,d,ui,side,$,select,action,marks}=setup(t);
+  w.innerWidth=810;
+  select(2);action('note');
+  assert.equal(d.activeElement,$('[data-note-editor]'));
+  $('[data-jump-note]').click();assert.equal(side.hidden,true);
+  ui.toggle();$('[data-remove-note]').click();
+  assert.equal(marks.notes.length,0);
+  assert.equal(d.activeElement,$('.an-head button'));
+  ui.destroy();
+});

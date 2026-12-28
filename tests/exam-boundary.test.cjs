@@ -15,7 +15,7 @@ const TRACK = 450000, LISTENING = TRACK * 4 + 120000, HOUR = 3600000;
 
 // Run the shared UI against the original demo paper, synthetic media and a
 // virtual clock. A window focus event is a public way to request catch-up.
-function start(t, skill, {elapsed = 0, play, reduced = false, saved, mode = 'strict'} = {}) {
+function start(t, skill, {elapsed = 0, play, setup, reduced = false, saved, mode = 'strict', original = false} = {}) {
   const {window:w} = new JSDOM('<main></main><dialog id="dialog"></dialog><div id="toast" hidden></div>',
     {runScripts:'outside-only'});
   t.after(() => w.close());
@@ -44,15 +44,17 @@ function start(t, skill, {elapsed = 0, play, reduced = false, saved, mode = 'str
     pause() { this.paused = true; },
     play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
   }));
+  setup?.(tracks);
   const state = {discarded:false, results:[], onSave:null};
   const session = saved || w.Session.create(skill, mode, tracks.map(a => a.duration), epoch);
   w.Exam.start({
-    root:find('main'), session, tracks, tr:en => en,
+    root:find('main'), session, tracks, original, tr:en => en,
     paper:{listening:w.LISTENING, reading:w.READING, writing:w.WRITING},
     prefs:{contrast:'normal',font:0},
     save(snapshot) {
       state.saved = structuredClone(snapshot);
       state.onSave?.(state.saved);
+      return true;
     },
     abandon() { state.discarded = true; },
     finish(snapshot) { state.results.push(structuredClone(snapshot)); }
@@ -92,6 +94,125 @@ check('writing tabs distinguish blank, attempted and flagged tasks without losin
   assert.equal(find('[data-part="0"].written'),null);
   assert.equal(find('[data-part="0"] span').textContent,'0 of 1');
   assert.equal(find('#essay').value,'Second response.');
+});
+
+check('writing allows local paste and native undo but refuses external text and automatic replacement in strict mode', t=>{
+  const ui=start(t,'writing'),field=ui.find('#essay');
+  field.value='A local sentance.';
+  ui.send(field,'input');
+  field.setSelectionRange(2,7);
+  const paste=(target,text)=>ui.send(target,'paste',{clipboardData:{getData:format=>format==='text/plain'?text:''}});
+  assert.equal(ui.send(field,'copy').defaultPrevented,false);
+  assert.equal(paste(field,'local').defaultPrevented,false);
+  assert.equal(paste(field,'other').defaultPrevented,true);
+  for(const inputType of ['historyUndo','historyRedo','insertCompositionText']){
+    assert.equal(ui.send(field,'beforeinput',{inputType}).defaultPrevented,false);
+  }
+  assert.equal(ui.send(field,'beforeinput',{inputType:'insertReplacementText'}).defaultPrevented,true);
+  ui.find('#next').click();
+  assert.equal(paste(ui.find('#essay'),'local').defaultPrevented,false);
+  assert.equal(ui.state.saved.answers[1],'A local sentance.');
+  const practice=start(t,'writing',{mode:'practice'});
+  assert.equal(practice.send(practice.find('#essay'),'paste',{clipboardData:{getData:()=> 'other'}}).defaultPrevented,false);
+});
+
+function writingInput(ui) {
+  const input=ui.find('#essay'),pane=ui.find('#right');
+  const shape={height:754,offset:0};
+  Object.defineProperties(pane,{
+    scrollHeight:{get:()=>shape.height},
+    clientHeight:{value:600},
+    scrollTop:{get:()=>shape.offset,set:v=>{shape.offset=Math.max(0,Math.min(v,shape.height-600));}}
+  });
+  pane.getBoundingClientRect=()=>({bottom:740});
+  ui.find('#count').getBoundingClientRect=()=>({bottom:671.25});
+  ui.find('.arrows').getBoundingClientRect=()=>({top:660});
+  const compose=value=>{
+    ui.send(input,'beforeinput',{isComposing:true});
+    input.value=value;
+    ui.send(input,'input',{isComposing:true});
+  };
+  return {input,pane,shape,compose};
+}
+
+check('writing reveals a confirmed composition once without saving or moving the deadline again', t=>{
+  const ui=start(t,'writing');
+  const {input,pane,compose}=writingInput(ui);
+  let writes=0;
+  ui.state.onSave=()=>writes++;
+  ui.send(input,'compositionstart');
+  compose('A small cafe');
+  compose('A small café');
+  const {deadline}=ui.state.saved,before=writes;
+  assert.equal(pane.scrollTop,0);
+  ui.send(input,'compositionend',{data:'café'});
+  assert.equal(pane.scrollTop,12);
+  ui.send(input,'compositionend',{data:'café'});
+  assert.equal(pane.scrollTop,12);
+  assert.equal(writes,before);
+  assert.equal(ui.state.saved.deadline,deadline);
+  assert.equal(ui.state.saved.answers[1],'A small café');
+  assert.equal(ui.find('#count').textContent,'Words: 3');
+});
+
+check('writing keeps a pinned bottom through composition but cancellation leaves a manual position alone', t=>{
+  const ui=start(t,'writing');
+  const {input,pane,shape,compose}=writingInput(ui);
+  pane.scrollTop=154;
+  ui.send(input,'compositionstart');
+  compose('One');
+  shape.height+=36;
+  compose('One more');
+  ui.send(input,'compositionend',{data:'One more'});
+  assert.equal(pane.scrollTop,190);
+  pane.scrollTop=75;
+  ui.send(input,'compositionstart');
+  compose('One more draft');
+  compose('One more');
+  ui.send(input,'compositionend',{data:''});
+  assert.equal(pane.scrollTop,75);
+  assert.equal(ui.state.saved.answers[1],'One more');
+});
+
+check('a composition in the middle of the answer or behind review leaves the reading position alone', t=>{
+  const ui=start(t,'writing');
+  const {input,pane,compose}=writingInput(ui);
+  pane.scrollTop=75;
+  ui.send(input,'compositionstart');
+  compose('A long answer');
+  input.setSelectionRange(3,3);
+  ui.send(input,'compositionend',{data:'A'});
+  assert.equal(pane.scrollTop,75);
+  input.setSelectionRange(input.value.length,input.value.length);
+  ui.send(input,'compositionstart');
+  compose('A long answer finished');
+  ui.find('#check').click();
+  assert(ui.find('#review-page'));
+  ui.send(input,'compositionend',{data:'finished'});
+  assert.equal(pane.scrollTop,75);
+});
+
+check('composition completion never edits or scrolls a detached writing task or an expired answer', async t=>{
+  const ui=start(t,'writing');
+  const first=writingInput(ui);
+  ui.send(first.input,'compositionstart');
+  first.compose('First response');
+  ui.find('#next').click();
+  const second=writingInput(ui);
+  ui.send(first.input,'compositionend',{data:'First response'});
+  assert.equal(first.pane.scrollTop,0);
+  assert.equal(second.input.value,'');
+  ui.send(second.input,'compositionstart');
+  second.compose('Second response');
+  ui.at(HOUR);
+  ui.send(second.input,'compositionend',{data:'Second response'});
+  assert.equal(second.pane.scrollTop,0);
+  second.input.value='Late change';
+  ui.send(second.input,'input');
+  await turn();
+  assert.equal(ui.state.results.length,1);
+  assert.equal(ui.state.results[0].results[0].answers[1],'First response');
+  assert.equal(ui.state.results[0].results[0].answers[2],'Second response');
 });
 
 check('a confirmed discard before the deadline still exits normally', async t => {
@@ -218,8 +339,9 @@ check('restoring at 06:51 does not replay the ten-minute flash', t => {
   assert.match(style.animation || style.animationName, /^(none|)$/);
 });
 
-check('a forward audio correction is checkpointed before the next periodic save', t => {
+check('a forward audio correction is checkpointed before the next periodic save', async t => {
   const {tracks, refresh, state} = start(t, 'listening');
+  await turn(); // The current player has started, then fallen behind.
   const deadline = state.saved.deadline;
   const writes = [];
   state.onSave = snapshot => writes.push(snapshot);
@@ -239,7 +361,9 @@ check('ordinary handoffs tolerate clock jitter and a late tick during the silent
   const {tracks, refresh, state, find} = start(t, 'listening');
   const deadline = state.saved.deadline;
   for (let i=0;i<4;i++) {
-    tracks[i].currentTime = [448.25,450,449.75,450][i];
+    // Delayed scheduling can be harmless only when the outgoing recording
+    // actually finished (allow for millisecond rounding in the final sample).
+    Object.assign(tracks[i],{currentTime:[449.998,450,449.997,450][i],played:{length:1}});
     refresh((i+1)*TRACK+[0,1750,150,45000][i]);
     assert.equal(tracks[i].paused,true);
     if(i<3)assert.equal(tracks[i+1].paused,false);
@@ -351,6 +475,101 @@ check('practice pause, replay and part jumps are not strict audio gaps', t=>{
   assert.deepEqual(state.saved.interruptions,[]);
 });
 
+check('a short external pause resumes once from the held position with the same strict deadline',async t=>{
+  const {tracks,refresh,state,find}=start(t,'listening');
+  const a=tracks[0], deadline=state.saved.deadline;
+  await turn();
+  let calls=0, allow;
+  a.currentTime=10;a.pause();
+  a.play=()=>{calls++;return new Promise(resolve=>{allow=()=>{a.paused=false;resolve()}})};
+  refresh(10100);refresh(10200);refresh(10400);
+  assert.equal(calls,1);
+  assert.equal(a.currentTime,10);
+  assert.equal(state.saved.deadline,deadline);
+  assert.match(state.saved.interruptions[0],/paused unexpectedly/);
+  assert.equal(find('#pause,#replay,#enable-audio'),null);
+  allow();await turn();refresh(10600);
+  assert.equal(calls,1);
+  assert.equal(a.paused,false);
+  assert.equal(state.saved.interruptions.length,1);
+});
+
+check('an autoplay denial requires a gesture and retries only at the current test time',async t=>{
+  let calls=0;
+  const denied=()=>Object.assign(Error('Blocked'),{name:'NotAllowedError'});
+  const {tracks,refresh,find,state}=start(t,'listening',{elapsed:5500,play:()=>{
+    if(++calls<=2)return Promise.reject(denied());
+  }});
+  const deadline=state.saved.deadline;
+  await turn();refresh(8800);refresh(10200);
+  assert.equal(calls,1);
+  assert.equal(state.saved.brokenPart,undefined);
+  assert.equal(state.saved.interruptions.length,1);
+  const first=find('#enable-audio');
+  assert.ok(first);
+  assert.equal(first.getAttribute('aria-describedby'),'audio-reason');
+  assert.match(find('#audio-reason').textContent,/Playback blocked.*Time continues/);
+  assert.equal(find('#toast').hidden,true);
+  first.click();await turn();
+  assert.equal(calls,2);
+  refresh(17600);
+  first.click();
+  assert.equal(calls,2,'detached retry cannot restart playback');
+  find('#enable-audio').click();await turn();
+  assert.equal(calls,3);
+  assert.ok(Math.abs(tracks[0].currentTime-17.6)<.001);
+  assert.equal(tracks[0].paused,false);
+  assert.equal(find('#enable-audio,#pause,#replay'),null);
+  assert.equal(state.saved.interruptions.length,1);
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('a permission gesture cannot restart an expired part or break its successor',async t=>{
+  const calls=[];
+  const {tracks,at,refresh,find,state}=start(t,'listening',{play:i=>{
+    calls.push(i);
+    if(!i)return Promise.reject(Object.assign(Error('Blocked'),{name:'NotAllowedError'}));
+  }});
+  await turn();
+  const stale=find('#enable-audio');
+  assert.ok(stale);
+  at(TRACK+50);stale.click();refresh(TRACK+150);stale.click();
+  assert.deepEqual(calls,[0,1]);
+  assert.equal(tracks[1].paused,false);
+  assert.equal(find('#enable-audio'),null);
+  assert.equal(state.saved.interruptions.length,1);
+});
+
+check('a wall-clock deadline does not establish completion of the outgoing speech',t=>{
+  for(const complete of [false,true]){
+    const {tracks,refresh,state}=start(t,'listening');
+    Object.assign(tracks[0],{speechComplete:complete,ended:true,currentTime:450});
+    refresh(TRACK+50);
+    assert.deepEqual(state.saved.interruptions,complete?[]:['Audio gap between Part 1 and Part 2.']);
+    assert.equal(tracks[1].paused,false);
+  }
+});
+
+check('strict speech progress survives reload and cannot cross into the next part',t=>{
+  const restores=[];
+  const setup=tracks=>tracks.forEach((a,i)=>a.restoreProgress=p=>restores.push([i,p.completed,p.silentUntil]));
+  const ui=start(t,'listening',{setup});
+  ui.at(4600);
+  const done=ui.tracks[0].oncue;
+  assert.equal(typeof done,'function');
+  done({completed:1,silentUntil:5.3});
+  assert.deepEqual(ui.state.saved.speechProgress,{part:0,completed:1,silentUntil:5.3});
+  const reloaded=start(t,'listening',{setup,elapsed:5200,saved:ui.state.saved});
+  assert.deepEqual(restores,[[0,1,5.3]]);
+  reloaded.tracks[0].currentTime=450;
+  const stale=reloaded.tracks[0].oncue;
+  reloaded.refresh(TRACK+50);
+  stale({completed:2,silentUntil:11});
+  assert.deepEqual(restores,[[0,1,5.3]]);
+  assert.equal(reloaded.state.saved.speechProgress?.completed,1);
+  assert.ok(!start(t,'listening',{setup,mode:'practice'}).tracks[0].oncue);
+});
+
 check('a pending recovery from the previous track cannot stop the new track', async t => {
   const {tracks, refresh, find} = start(t, 'listening');
   let rejectOld;
@@ -404,6 +623,99 @@ check('ten and five minute warnings occur on the boundary, with a readable statu
     assert.equal(find('.timer.blink'), null);
     assert.equal(find('#time-alert').textContent, '');
   }
+});
+
+check('active dialogs announce only their own warnings without focus or deadline changes', t => {
+  for(const [skill,steps] of [['reading',['#options']],['writing',['#options','#fontsize']],
+    ['reading',['#options','#leave']],['writing',['#help']]]){
+    const {doc,find,state,refresh}=start(t,skill,{reduced:true});
+    const deadline=state.saved.deadline;
+    for(const selector of steps)find(selector).click();
+    const status=find('dialog[open] [role=status]');
+    assert.ok(status,steps.join(' → '));
+    if(find('#optBack')){
+      // A left and a right inset stretch the back button over the title.
+      assert.equal(doc.defaultView.getComputedStyle(find('#optBack')).right,'auto');
+    }
+    const focus=doc.activeElement;
+    for(const n of [10,5]){
+      const edge=HOUR-n*60000;
+      refresh(edge-1);
+      assert.equal(status.textContent,'');
+      refresh(edge+1200); // late renderer, still within the warning
+      assert.equal(status.textContent,n+' minutes remaining');
+      assert.notEqual(status.getAttribute('aria-live'),'off');
+      assert.equal(find('#time-alert').textContent,'');
+      assert.equal(doc.activeElement,focus);
+      assert.equal(state.saved.deadline,deadline);
+      refresh(edge+3000);
+      assert.equal(status.textContent,'');
+    }
+  }
+});
+
+check('changing dialogs carries a visible warning silently and never replays an expired one', async t => {
+  const {doc,find,at,refresh,state}=start(t,'reading');
+  const open=()=>find('dialog[open] [role=status]');
+  refresh(HOUR-600000);
+  assert.equal(find('#time-alert').textContent,'10 minutes remaining');
+  for(const selector of ['#options','#contrast','[data-choice=yellow]','#optBack','#leave']){
+    find(selector).click();
+    assert.equal(find('#time-alert').textContent,'');
+    assert.equal(open().textContent,'10 minutes remaining');
+    assert.equal(open().getAttribute('aria-live'),'off');
+  }
+  // Closing a replaced dialog can deliver its close event to the next dialog.
+  find('dialog').dispatchEvent(new doc.defaultView.Event('close'));
+  refresh(HOUR-597000);
+  assert.equal(open().textContent,'');
+  refresh(HOUR-300000);
+  assert.equal(open().textContent,'5 minutes remaining');
+  assert.notEqual(open().getAttribute('aria-live'),'off');
+  find('[data-close]').click();
+  await new Promise(resolve=>doc.defaultView.setTimeout(resolve,0));
+  assert.equal(find('dialog [role=status]'),null);
+  assert.equal(find('#time-alert').textContent,'');
+  assert.ok(find('.timer.blink'));
+  at(HOUR-296900); // open before the next timer pulse
+  find('#help').click();
+  assert.equal(open().textContent,'');
+  refresh(HOUR);
+  assert.equal(find('dialog').open,false);
+  assert.equal(state.results.length,1);
+  assert.equal(state.discarded,false);
+});
+
+check('a suspended renderer skips expired modal warnings and practice pause clears the live status', t => {
+  const {find,refresh}=start(t,'reading',{mode:'practice'});
+  find('#submit').click();
+  refresh(HOUR-596900);
+  assert.equal(find('dialog [role=status]').textContent,'');
+  refresh(HOUR-300000);
+  assert.equal(find('dialog [role=status]').textContent,'5 minutes remaining');
+  find('[data-close]').click();
+  find('#pause').click();
+  assert.equal(find('#dialog-time-alert'),null);
+  assert.equal(find('dialog [role=status]'),find('#pause-save'));
+  assert.equal(find('#pause-save').dataset.state,'saved');
+  assert.equal(find('#time-alert').textContent,'');
+  assert.equal(find('.timer.blink'),null);
+  find('#resume').click();
+  assert.equal(find('#time-alert').textContent,'');
+});
+
+check('a deadline jump clears an active modal warning and retires the exam listener', t => {
+  const {doc,find,refresh,state}=start(t,'writing');
+  find('#help').click();
+  refresh(HOUR-300000);
+  assert.equal(find('dialog [role=status]').textContent,'5 minutes remaining');
+  refresh(HOUR);
+  assert.equal(state.results.length,1);
+  assert.equal(find('dialog').open,false);
+  assert.equal(find('dialog [role=status]')?.textContent||'','');
+  assert.equal(find('.timer.blink'),null);
+  doc.defaultView.UI.modal('<h2>Outside the test</h2>');
+  assert.equal(find('dialog [role=status]'),null);
 });
 
 check('reopening restores both panes at the last checkpoint even without a part switch', t => {
@@ -528,4 +840,444 @@ check('a native clock check picks up a missed warning and locks the deadline exa
   assert.equal(state.results.length,1);
   assert.equal(state.results[0].results[0].elapsed,3600);
   assert.equal(state.results[0].results[0].answers[1],'A saved response.');
+});
+
+check('pending play, stalled seek and a current AbortError allow one forward gesture',async t=>{
+  for(const kind of ['pending','seeking','abort']){
+    let rejectOld,calls=0;
+    const {tracks,refresh,find,state}=start(t,'listening',{play:()=>{
+      ++calls;
+      if(calls===1&&kind!=='seeking')return new Promise((_,reject)=>{rejectOld=reject});
+    }});
+    const a=tracks[0],deadline=state.saved.deadline;
+    if(kind==='seeking')a.seeking=true;
+    else a.pause();
+    refresh(100);
+    if(kind==='abort')rejectOld(Object.assign(Error('Playback cancelled'),{name:'AbortError'}));
+    await turn();refresh(4000);refresh(30000);
+    assert.equal(calls,1);
+    assert.equal(state.saved.brokenPart,undefined,kind);
+    assert.ok(find('#enable-audio'),kind);
+    assert.equal(state.saved.interruptions.length,1);
+    a.seeking=false;
+    find('#enable-audio').click();
+    if(kind==='pending')rejectOld(Error('late rejection'));
+    await turn();refresh(30200);
+    assert.equal(calls,2);
+    assert.equal(a.currentTime,30);assert.equal(a.paused,false);
+    assert.equal(state.saved.deadline,deadline);
+    assert.equal(find('#enable-audio'),null);
+  }
+});
+
+check('a pending start that reports unpaused cannot manufacture progress via repeated seeks',async t=>{
+  let release,calls=0;
+  const {tracks,refresh,state,find}=start(t,'listening',{play:()=>{
+    if(++calls===1)return new Promise(resolve=>{release=resolve});
+  }});
+  const a=tracks[0],deadline=state.saved.deadline;
+  assert.equal(a.paused,false);
+  for(let ms=200;ms<=30000;ms+=200)refresh(ms);
+  assert.equal(a.currentTime,0);
+  assert.equal(calls,1);
+  assert.equal(a.paused,true);
+  assert.ok(find('#enable-audio'));
+  assert.deepEqual(state.saved.interruptions,['Playback stalled in Part 1. The clock continued.']);
+  release();await turn();refresh(30200);
+  assert.equal(calls,1);
+  find('#enable-audio').click();await turn();
+  assert.ok(Math.abs(a.currentTime-30.2)<.001);
+  assert.equal(calls,2);assert.equal(state.saved.deadline,deadline);
+});
+
+check('native pulses can align the next check to a part boundary without moving its deadline',t=>{
+  const {doc,at,send,tracks,state}=start(t,'full');
+  const deadline=state.saved.deadline;
+  const pulse=ms=>{
+    at(ms);
+    const detail={};
+    send(doc.defaultView,'oirp-clock',{detail});
+    return detail.nextIn;
+  };
+  tracks[0].currentTime=449.38;
+  assert.ok(Math.abs(pulse(TRACK-620)-.62)<.001);
+  tracks[0].currentTime=450;tracks[0].ended=true;
+  assert.equal(pulse(TRACK+42),undefined);
+  assert.equal(tracks[1].currentTime,0,'a fresh track must start at its first sample');
+  assert.equal(state.saved.deadline,deadline);
+  assert.deepEqual(state.saved.interruptions,[]);
+  const reopened=start(t,'full',{elapsed:TRACK+42});
+  assert.ok(Math.abs(reopened.tracks[1].currentTime-.042)<.001,'reopen must still seek to elapsed time');
+});
+
+check('a media pause wakes a throttled test immediately, then repeated failures wait for a gesture',async t=>{
+  let plays=0;
+  const {tracks,at,find,state,refresh}=start(t,'listening',{play:()=>{plays++}});
+  const a=tracks[0],deadline=state.saved.deadline;
+  await turn();at(5200);a.currentTime=5;a.pause();
+  const stale=a.onpause;
+  assert.equal(typeof stale,'function');
+  stale();await turn();
+  assert.equal(plays,2);
+  assert.equal(a.currentTime,5);
+  assert.equal(a.paused,false);
+  assert.match(state.saved.interruptions[0],/paused unexpectedly/);
+  at(5300);a.pause();a.onpause();await turn();
+  assert.ok(find('#enable-audio'));
+  refresh(12000);stale();
+  assert.equal(plays,2);
+  find('#enable-audio').click();await turn();
+  assert.equal(plays,3);assert.equal(a.currentTime,12);
+  assert.equal(state.saved.deadline,deadline);
+  a.currentTime=450;a.ended=true;at(TRACK+20);a.onended();
+  assert.equal(tracks[1].paused,false);
+  stale();await turn();
+  assert.equal(a.paused,true);
+  assert.equal(plays,4);
+});
+
+check('a retired WebKit player cannot become audible beside the new part on foregrounding',t=>{
+  const {tracks,refresh,state}=start(t,'listening');
+  const first=tracks[0],second=tracks[1],deadline=state.saved.deadline;
+  first.currentTime=450;first.ended=true;first.muted=false;second.muted=false;
+  refresh(TRACK+20);
+  assert.equal(first.muted,true);
+  assert.equal(second.muted,false);
+  for(const event of ['onplay','onplaying']){
+    first.ended=false;first.paused=false;
+    first[event]();
+    assert.equal(first.paused,true);
+    assert.equal(second.paused,false);
+    assert.equal(second.currentTime,0);
+  }
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('a playing media element can finish a short tail without cutting the next intro or extending the check',async t=>{
+  const {tracks,refresh,at,state,find}=start(t,'listening');
+  const first=tracks[0],deadline=state.saved.deadline;
+  await turn();
+  Object.assign(first,{readyState:4,currentTime:449.65,played:{length:1}});
+  refresh(TRACK+40);
+  assert.equal(first.paused,false);
+  assert.equal(tracks[1].paused,true);
+  at(TRACK+400);
+  first.currentTime=450;first.ended=true;first.onended();
+  assert.equal(first.paused,true);
+  assert.equal(tracks[1].currentTime,0);
+  assert.equal(tracks[1].paused,false);
+  assert.deepEqual(state.saved.interruptions,[]);
+  for(let i=1;i<3;i++){tracks[i].currentTime=450;refresh((i+1)*TRACK)}
+  // A natural WKWebView run reached the answer-check boundary here.
+  Object.assign(tracks[3],{readyState:4,currentTime:448.748387,played:{length:1}});
+  await turn();
+  refresh(TRACK*4);
+  assert.equal(tracks[3].paused,false);
+  assert.match(find('#soundstatus').textContent,/Part 4/);
+  at(TRACK*4+1252);
+  tracks[3].currentTime=450;tracks[3].ended=true;tracks[3].onended();
+  assert.equal(tracks[3].paused,true);
+  assert.match(find('#soundstatus').textContent,/Check your answers/);
+  assert.match(find('#toast').textContent,/01:59/);
+  assert.deepEqual(state.saved.interruptions,[]);
+  assert.equal(state.saved.deadline,deadline);
+  refresh(LISTENING);
+  assert.equal(state.results[0].results[0].completedAt,deadline);
+});
+
+check('a stalled final tail is recorded once and never delays submission',async t=>{
+  const {tracks,refresh,state,find}=start(t,'listening',{elapsed:3*TRACK});
+  await turn();
+  Object.assign(tracks[3],{readyState:4,currentTime:449.78,played:{length:1}});
+  refresh(4*TRACK);
+  assert.equal(tracks[3].paused,false);
+  refresh(4*TRACK+1800);
+  assert.equal(tracks[3].paused,true);
+  assert.match(find('#soundstatus').textContent,/Check your answers/);
+  refresh(4*TRACK+2500);
+  refresh(LISTENING);
+  assert.deepEqual(state.results[0].interruptions,['Audio gap between Part 4 and the answer check.']);
+  assert.equal(state.results[0].results[0].elapsed,1920);
+});
+
+check('losing a short tail at the decoder handoff limit is recorded even within drift tolerance',async t=>{
+  for(const [position,delay,ranges] of [[449.8,1400,true],[448.4,0,true],[449.75,0,false]]){
+    const {tracks,refresh,state}=start(t,'listening');
+    await turn();
+    Object.assign(tracks[0],{readyState:4,currentTime:position,played:ranges?{length:1}:undefined});
+    refresh(TRACK+delay);
+    assert.ok(tracks[0].paused&&!tracks[1].paused);
+    assert.ok(Math.abs(tracks[1].currentTime-delay/1000)<.01);
+    refresh(TRACK+delay+100);
+    assert.deepEqual(state.saved.interruptions,['Audio gap between Part 1 and Part 2.']);
+  }
+});
+
+check('a decoder that stalls in the last few frames cannot hold up the next part',async t=>{
+  const {tracks,refresh,state}=start(t,'listening');
+  await turn();
+  const deadline=state.saved.deadline;
+  Object.assign(tracks[0],{readyState:4,currentTime:449.85,played:{length:1}});
+  refresh(TRACK+10);
+  assert.equal(tracks[1].paused,true);
+  refresh(TRACK+1900);
+  assert.equal(tracks[0].paused,true);
+  assert.equal(tracks[1].paused,false);
+  assert.ok(Math.abs(tracks[1].currentTime-1.9)<.001);
+  assert.deepEqual(state.saved.interruptions,['Audio gap between Part 1 and Part 2.']);
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('a delayed boundary pulse or a queued WebKit end cannot replay the preceding part',async t=>{
+  for (const early of [true,false]){
+    const calls=[];
+    const {tracks,at,state}=start(t,'listening',{play:i=>{calls.push(i)}});
+    await turn();
+    const prior=tracks[0];
+    Object.assign(prior,{currentTime:450,readyState:4,played:{length:1},paused:true,ended:false});
+    if(early){
+      at(TRACK-1);prior.onpause();
+      assert.deepEqual(calls,[0]);
+    }
+    at(TRACK+400);prior.ended=true;prior.onended();
+    assert.deepEqual(calls,[0,1]);
+    assert.equal(tracks[1].currentTime,0);
+    assert.deepEqual(state.saved.interruptions,[]);
+  }
+});
+
+check('a blocked player stays silent on foregrounding until a valid gesture rejoins the live position',async t=>{
+  for (const muted of [false,true]){
+    let attempts=0;
+    const {tracks,refresh,find,state}=start(t,'listening',{
+      setup:items=>{items[0].muted=muted},
+      play:()=>{if(!attempts++)return Promise.reject(Object.assign(Error(),{name:'NotAllowedError'}))}
+    });
+    const deadline=state.saved.deadline,a=tracks[0];
+    await turn();refresh(8100);
+    assert.equal(a.muted,true);
+    for(const kind of ['onplay','onplaying']){
+      a.paused=false;a[kind]();assert.equal(a.paused,true);
+    }
+    find('#enable-audio').click();await turn();
+    assert.equal(a.muted,muted);
+    assert.equal(a.paused,false);
+    assert.ok(Math.abs(a.currentTime-8.1)<.001);
+    assert.equal(attempts,2);
+    assert.equal(state.saved.deadline,deadline);
+  }
+});
+
+check('a hidden Listening pane cannot overwrite scroll during an automatic part change in review',t=>{
+  const {find,tracks,send,refresh,state}=start(t,'listening');
+  const deadline=state.saved.deadline;
+  find('[data-nav="8"]').click();
+  find('#right').scrollTop=270;
+  find('#check').click();
+  // A browser reports zero for a pane while display:none is in force.
+  find('#right').scrollTop=0;
+  send(find('#right'),'scroll');
+  tracks[0].currentTime=450;tracks[0].ended=true;
+  refresh(TRACK+20);
+  assert.ok(find('#review-page'));
+  assert.equal(state.saved.part,1);
+  assert.deepEqual(state.saved.scroll[0],[0,270]);
+  assert.equal(state.saved.deadline,deadline);
+  assert.deepEqual(state.saved.interruptions,[]);
+  assert.equal(tracks[1].paused,false);
+  find('#review-back').click();
+  find('[data-part="0"]').click();
+  assert.equal(find('#right').scrollTop,270);
+  assert.equal(tracks[1].paused,false);
+});
+
+for (const action of ['drop','ArrowRight','select','Backspace']) {
+  for (const delta of [-1,0]) check('word bank '+action+' at '+delta+' ms relative to expiry is atomic',t=>{
+    const ui=start(t,'full',{original:true}),end=LISTENING+HOUR;
+    ui.refresh(end-1000);
+    ui.find('[data-part="1"]').click();
+    assert(ui.find('.q-tokens'));
+    for(const [n,value] of [[24,'A'],[25,'B']]){
+      const field=ui.find('[data-q="'+n+'"] select');
+      field.value=value;ui.send(field,'change');
+    }
+    const grip=ui.find('[data-q="24"] .q-grip'),select=ui.find('[data-q="24"] select');
+    const target=ui.find('[data-q="25"] .q-drop');
+    const dataTransfer={types:[],setData(type){this.types.push(type)}};
+    if(action==='drop'){
+      ui.send(grip,'dragstart',{dataTransfer});
+      assert(ui.send(target,'dragover',{dataTransfer}).defaultPrevented);
+    }
+    ui.at(end+delta);
+    // A successful write can itself span the deadline.
+    ui.state.onSave=s=>{if(s.section==='reading'&&s.answers[24]!=='A')ui.at(end+1)};
+    if(action==='drop'){
+      ui.send(target,'drop',{dataTransfer});ui.send(grip,'dragend',{dataTransfer});
+    }else if(action==='select'){
+      select.value='C';ui.send(select,'change');
+    }else ui.send(grip,'keydown',{key:action});
+    ui.refresh(end+25);
+    const accepted={drop:{24:'',25:'A'},ArrowRight:{24:'',25:'B',26:'A'},
+      select:{24:'C',25:'B'},Backspace:{24:'',25:'B'}};
+    const verify=()=>{
+      const s=ui.state.saved;
+      assert.equal(s.section,'writing');assert.equal(s.results.length,2);
+      assert.deepEqual(s.results[1].answers,delta===0?{24:'A',25:'B'}:accepted[action]);
+      assert.deepEqual(s.answers,{});assert.equal(s.focus,1);
+    };
+    verify();select.value='D';ui.send(select,'change');ui.send(grip,'keydown',{key:'ArrowLeft'});verify();
+  });
+}
+
+check('an in-progress paper from before word banks retains its controls and repeated answers through recovery',t=>{
+  const prior=start(t,'reading',{original:true});
+  prior.find('[data-part="1"]').click();
+  const old=prior.state.saved;
+  delete old.bankVersion;
+  old.answers={24:'A',25:'A'};
+  const ui=start(t,'reading',{saved:old,original:true,elapsed:4000});
+  assert.equal(ui.find('.q-tokens'),null);
+  const fields=n=>ui.find('[data-q="'+n+'"] select');
+  assert.equal(fields(24).value,'A');assert.equal(fields(25).value,'A');
+  fields(26).value='A';ui.send(fields(26),'change');
+  assert.deepEqual(ui.state.saved.answers,{24:'A',25:'A',26:'A'});
+  assert.equal(ui.state.saved.deadline,old.deadline);
+});
+
+check('reading arrows revisit the start of a passage without losing the Part tab bookmark',t=>{
+  const {find,send,state}=start(t,'reading');
+  const deadline=state.saved.deadline;
+  const offsets=()=>['#left','#right'].map(id=>find(id).scrollTop);
+  const scroll=(left,right)=>{
+    find('#left').scrollTop=left;find('#right').scrollTop=right;
+    send(find('#left'),'scroll');send(find('#right'),'scroll');
+  };
+  const cross=()=>{
+    find('[data-part="0"]').click();
+    find('[data-nav="13"]').click();find('#next').click();
+    assert.deepEqual(offsets(),[0,0]);
+    assert.equal(state.saved.focus,14);
+  };
+  find('[data-part="1"]').click();scroll(201,846);
+  cross();
+  find('#prev').click();
+  find('[data-part="1"]').click();
+  assert.deepEqual(offsets(),[201,0]);
+  cross();scroll(133,326);scroll(0,196);
+  find('[data-part="0"]').click();find('[data-part="1"]').click();
+  assert.deepEqual(offsets(),[0,196],'a new manual scroll supersedes the earlier bookmark');
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('last Reading arrow honours the deadline even when the timer callback is late',t=>{
+  const {find,at,state,doc}=start(t,'full');
+  at(LISTENING);
+  doc.defaultView.dispatchEvent(new doc.defaultView.Event('focus'));
+  find('[data-part="2"]').click();find('[data-nav="40"]').click();
+  const end=LISTENING+HOUR;
+  at(end-1);find('#next').click();assert.ok(find('#review-page'));
+  assert.equal(state.saved.results.length,1);
+  find('#prev').click();at(end);
+  find('#next').click();
+  assert.equal(find('#review-page'),null);
+  assert.ok(find('#essay'));
+  assert.equal(state.saved.results.length,2);
+  assert.equal(state.saved.results[1].expired,true);
+  assert.equal(state.saved.section,'writing');
+  assert.equal(state.saved.deadline,state.saved.startedAt+end+HOUR);
+});
+
+check('a previous Reading passage stays bookmarked across reload but is absent from submitted answers',t=>{
+  const ui=start(t,'reading');
+  delete ui.state.saved.passageBookmarks;
+  const resume=(saved,elapsed)=>start(t,'reading',{elapsed,saved:JSON.parse(JSON.stringify(saved))});
+  const legacy=resume(ui.state.saved,500);
+  legacy.find('[data-part="1"]').click();
+  legacy.find('#left').scrollTop=201;
+  legacy.find('[data-part="0"]').click();
+  legacy.find('[data-nav="13"]').click();legacy.find('#next').click();
+  assert.equal(legacy.find('#left').scrollTop,0);
+  legacy.find('#prev').click();
+  const reopened=resume(legacy.state.saved,900);
+  reopened.find('[data-part="1"]').click();
+  assert.equal(reopened.find('#left').scrollTop,201);
+  assert.equal(reopened.state.saved.deadline,ui.state.saved.deadline);
+  reopened.refresh(HOUR);
+  assert.equal('passageBookmarks' in reopened.state.results[0].results[0],false);
+});
+
+check('leaving a page retires the player and its clock even if focus or visibility events arrive later',async t=>{
+  let plays=0;
+  const u=start(t,'full',{elapsed:12000,play(){plays++}});
+  await turn();
+  assert.equal(plays,1);
+  const old=structuredClone(u.state.saved);
+  u.send(u.doc.defaultView,'pagehide');
+  assert.equal(u.tracks[0].paused,true);
+  u.refresh(15000);u.send(u.doc,'visibilitychange');u.refresh(TRACK+1000);
+  assert.equal(plays,1);
+  assert.deepEqual(u.state.saved,old);
+});
+
+check('a hard playback failure follows the next part only when the candidate was following the recording',async t=>{
+  for(const browsing of [false,true]){
+    const u=start(t,'full',{elapsed:TRACK-2000});
+    await turn();
+    const deadline=u.state.saved.deadline;
+    if(browsing)u.find('[data-part="2"]').click();
+    u.tracks[0].onerror(Error('fixture decoder failed'));
+    u.refresh(TRACK+1000);
+    assert.equal(u.find('#soundstatus').textContent,'Audio · Part 2');
+    assert.equal(u.find('#section-name').textContent,browsing?'Part 3':'Part 2');
+    assert.equal(u.state.saved.part,browsing?2:1);
+    assert.equal(u.state.saved.deadline,deadline);
+    assert.equal(u.tracks[1].paused,false);
+    assert.equal(u.state.saved.interruptions.length,1);
+  }
+});
+
+check('reopening after an audio boundary remembers whether the candidate was following or browsing',t=>{
+  for(const browsing of [false,true]){
+    const u=start(t,'full',{elapsed:TRACK-2000});
+    if(browsing)u.find('[data-part="2"]').click();
+    const saved=structuredClone(u.state.saved),deadline=saved.deadline;
+    const r=start(t,'full',{elapsed:TRACK+1000,saved});
+    assert.equal(r.find('#section-name').textContent,browsing?'Part 3':'Part 2');
+    assert.equal(r.state.saved.deadline,deadline);
+    assert.equal(r.tracks[1].currentTime,1);
+    assert.equal(r.tracks[0].paused,true);
+  }
+});
+
+check('versioned Web practice restores a confirmed cue once and explicitly replaying clears it',async t=>{
+  const restored=[];
+  const setup=list=>list.forEach((a,i)=>{
+    a.speechPlan=2;a.restoreProgress=mark=>restored.push([i,mark.completed]);
+  });
+  const u=start(t,'listening',{mode:'practice',setup});
+  u.at(4500);
+  u.tracks[0].oncue({completed:1,silentUntil:4.9});
+  const r=start(t,'listening',{setup,saved:u.state.saved,elapsed:5000});
+  assert.deepEqual(restored,[[0,1]]);
+  const old=r.tracks[0].oncue;
+  r.find('#pause').click();r.refresh(5700);r.find('#resume').click();
+  assert.deepEqual(restored,[[0,1]],'in-memory pause keeps the live speech cursor');
+  r.find('#replay').click();await turn();
+  old({completed:2,silentUntil:8});
+  assert.equal(r.state.saved.speechProgress,undefined);
+  assert.equal(r.tracks[0].currentTime,0);
+  assert.deepEqual(restored,[[0,1]]);
+});
+
+check('strict writing accepts platform CRLF for a local paragraph break only',t=>{
+  const ui=start(t,'writing'),field=ui.find('#essay');
+  field.value='First line.\n\nSecond line. ';
+  ui.send(field,'input');field.select();ui.send(field,'copy');
+  ui.find('#next').click();
+  const target=ui.find('#essay'),paste=text=>ui.send(target,'paste',{clipboardData:{getData:()=>text}}).defaultPrevented;
+  assert.equal(paste('First line.\r\n\r\nSecond line. '),false);
+  assert.equal(paste('First line.\n\nSecond line. '),false);
+  for(const text of ['First line.\r\rSecond line. ','First line.\r\nSecond line. ','First line.\n\nSecond line.',
+    'First Line.\r\n\r\nSecond line. ','First line.\n\nSecond line. \n','',undefined])assert.equal(paste(text),true);
+  assert.equal(ui.send(target,'paste',{}).defaultPrevented,true);
 });

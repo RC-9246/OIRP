@@ -75,6 +75,39 @@ domTest('nineteen question types, keyed answers, source labels and manual number
   assert.deepEqual([...groups[1].items[0].key],['Saturday','Sat']);
   assert.equal(el('[data-ed-tab="reading"]').getAttribute('aria-pressed'),'true');
 });
+domTest('renumber swaps question and key references once, preserving printed page notes and gap explanations',async t=>{
+  const items=[{n:2,row:['Boatyard','___'],key:['salt']},{n:3,row:['Garden','___'],key:[]}];
+  const groups=[{kind:'short',items:[{n:1}]},{kind:'table',columns:['Site','Material'],items}];
+  const fixed=['reading.part1','reading.part1.title','reading.30.key','reading.3.key.extra','reading.2 note',
+    'listening.3.key','speaking.intro.2','writing.2','image:map'];
+  const refs=['reading.2','reading.2.key','reading.3','reading.3.key','reading.3.key',...fixed];
+  const sources=refs.map((ref,i)=>({ref,page:String(i+1),note:'Printed as '+ref}));
+  const prose=['Check reading.3.key','image:map — see reading.3','reading.2 is printed on page 3',
+    'reading.3.key.extra — query','reading.30.key — check','listening.3.key — check'];
+  const draft={format:'oirp-draft',version:1,paper:{version:1,id:'garden',title:'Garden',track:'Academic',
+    reading:[{groups}]},sources,missing:['reading.3.key — page 3, reading.3.key','reading.2: check row 2','reading.2.key',...prose]};
+  const {saved,action,tab,el}=setup(t,{draft});
+  tab('reading');action('group',1);action('move-question',1);action('renumber');action('confirm');await tick();
+  action('save');await tick();
+  const out=JSON.parse(JSON.stringify(saved[0]));
+  assert.deepEqual(out.paper.reading[0].groups[1].items,[{...items[1],n:2},{...items[0],n:3}]);
+  const expected=['reading.3','reading.3.key','reading.2','reading.2.key','reading.2.key',...fixed];
+  assert.deepEqual(out.sources,sources.map((src,i)=>({...src,ref:expected[i]})));
+  assert.deepEqual(out.missing,['reading.2.key — page 3, reading.3.key','reading.3: check row 2','reading.3.key',...prose]);
+  assert.match(el('.pe-item .pe-note').textContent,/reading\.2\.key · 4 · Printed as reading\.3\.key/);
+});
+domTest('renumber leaves duplicate old numbers unresolved across parts and remaps unique listening gaps',async t=>{
+  const listening=[[7],[7,1]].map(numbers=>({groups:[{kind:'note',items:numbers.map(n=>({n}))}]}));
+  const refs=['listening.7','listening.7.key','listening.1','listening.1.key','listening.part1','reading.1'];
+  const draft={format:'oirp-draft',version:1,paper:{version:1,id:'sound',title:'Sound',track:'Academic',listening},
+    sources:refs.map(ref=>({ref,page:'1',note:''})),missing:refs.map(ref=>ref+'：原稿待核对')};
+  const {saved,action,tab}=setup(t,{zh:true,draft});
+  tab('listening');action('renumber');action('confirm');await tick();action('save');await tick();
+  const out=JSON.parse(JSON.stringify(saved[0]));
+  const expected=['listening.7','listening.7.key','listening.3','listening.3.key','listening.part1','reading.1'];
+  assert.deepEqual(out.sources.map(src=>src.ref),expected);
+  assert.deepEqual(out.missing,expected.map(ref=>ref+'：原稿待核对'));
+});
 domTest('confirmed cancel and rejected save preserve draft without changing original',async t=>{
   const {editor,input,cancelled,action,field,fill,root}=setup(t,{onSave:async()=>{throw Error('Disk full')}});
   fill('title','Working copy');action('save');await tick();

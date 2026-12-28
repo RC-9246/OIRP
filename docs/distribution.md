@@ -6,6 +6,8 @@ OIRP is independent, unofficial practice software with no affiliation to the IEL
 
 **Source and redistribution.** For a [GPL-3.0-only](../LICENSE) build, download **Source code (zip)** or **Source code (tar.gz)** from the [same release tag](https://github.com/RC-9246/OIRP/releases) as the kit. This includes [build instructions](../CONTRIBUTING.md), installation scripts and [packaging tools](../.github/scripts/kit.py). When offering binaries for download, preserve the [notices](../NOTICE.md) and offer the complete corresponding source, including any changes and build scripts, alongside them at no extra charge. A newer branch may differ from your build.
 
+**Local previews.** From a reviewed Git checkout with no tracked changes, run `python3 .github/scripts/local_kits.py ../oirp-preview` with a new destination. The command archives HEAD and builds the Web and Apple silicon kits from that archive. It includes all committed files, so review them before sharing. Keep `OIRP-source.zip` and its checksum with both kits. The About dialog and offline notices show its commit and SHA-256. Extract `OIRP-source` beside the desktop kit's `OIRP` folder for document links. Serve only the Web kit's separate `OIRP` folder.
+
 ## Verify and install
 
 Download the ZIP and its matching `.zip.sha256` file from the same release into a new folder. From that folder run the command for your system. For Web, substitute `OIRP-web.zip`. If the digest differs, stop. A matching hash checks the file contents only. Keep OS security checks enabled.
@@ -29,6 +31,8 @@ If the alpha.4 Mac installer stops during synthesis, quit that installer and ext
 
 ## Back up and update
 
+If a result is still saving, leave the window open. A failed or delayed write leaves an indication in **Results**. Export the current answers before quitting if you cannot confirm a save. Reopening can only recover the most recent successful write. A storage retry sends nothing to a scoring service. When deleting an attempt, check that the row disappears. If deletion fails the row remains available for another try.
+
 Finish any active attempt first. Open each **Results** entry and use **Export JSON**. Save wanted clips separately with **Save WAV** before quitting or reloading. Check that the exports open. Reports can include answers and keys. They omit audio, settings and notes and cannot restore an attempt. Keep private copies outside the application and server folders.
 
 - **Desktop** — quit, then back up `Library/`, `session.json` and the previous `paper.json` together if present in the profile below. Protect these readable files. Keep the old application and install the new version in a fresh folder. Open just the new copy and check past results, selected paper and audio. Both versions use the same profile. A previous single paper can migrate. Older builds cannot read the new library. Restore a matching backup for rollback. If loading fails, retain the backup and current files and avoid overwriting either.
@@ -48,6 +52,8 @@ OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关�
 
 **源码与再分发。** 使用 [GPL-3.0-only](../LICENSE) 版本时，请在[发行页](https://github.com/RC-9246/OIRP/releases)找到安装包对应的标签，下载 **Source code (zip)** 或 **Source code (tar.gz)**，其中包含[构建说明](../CONTRIBUTING.md)、安装脚本和[打包工具](../.github/scripts/kit.py)。若提供二进制包下载，请保留[许可及归属声明](../NOTICE.md)，并在同一下载处提供完整对应源码，包括所做的修改及构建脚本，不另收费。最新分支可能与该版本不同。
 
+**本地预览。** 在已审核且没有未提交修改的 Git 工作树中运行 `python3 .github/scripts/local_kits.py ../oirp-preview`，指定一个新目录。命令将当前提交的全部文件归档，并用该归档生成 Web 和 Apple 芯片 Mac 安装包。分享前请审核已提交文件，并将 `OIRP-source.zip` 及其校验文件一同提供。关于窗口和离线声明会显示提交号与源码包 SHA-256。请将 `OIRP-source` 解压到桌面套件 `OIRP` 文件夹旁，方便打开文档链接。启动 Web 服务时，只在单独解压的 Web 套件 `OIRP` 目录运行。
+
 ### 安装和首次运行
 
 在[同一版本](https://github.com/RC-9246/OIRP/releases)下载 ZIP 及对应的 `.zip.sha256` 文件，在下载目录执行[上方校验命令](#verify-and-install)。校验 Web 包时替换成 `OIRP-web.zip`。摘要只用来核对文件内容。若不一致请停止安装，保留系统安全保护。
@@ -56,6 +62,7 @@ OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关�
 - **Mac 语音生成**　如果 Alpha.4 在合成听力时卡住，请停止该次安装，把新版解压到新目录再运行。Alpha.5 起逐句生成，每句限时 25 秒，超时或临时故障只重试一次。仍失败请核对四种系统语音、可用空间与终端提示。无需删除试卷或答卷。
 - **Windows x64**　使用受支持的 64 位 Windows 桌面系统，准备英语 SAPI 桌面语音及 [WebView2 Evergreen Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)。完整解压后打开 `OIRP\OIRP.exe`，保留同目录的文件。程序未签名，自带 .NET 10。首次启动生成四段 WAV，若失败请检查英语语音并重新打开。
 - **Web**　在桌面浏览器中联网打开[网页版](https://rc-9246.github.io/OIRP/app/)，或只在解压出的 `OIRP` 目录运行 `python3 -m http.server 8765 --bind 127.0.0.1`。Windows 可用 `py -3` 替换 `python3`。打开[本机入口](http://127.0.0.1:8765/app/)，等页脚出现 **App cached** 后先试一次离线刷新。用 Ctrl+C 关闭本机服务。私人文件应另存。内置听力需浏览器认定的本地英语语音。录音需要 HTTPS 或回环地址、麦克风授权及 AudioWorklet。[浏览器限制](web.md)
+- **成绩保存**　如果仍在等待确认，请保持窗口开启。写入失败时，成绩记录会保留提示，点重试只重新写入本机。如仍未确认，请在关闭前导出当前答案和要保留的录音。重新打开只能恢复最后一次成功写入的内容。删除成绩后请确认记录已消失，若提示未删除，可再次操作。
 
 请仅打开一个实例。选 **练习模式 → 听力 → 耳机试音**，再单独进入**口语**试录、回放。可用内置原创卷 *Harbour* 或在[题库](library.md)中导入自备的授权试卷（JSON 最高 160 MiB）。预览并保存后，逐项核对四科、答案和音轨，再确认用于严格考试。请另存原卷。
 

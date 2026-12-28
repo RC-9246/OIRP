@@ -17,9 +17,11 @@ window.nativeCall=async(op,params)=>{
   return native(op,params);
 };
 const tracks=[],timeline=[],warnings=[],playEvents=[];
+// Only the isolated runner that creates its own all-zero WAVs sets this.
+const digitalSilence=typeof oirpSilentFixture!=='undefined'&&oirpSilentFixture===true;
 const play=HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play=function(){
-  this.muted=true;
+  if(!digitalSilence)this.muted=true;
   if(!tracks.includes(this))tracks.push(this);
   playEvents.push([tracks.indexOf(this)+1,this.playbackRate]);
   return play.call(this);
@@ -31,7 +33,11 @@ await seen('#play-once');
 const start=Date.now(),elapsed=()=>Date.now()-start;
 click('#play-once');
 type('[data-q="1"] input','Kelton');click('#flag');
-let last='',peak=[],maxGap=0,prev=start;
+let last='',peak=[],maxGap=0,prev=start,lastCheckpoint=-60000;
+const playedRanges=()=>tracks.map(track=>{
+  const ranges=track.played;
+  return Array.from({length:ranges.length},(_,i)=>[ranges.start(i),ranges.end(i)]);
+});
 while(!find('[data-rv-skill="writing"]')){
   expect(elapsed()<9160000,'Wall clock exceeded budget');
   const current=Date.now();maxGap=Math.max(maxGap,current-prev);prev=current;
@@ -39,7 +45,8 @@ while(!find('[data-rv-skill="writing"]')){
   expect(!find('#submit,#pause,#replay'),'Strict controls changed');
   const key=skill==='listening'?'audio-'+(find('#soundstatus').textContent.includes('Check')?5:tracks.length):skill;
   for(let i=0;i<tracks.length;i++)peak[i]=Math.max(peak[i]||0,tracks[i].currentTime);
-  if(key&&last!==key){
+  const phaseChanged=key&&last!==key;
+  if(phaseChanged){
     timeline.push([key,elapsed()]);last=key;
     if(skill==='reading'){click('[data-nav="7"]');type('[data-q="7"] input','pencil')}
     if(skill==='writing'){
@@ -50,6 +57,15 @@ while(!find('[data-rv-skill="writing"]')){
   }
   const alert=find('#time-alert')?.textContent;
   if(alert&&warnings.at(-1)?.[1]!==alert)warnings.push([skill,alert,elapsed()]);
+  // A power interruption must not erase hours of observations. This is
+  // interim evidence only. Do not copy the session or the candidate's text.
+  if(phaseChanged||elapsed()-lastCheckpoint>=60000){
+    lastCheckpoint=elapsed();
+    const active=JSON.parse(await native('load')).active;
+    const partial={complete:false,duration:lastCheckpoint,timeline,warnings,peak,
+      played:playedRanges(),maxGap,playEvents,interruptions:active?.interruptions?.length??null};
+    await native('clockCheckpoint',{data:JSON.stringify(partial)});
+  }
   await wait(300);
 }
 const duration=elapsed();
@@ -65,12 +81,10 @@ expect(results[0].report.raw===1&&results[1].report.raw===1,'Marking');
 expect(results[0].flags.includes(1)&&results[0].answers[1]==='Kelton'&&results[1].answers[7]==='pencil','Answers and flag');
 expect(results[2].answers[1]==='The chart shows a change in usage.'&&
   results[2].answers[2]==='Public space can connect neighbours.','Writing retention');
-const played=tracks.map(track=>{
-  const ranges=track.played;
-  return Array.from({length:ranges.length},(_,i)=>[ranges.start(i),ranges.end(i)]);
-});
+const played=playedRanges();
 const trace={duration,timeline,warnings,peak,played,maxGap,playEvents,interruptions:saved.interruptions.length};
 const failures=realtimeFailures(trace);
-const decision=failures.length?'FAIL '+failures.join(', '):
+const decision=failures.length?'FAIL '+failures.join(', '):digitalSilence?
+  'PASS unaccelerated strict LRW timing with digital silence and simulated headphone prompt.':
   'PASS unaccelerated strict LRW timing with muted media and simulated headphone prompt.';
 await native('finishTest',{data:decision+'\n'+JSON.stringify(trace)});

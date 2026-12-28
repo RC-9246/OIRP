@@ -12,7 +12,11 @@ OIRP is an independent, unofficial practice simulator. **Manual review** works w
 4. For audio, attach **Save interview WAV** or the complete set from **Save individual clips**. Choose one method. The prompt contains the timing manifest. The sound is in separate WAV files. **Import the reply before quitting or reloading.** OIRP keeps the original recordings and draft transcript in the current session.
 5. Paste the returned JSON or choose **Open JSON file**. Use one UTF-8 JSON object up to 256 KiB. Choose **Check JSON**, inspect the cited evidence, then **Save feedback**. **Replace feedback** updates the review for this skill on the selected attempt. If a check fails, correct the response and try again. Checking alone leaves your saved feedback unchanged.
 
-Share only material you have permission to send. Read the recipient’s retention terms, especially for recordings. The exported request excludes credentials, API settings, local paper and attempt IDs, raw timestamps, other skills and other attempts. Anything you wrote or recorded can itself identify you. Review clipboard contents and downloaded files accordingly. Saved feedback may contain quoted excerpts of your work.
+A blank template or a reply with no verified ratings cannot replace feedback. If a partial review would remove a saved estimate, read the warning and opt in before choosing **Replace feedback**. Editing the JSON clears that choice.
+
+For API reviews, the transcript is read-only while the request is pending. A failed second opinion or an incomplete review leaves the previous estimate intact. Inspect the unsaved reply on the result page. If the local write fails, choose **Retry local save** before leaving the session. This uses the returned feedback without contacting the reviewer again. Editing the transcript invalidates the pending retry. An unanswered request or a failed model response cannot be recovered by retrying storage.
+
+Share only material you have permission to send. Read the recipient’s retention terms, especially for recordings. The exported request excludes credentials, API settings, local paper and attempt IDs, raw timestamps, other skills and other attempts. Anything you wrote or recorded can itself identify you. Review clipboard contents and downloaded files accordingly. Saved and exported feedback includes the reviewer’s quotations and edits. A short answer may be quoted in full.
 
 ## What the estimate means
 
@@ -26,9 +30,9 @@ A dash means the evidence was missing, uncertain or inconsistent. Each returned 
 
 ### Evidence checks shared with API reviews
 
-- A rated quote must include at least two complete words with four or more letters or digits in total. An authentic 1–20 word Writing answer rated Band 1 may instead be quoted in full. A separate spelling correction can target a single word.
+- A rated quote must include at least two complete words with four or more letters or digits in total. An authentic 1–20 word Writing answer rated Band 1 may instead be quoted in full. A contraction, hyphenated word, decimal or time counts once. A correction can target a single word, number or punctuation mark. Quote the entire word or number, including all three digits in `120`.
 - Give specific feedback for both `reason` and `next`. The local minimum for each is two substantive words and eight letters, or four Chinese characters. Repeating a single character and using markup as filler fail these checks. Software cannot establish whether a comment is pedagogically useful.
-- Each citation must span at least 0.5 seconds. At least 0.15 seconds and 10% of its frames must exceed the signal floor. An interview estimate needs at least 10 seconds of above-floor signal overall, including at least 2 seconds and 10% of the usable duration in **each** part. A frame counts when either PCM16 channel has an absolute sample value above 90. A clip with at most 0.05 seconds of such frames is excluded as quiet.
+- Each citation must span at least 0.5 seconds. At least 0.15 seconds and 10% of its frames must exceed the signal floor. An interview estimate needs at least 10 seconds of above-floor signal overall, including at least 2 seconds and 10% of the usable duration in **each** part. A frame counts once if at least one PCM16 channel exceeds 90 in absolute value both before and after local offset removal. OIRP estimates the offset separately per channel in 20 ms windows, omitting one minimum and maximum when possible. A constant offset alone contributes no signal. A clip with at most 0.05 seconds of such frames is excluded as quiet.
 
 These conservative local checks can withhold a valid quiet answer or accept a noise source. They measure signal presence only. They are independent of the official band descriptors and do not establish speech quality, rater accuracy or authenticity.
 
@@ -56,7 +60,11 @@ OIRP 是独立开发的非官方练习模拟器。手动评分无需 API 密钥�
 4. 录音评分还需另附**导出整场 WAV**生成的文件，或通过**单独导出片段**保存的全部 WAV。两种方式选一种即可。**请在退出或刷新前导入评分。** 原始录音和转写稿草稿仅保留在当前会话。
 5. 粘贴返回的 JSON 或点击**打开 JSON 文件**，使用不超过 256 KiB 的单个 UTF-8 JSON 对象。点击**校验 JSON**，核对引用和建议后再**保存评分**。已有评分时，**替换原评分**只更新本次作答的对应科目。校验失败可以修正后重试，单独校验不会覆盖已保存的反馈。
 
-只分享有权提供给对方的材料，尤其要确认录音和文件的留存方式。请求不含凭据、接口配置、本地试卷或作答编号、原始时间戳和其他作答。你的文字、声音、剪贴板和下载文件仍可能包含个人信息。保存的反馈可能引用部分作答。
+空白模板和没有有效单项分数的回复不能替换评分。如果部分反馈会移除已有估分，须先勾选确认，再点**替换原评分**。编辑 JSON 后须重新确认。
+
+使用 API 评分时，等待回复期间转写稿只读。第二个模型请求失败或复评不完整时，原有估分保留，可在成绩页查看未保存的反馈。如果模型已经回复、本机写入失败，请在退出前点**重试本地保存**。它会利用已有回复，不会再次请求模型。编辑转写稿会让旧回复的重试失效。模型没有返回结果时，重试本地保存无法恢复该结果。
+
+只分享有权提供给对方的材料，尤其要确认录音和文件的留存方式。请求不含凭据、接口配置、本地试卷或作答编号、原始时间戳和其他作答。你的文字、声音、剪贴板和下载文件仍可能包含个人信息。引文和改写会随成绩保存和导出，短答可能被全文引用。
 
 ### 如何看懂估分
 
@@ -67,9 +75,9 @@ OIRP 是独立开发的非官方练习模拟器。手动评分无需 API 密钥�
 
 ### 手动评分和 API 评分共用的依据校验
 
-- 评分引文至少包含两个完整词，字母和数字合计不少于四个。真实英文写作仅 1 至 20 词且评为 1 分时，可改引全文。单独的拼写修改仍可只针对一个词。
+- 评分引文至少包含两个完整词，字母和数字合计不少于四个。真实英文写作仅 1 至 20 词且评为 1 分时，可改引全文。缩写、连字符连接的单词、小数和时间各计一个词。修改可针对一个词、数字或标点。单词和数字须完整引用，例如 `120` 要保留三位数字。
 - `reason` 和 `next` 应各自提供具体反馈。每项至少四个汉字，或至少两个实词且合计至少八个字母。反复填写同一个字或用标签凑数无法通过校验。软件无法判断建议的实际教学价值。
-- 每次引用至少 0.5 秒，超过信号门槛的帧需达到 0.15 秒且占该区间至少 10%。整场估分要求超过门槛的声音帧合计至少 10 秒，且**每个阶段**都达到 2 秒并占该阶段可用时长的至少 10%。PCM16 任一声道的采样绝对值大于 90 即计入。此类声音帧合计不超过 0.05 秒的片段视为静音。
+- 每次引用至少 0.5 秒，超过信号门槛的帧需达到 0.15 秒且占该区间至少 10%。整场估分要求超过门槛的声音帧合计至少 10 秒，且**每个阶段**都达到 2 秒并占该阶段可用时长的至少 10%。PCM16 任一声道的采样绝对值在去除局部偏移前后均大于 90 时，该帧计入一次。每个声道按 20 毫秒分段计算均值，采样点足够时各去掉一个最大值和最小值。仅有固定偏移的片段不会计入。此类声音帧合计不超过 0.05 秒的片段视为静音。
 
 以上为 OIRP 自定的保守检查条件，独立于官方分档标准。它们只能判断信号是否存在，可能漏掉较轻的讲话，也可能把噪声算作声音，无法证明语音质量、真实性或评分准确度。
 
