@@ -261,15 +261,16 @@ dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
   .workarea{flex:1 0 124px}
   .pane{overscroll-behavior-y:auto}
 }
-/* Match overlay and classic browser scrollbars. The macOS host keeps its
-   reserved 17px rail because WKWebView can collapse the empty lower bar
-   even with a space-reserving vertical scrollbar. */
+/* In Reading the panes scroll independently. WKWebView needs no spare
+   horizontal rail below them. Keep the existing native Writing gutter. */
 @media(min-width:1101px) and (min-height:681px){
-  :root:not(.native-mac) #exam:is([data-skill=reading],[data-skill=writing]) :is(#section-name,.q-range),
-  .native-mac #exam[data-skill=writing] #section-name{line-height:normal}
-  :root:not(.native-mac) #exam:is([data-skill=reading],[data-skill=writing]) .workarea{margin-bottom:0}
+  #exam:is([data-skill=reading],[data-skill=writing]) #section-name,
+  :root:not(.native-mac) #exam:is([data-skill=reading],[data-skill=writing]) .q-range{line-height:normal}
+  #exam[data-skill=reading] .workarea,
+  :root:not(.native-mac) #exam[data-skill=writing] .workarea{margin-bottom:0}
   :root:not(.native-mac) #area:not(.solo){overflow-x:scroll;overflow-y:hidden}
   :root:not(.native-mac) #area:not(.solo)::-webkit-scrollbar{height:17px}
+  #exam[data-skill=reading] #divider span,
   :root:not(.native-mac) #divider span{top:calc(50% + 2px)}
   /* Use one vertical gutter, even when a long answer begins to scroll. */
   .essaybox{overflow-y:scroll;padding-right:3.5em}
@@ -291,6 +292,7 @@ dialog.exam-options[data-contrast=yellow]{background:black;color:#ffeb27}
    complete work area, including the 53px footer in the public player. */
 @media(min-width:1101px) and (min-height:541px) and (max-height:680px) {
   #exam[data-skill=reading] .instruction{margin:1em 17px 1em 1em;padding:.75em 1em}
-  :root:not(.native-mac) #exam[data-skill=reading] :is(#section-name,.q-range){line-height:normal}
+  #exam[data-skill=reading] #section-name,
+  :root:not(.native-mac) #exam[data-skill=reading] .q-range{line-height:normal}
   #exam[data-skill=reading] #divider span{top:calc(50% + 26.5px + 2px)}
 }

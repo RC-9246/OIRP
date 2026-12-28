@@ -265,6 +265,7 @@ domTest('interruption history follows the result language without changing the o
     'Playback permission required in Part 1. The clock continued.',
     'Playback stalled in Part 2. The clock continued.',
     'Audio paused unexpectedly in Part 3. The clock continued.',
+    'Playback gap in Part 2.',
     'Audio gap between Part 1 and Part 3.',
     'Audio gap between Part 4 and the answer check.'
   ]);
@@ -277,7 +278,7 @@ domTest('interruption history follows the result language without changing the o
     else{
       assert.doesNotMatch(message,/[a-z]/i);
       for(const action of ['截止时间','播放进度','重新同步','无法加载音频','第 1 部分需要播放权限',
-        '第 2 部分播放卡住','第 3 部分意外暂停','第 1 部分与第 3 部分','第 4 部分与检查答案']){
+        '第 2 部分播放卡住','第 3 部分意外暂停','第 2 部分的音频有缺失','第 1 部分与第 3 部分','第 4 部分与检查答案']){
         assert.ok(message.includes(action),action);
       }
     }

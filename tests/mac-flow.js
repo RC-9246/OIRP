@@ -15,6 +15,14 @@ const layout={viewport:[innerWidth,innerHeight,devicePixelRatio]};
 const snapshot=async name=>{
   if (!name.startsWith('speaking')) await wait(160);
   if(['listening','reading','writing','notes','options','large','map','play'].includes(name)){
+    if(['reading','notes','large'].includes(name)&&matchMedia('(min-width:1101px) and (min-height:541px)').matches){
+      // Use live edges so this also checks Notes, large type and fractional sizes.
+      const pane=$('#right').getBoundingClientRect(),footer=$('.examfoot').getBoundingClientRect();
+      const grip=$('#divider span').getBoundingClientRect();
+      assert(Math.abs(pane.bottom-footer.top)<=1,name+' reading pane must reach the footer');
+      const lowerEdge=matchMedia('(max-height:680px)').matches?footer.bottom:footer.top;
+      assert(Math.abs(grip.top+grip.height/2-(pane.top+lowerEdge)/2-2)<=1,name+' divider position');
+    }
     const boxes=layout[name]={};
     for(const selector of ['.examhead','.taker strong','#help','#options','#notes','.instruction','#section-name','#instruction','#left h2','#left p','#divider','#divider span','.q-range','#essay','#count','.arrows #prev','#next','.examfoot','.navcells .number','#check','#side:not([hidden])','.optbar h1','#submission','#contrast','#play-once']){
       const el=$(selector);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Offer **Enable audio** when a recording stays stuck after a forward correction or a queued browser voice ends immediately. Recovery keeps the original exam deadline. A failed voice replay leaves the practice clock alone.
+- Flag gaps in recorded Listening playback when the player reports incomplete ranges at a part change.
+- Give Mac Reading the full height above the footer and centre the divider grip in the visible pane.
+
 - Keep the word count visible when a writing answer wraps, including after an input method commits text. Keep the last line visible in compact windows.
 - Show unconfirmed results in the review and history screens. Retry local storage without resubmitting the test, recording again or sending another AI request.
 - Remove a result and its session recordings only after storage confirms deletion. Keep cancelled test starts out of the timer and history when a local change is delayed.

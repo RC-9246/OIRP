@@ -1281,3 +1281,140 @@ check('strict writing accepts platform CRLF for a local paragraph break only',t=
     'First Line.\r\n\r\nSecond line. ','First line.\n\nSecond line. \n','',undefined])assert.equal(paste(text),true);
   assert.equal(ui.send(target,'paste',{}).defaultPrevented,true);
 });
+
+check('a seek is not decoder progress after a resolved start or a partly played pending start',async t=>{
+  for(const pending of [false,true]){
+    let pos=0,plays=0,release;
+    const seeks=[];
+    const {refresh,tracks,find,state}=start(t,'listening',{
+      play(){
+        if(++plays===1&&pending)return new Promise(resolve=>{release=resolve});
+      },
+      setup:items=>Object.defineProperty(items[0],'currentTime',{
+        get:()=>pos,set(value){seeks.push(value);pos=value}
+      })
+    });
+    await turn();
+    const player=tracks[0],deadline=state.saved.deadline;
+    pos=1;refresh(1000);
+    for(let ms=1200;ms<=6000;ms+=200)refresh(ms);
+    assert.equal(seeks.length,1);
+    assert.equal(find('#enable-audio'),null);
+    for(let ms=6200;ms<=15000;ms+=200)refresh(ms);
+    assert.equal(seeks.length,1);assert.equal(plays,1);
+    assert.equal(player.paused,true);assert.equal(player.muted,true);
+    assert.match(find('#soundstatus').textContent,/Playback stalled/);
+    assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.',
+      'Playback stalled in Part 1. The clock continued.']);
+    const button=find('#enable-audio');
+    button.click();button.click();release?.();await turn();
+    assert.equal(seeks.length,2);assert.equal(plays,2);assert.equal(pos,15);
+    assert.equal(find('#enable-audio,#pause,#replay'),null);
+    pos=18;refresh(18000);
+    assert.equal(state.saved.deadline,deadline);
+    assert.equal(plays,2);assert.equal(seeks.length,2);
+  }
+});
+
+check('decoder progress after correction permits a later recovery and never blocks the next part',async t=>{
+  const {tracks,refresh,state,find}=start(t,'listening');await turn();
+  const a=tracks[0],deadline=state.saved.deadline;
+  a.currentTime=1;refresh(3000);assert.equal(a.currentTime,3);
+  a.currentTime=3.3;refresh(3350);refresh(5300);
+  assert.ok(a.currentTime>5);assert.equal(find('#enable-audio'),null);
+  a.currentTime=450;a.ended=true;refresh(TRACK+50);await turn();
+  assert.equal(tracks[1].currentTime,0);assert.equal(tracks[1].paused,false);
+  tracks[1].currentTime=12;refresh(TRACK+12020);
+  assert.equal(find('#enable-audio'),null);assert.equal(state.saved.deadline,deadline);
+  assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.']);
+});
+
+check('played ranges expose a lost intro, a middle gap or an early end despite an ended event',async t=>{
+  for(const [ranges,resume,gap] of [
+    [[[0,125],[136,450]],0,true],[[[0,410]],0,true],[[[.7,450]],0,true],
+    [[[0,125],[125.005,450]],0,false],[[[17.5,450]],17500,false],
+    [[[17.5,41],[42,450]],17500,true],[[[0,450]],0,false]
+  ]){
+    const {tracks,refresh,state}=start(t,'listening',{elapsed:resume});await turn();
+    const deadline=state.saved.deadline;
+    Object.assign(tracks[0],{currentTime:ranges.at(-1)[1],ended:true,paused:true,
+      played:{length:ranges.length,start:i=>ranges[i][0],end:i=>ranges[i][1]}});
+    refresh(TRACK+100);refresh(TRACK+300);
+    assert.deepEqual(state.saved.interruptions,gap?['Playback gap in Part 1.']:[],JSON.stringify(ranges));
+    assert.equal(state.saved.deadline,deadline);assert.equal(tracks[1].currentTime,0);
+  }
+});
+
+check('a known forward correction is not reported twice by the outgoing media ranges',async t=>{
+  const {tracks,refresh,state}=start(t,'listening');await turn();
+  const first=tracks[0];first.currentTime=1;refresh(3000);
+  Object.assign(first,{currentTime:450,ended:true,paused:true,
+    played:{length:2,start:i=>[0,3][i],end:i=>[1,450][i]}});
+  refresh(TRACK+100);
+  assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.']);
+});
+
+check('a stalled local narration can rejoin the live clock without marking a cue complete',async t=>{
+  const calls=[];
+  const {tracks,refresh,state,find}=start(t,'listening',{
+    play:i=>{calls.push(i)},setup:items=>{items[0].restoreProgress=()=>{}}
+  });await turn();
+  const a=tracks[0],deadline=state.saved.deadline;
+  refresh(160);a.paused=true;a.onerror(Object.assign(Error('Speech stalled'),{stalled:true}));
+  refresh(4700);
+  assert.equal(state.saved.speechProgress,undefined);
+  assert.deepEqual(state.saved.interruptions,['Playback stalled in Part 1. The clock continued.']);
+  find('#enable-audio').click();await turn();
+  assert.equal(calls.length,2);assert.ok(Math.abs(a.currentTime-4.7)<.001);
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('rounded seeks and a final decoder sample cannot sustain a seek loop in either mode',async t=>{
+  for(const mode of ['strict','practice']){
+    for(const rounding of [.002,.006,.099]){
+      let pos=0,corrections=0;
+      const {tracks,refresh,find,state}=start(t,'listening',{mode,setup:items=>{
+        Object.defineProperty(items[0],'currentTime',{get:()=>pos,set:v=>{pos=v+rounding;corrections++}});
+      }});
+      await turn();const deadline=state.saved.deadline;
+      pos=1;
+      for(let ms=1014;ms<16000;ms+=200)refresh(ms);
+      assert.equal(corrections,1);
+      assert.equal(tracks[0].paused,true);assert.ok(find('#enable-audio'));
+      assert.equal(state.saved.deadline,deadline);
+      if(mode==='practice'){
+        find('#replay').click();await turn();
+        assert.equal(find('#enable-audio'),null);
+        assert.equal(tracks[0].paused,false);
+      }else assert.equal(find('#replay'),null);
+    }
+  }
+});
+
+check('a pause after a completed forward seek resumes once without another jump',async t=>{
+  let plays=0;
+  const {tracks,state,find,refresh,at}=start(t,'listening',{play:()=>{plays++}});
+  const first=tracks[0],deadline=state.saved.deadline;await turn();
+  first.currentTime=1;refresh(3000);
+  assert.equal(first.currentTime,3);
+  at(3100);first.pause();first.onpause();await turn();
+  assert.equal(plays,2);assert.equal(first.paused,false);assert.equal(first.currentTime,3);
+  assert.equal(find('#enable-audio'),null);
+  at(3300);first.pause();first.onpause();await turn();
+  assert.equal(plays,2);assert.ok(find('#enable-audio'));assert.equal(state.saved.deadline,deadline);
+});
+
+check('an early media end is visible at once and cannot restart from the beginning',async t=>{
+  let calls=0;
+  const {tracks,state,find,at,refresh}=start(t,'listening',{play:()=>{calls++}});
+  const a=tracks[0],deadline=state.saved.deadline;await turn();
+  Object.assign(a,{currentTime:410,ended:true,paused:true,played:{length:1,start:()=>0,end:()=>410}});
+  at(410000);a.onended();
+  assert.ok(find('#enable-audio'));assert.equal(calls,1);
+  assert.deepEqual(state.saved.interruptions,['Playback stalled in Part 1. The clock continued.']);
+  refresh(414000);find('#enable-audio').click();await turn();
+  // If the seek cannot leave the ended state, never call play at the end.
+  assert.equal(calls,1);assert.equal(a.currentTime,414);
+  assert.equal(state.saved.deadline,deadline);
+  refresh(TRACK+200);assert.equal(calls,2);assert.equal(tracks[1].paused,false);
+});

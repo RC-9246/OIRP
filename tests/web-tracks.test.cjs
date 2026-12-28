@@ -320,6 +320,38 @@ test('only the current utterance may confirm the start of a practice replay',asy
   assert.equal(events,0);
   stale.onstart();assert.equal(events,0);
   active.onstart();active.onboundary({name:'word',charIndex:0});
-  assert.equal(events,1);
+  s.advance(49);assert.equal(events,0);
+  s.advance(1);assert.equal(events,1);
   track.pause();
+});
+
+test('queue latency cannot turn a missing or implausibly short spoken cue into saved progress',async()=>{
+  for(const duration of [0,20,49]){
+    const s=simulation({engineMode:'hang'}),[a]=await s.load();
+    const errors=[],marks=[];
+    let confirmed=0;
+    a.onerror=e=>errors.push(e);a.oncue=m=>marks.push(m);a.onvoicestart=()=>confirmed++;
+    await a.play();const first=s.active();
+    s.advance(160);first.onstart();s.advance(duration);first.onend({elapsedTime:0});
+    s.advance(15000);
+    assert.equal(errors.length,1);assert.equal(errors[0].stalled,true);assert.equal(confirmed,0);
+    assert.equal(marks.length,0);assert.equal(a.speechComplete,false);
+    assert.equal(a.paused,true);assert.equal(s.spoken.length,1);
+    assert.equal(s.pending(),0);
+  }
+});
+
+test('an optional late word boundary is not the beginning of a spoken cue',async()=>{
+  for(const started of [false,true]){
+    const s=simulation({engineMode:'hang'}),[a]=await s.load();
+    const errors=[],marks=[];let n=0;
+    a.onerror=e=>errors.push(e);a.oncue=m=>marks.push(m);a.onvoicestart=()=>n++;
+    await a.play();const first=s.active();
+    s.advance(160);if(started)first.onstart();
+    s.advance(680);first.onboundary({name:'word',charIndex:2});
+    if(started)first.onstart();
+    s.advance(5);s.engine.cancel();first.onend({elapsedTime:.685});
+    assert.equal(errors.length,0);assert.equal(marks[0].completed,1);assert.equal(n,1);
+    a.pause();
+  }
 });

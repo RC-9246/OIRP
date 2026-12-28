@@ -50,6 +50,7 @@
     let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
     let playback=0,pendingPlay=null,blocked=false,loadingAudio=false,seekStarted=0,lastAutoResume=null;
     let replayAfterLoad=null,replayStartedAt=null;
+    let correction=null,coverageFrom=0;
     let motion=null,warning=0,boundaryPending=false,finishing=-1;
     // Keep edit positions local to this sitting. They are never part of a grade.
     const writingPositions=new Map();
@@ -529,7 +530,7 @@
         if($('#replay'))$('#replay').disabled=false;
       }
       playback++;pendingPlay=null;blocked=false;loadingAudio=false;lastAutoResume=null;
-      finishing=-1;
+      finishing=-1;correction=null;coverageFrom=0;
       tracks.forEach(a=>{
         a.onerror=null;
         if('onvoicestart' in a)a.onvoicestart=null;
@@ -587,7 +588,7 @@
       // A browser may require a new user gesture after a reload. Leaving
       // the button visible must never freeze time or cause automatic retries.
       const ticket=++playback,audio=tracks[i],status=$('#soundstatus');
-      pendingPlay=null;blocked=true;
+      pendingPlay=null;correction=null;blocked=true;
       const muted=audio.muted;
       if(strict&&!audio.restoreProgress)silencePlayer(audio);
       audio.onerror=null;audio.pause();
@@ -611,7 +612,8 @@
     function failure(i,token,error){
       if(token!==playback||broken||closed||!listening()||!active()||Session.locate(s,now()).index!==i)return;
       const denied=error?.name==='NotAllowedError';
-      if(index===i&&(denied||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
+      const speechStall=tracks[i]?.restoreProgress&&error?.stalled;
+      if(index===i&&(denied||speechStall||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
       broken=true;s.brokenPart=i;stopAudio();
       s.interruptions.push('Audio interrupted. Recording timeline continued.');
       toast('Audio interrupted. The clock continues. This attempt will be marked as interrupted.',8500);
@@ -651,8 +653,13 @@
         // A practice pause can retain an exact word boundary in memory.
         // Apply a persisted speech cursor only to a fresh practice player.
         const restore=replayStartedAt===null&&offset!==undefined&&(strict||audio.currentTime===0);
-        if(offset!==undefined&&(replayStartedAt!==null||audio.currentTime!==offset))audio.currentTime=offset;
+        if(offset!==undefined&&(replayStartedAt!==null||audio.ended||audio.currentTime!==offset))audio.currentTime=offset;
         if(strict&&!audio.restoreProgress){
+          // A resumed or explicitly rejoined part is only expected to cover
+          // the remaining interval. A held-position resume has no new offset.
+          if(offset!==undefined)coverageFrom=offset;
+          // play() on a player still at its end can implicitly seek to zero.
+          if(audio.ended)throw Error('Could not rejoin the recording');
           // Background web views can defer intervals. A real media event can
           // wake the same clock without authorising a replay or extra time.
           audio.onpause=audio.onended=()=>{
@@ -693,6 +700,19 @@
       finishing=index;
       return true;
     }
+    // A native 'ended' flag says nothing about coverage of the file. Inspect
+    // the snapshot once at handoff, allowing 10 ms for range rounding.
+    function missingSamples(audio,length){
+      if(audio.restoreProgress)return false;
+      const ranges=audio.played;
+      if(typeof ranges?.start!=='function'||typeof ranges.end!=='function')return false;
+      let through=coverageFrom;
+      for(let i=0;i<ranges.length;i++){
+        if(ranges.start(i)-through>.010)return true;
+        through=Math.max(through,ranges.end(i));
+      }
+      return Math.min(length,audio.duration)-through>.010;
+    }
     function checkAudioBoundary({index:next,offset},at){
       // Inspect the outgoing player before stopAudio or catchUp discards it.
       // A resume starts without an outgoing player. A failed one was logged already.
@@ -705,9 +725,13 @@
       // Scheduling tolerance lets a healthy new track start at zero. It
       // must not hide samples discarded when retiring a real media element.
       const cutOff=!prior.restoreProgress&&(!Number.isFinite(tail)||tail>.005);
-      if(next===index+1&&!cutOff&&gap<=audioTolerance&&prior.speechComplete!==false)return;
-      const target=checking?'the answer check':'Part '+(next+1);
-      s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
+      if(next===index+1&&!cutOff&&gap<=audioTolerance&&prior.speechComplete!==false){
+        if(!missingSamples(prior,s.lengths[index]))return;
+        s.interruptions.push('Playback gap in Part '+(index+1)+'.');
+      }else{
+        const target=checking?'the answer check':'Part '+(next+1);
+        s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
+      }
       // A part change or section submission normally saves this same tick.
       // Also checkpoint when the user is browsing another part or checking answers.
       lastSave=at;boundaryPending=true;
@@ -750,7 +774,13 @@
         playTrack(i,audio,fresh?0:Math.max(0,cursor.offset));
         return;
       }
-      if(broken||blocked||audio.ended||strict&&audio.paused&&reachedEnd(audio,i))return;
+      if(broken||blocked)return;
+      if(audio.ended){
+        if(strict&&!audio.restoreProgress&&Math.min(audio.duration,s.lengths[i])-audio.currentTime>.010)
+          requireGesture(i,false);
+        return;
+      }
+      if(strict&&audio.paused&&reachedEnd(audio,i))return;
       // A stalled decoder or pending play request may never reject. Wait for
       // ordinary seeking, then require a gesture instead of replaying in a loop.
       if(audio.seeking){
@@ -764,6 +794,15 @@
         if(at-pendingPlay.at>audioTolerance*2000)requireGesture(i,false);
         return;
       }
+      // A seek can round to a nearby frame. Require sustained forward
+      // movement beyond that target before allowing another correction.
+      if(correction){
+        if(audio.currentTime>correction.from+.1)correction=null;
+        else if(at-correction.at>audioTolerance*2000)return requireGesture(i,false);
+        else if(!audio.paused)return;
+        else if(cursor.offset-audio.currentTime>audioTolerance)return requireGesture(i,false);
+        // A real pause immediately after the seek can still resume below.
+      }
       if(strict&&audio.paused){
         // An OS policy may immediately pause each successful play(). Never
         // spin between pause and play. Wait for the candidate in that case.
@@ -772,6 +811,10 @@
       }
       if(cursor.offset-audio.currentTime>audioTolerance){
         // Recovery seeks forward only, preserving the single-play restriction.
+        if(!audio.restoreProgress){
+          correction={from:cursor.offset,at};
+          coverageFrom=cursor.offset;
+        }
         if(audio.paused)playTrack(i,audio,cursor.offset);
         else try{audio.currentTime=cursor.offset}catch(error){failure(i,playback,error);return}
         if(!s.interruptions.includes('Audio resynchronised after interruption.')){

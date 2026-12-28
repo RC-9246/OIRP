@@ -71,6 +71,7 @@ async function test() {
     await require('./web-banks.cjs')(browser,scope);
     await require('./web-word-bank.cjs')(browser,scope);
     await require('./web-recovery.cjs')(browser,scope,corsOrigin,preflight);
+    await require('./web-listening.cjs')(browser,scope);
     await require('./web-speaking.cjs')(browser,scope);
     const context = await browser.newContext({viewport:{width:1280,height:800}});
     const page = await context.newPage();

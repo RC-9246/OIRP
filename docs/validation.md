@@ -46,6 +46,12 @@ The strict player saves the first same-track correction promptly. It also checks
 
 For the four 450-second diagnostic tracks, the [real-time observer](../tests/realtime-evidence.cjs) requires one continuous range starting within 10 ms of zero and ending no more than 10 ms short of 450 seconds per track, with no logged interruption, missed phase or observation gap over five seconds. The five seconds apply to observing the UI. Sampled position peaks and browser-reported played ranges have separate checks. This cannot certify gap-free sound or replace a listening test with headphones. Earlier position-only traces cannot pass this check.
 
+### Stalled playback and missing samples
+
+If a recording falls more than 1.75 seconds behind, the player can move it forward. It must then advance more than 100 ms beyond that target before another correction is allowed. A decoder that stays there for over 3.5 seconds prompts for **Enable audio**. A real pause can still recover during that interval. At a strict part change the player also checks available played ranges for gaps over 10 ms since the last join. A recovery never moves the deadline.
+
+[Boundary tests](../tests/exam-boundary.test.cjs) cover a frozen decoder, rounded seeks, pauses, early endings, skipped samples and legitimate mid-part joins. The [offline browser check](../.github/scripts/web-listening.cjs) queues a synthetic voice for 160 ms and then sends start and end together. Pressing Enter on **Enable audio** must save the first completed cue at the original deadline. When the engine supplies a start event, the 50 ms minimum excludes queue time. Without that event the player falls back to elapsed time since enqueue. Neither callbacks nor played ranges establish that a person heard the recording.
+
 ### Full-duration development observations
 
 - Offline Chromium on local revision `79ea401` finished in 9,120.221 seconds. Its 32, 60 and 60 minute section deadlines, four warnings, answers, flag and submitted marks matched the fixture. There were no recorded interruptions. The opening positions of Parts 2–4 were 99, 94 and 94.5 ms late. This passed the old timing check and fails the new playback-range requirement.
