@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the active Reading or Listening answer and question number visible when resizing a window. On narrow screens, the numbers have their own row.
+
 - Keep Reading answers clear of the floating navigation buttons when using Tab or Shift+Tab.
 
 - Keep the last reported word position across a strict Web Listening reload in the same tab. Ignore positions from another part, speech plan or sitting.

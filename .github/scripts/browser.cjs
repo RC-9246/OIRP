@@ -67,6 +67,7 @@ async function test() {
     await require('./web-library.cjs')(browser,scope);
     await require('./web-writing.cjs')(browser,scope);
     await require('./web-exam-review.cjs')(browser,scope);
+    await require('./web-reflow.cjs')(browser,scope);
     await require('./web-reading-edges.cjs')(browser,scope);
     await require('./web-banks.cjs')(browser,scope);
     await require('./web-word-bank.cjs')(browser,scope);

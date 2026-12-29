@@ -54,7 +54,7 @@
     let motion=null,warning=0,boundaryPending=false,finishing=-1;
     // Keep edit positions local to this sitting. They are never part of a grade.
     const writingPositions=new Map();
-    let writingResize;
+    let writingResize,answerResize,stripResize;
     const strict=s.mode==='strict', newListening=awaitPlay, events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
@@ -167,6 +167,56 @@
     listen(document,'keyup',()=>{tabPending=false},true);
     listen(window,'resize',()=>settleJump(true));
     if(reduceMotion?.addEventListener)listen(reduceMotion,'change',()=>settleJump(true));
+    // Reflow can push the focused answer outside its pane. Preserve a
+    // deliberate scroll away and never pull the passage back to a question.
+    function watchAnswers(pane){
+      if(!globalThis.ResizeObserver)return;
+      let width=pane.clientWidth,height=pane.clientHeight,away=false;
+      const visibleField=()=>{
+        const field=document.activeElement;
+        return pane.contains(field)&&field.matches('input,select,button')?field:null;
+      };
+      pane.addEventListener('focusin',()=>{away=false});
+      pane.addEventListener('scroll',()=>{
+        if(width!==pane.clientWidth||height!==pane.clientHeight)return;
+        const field=visibleField();
+        if(!field)return;
+        const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        away=box.bottom<=view.top||box.top>=view.bottom;
+      });
+      answerResize=new ResizeObserver(()=>{
+        if(!pane.isConnected||closed||!active()||dialog.open||$('#review-page'))return;
+        if(width===pane.clientWidth&&height===pane.clientHeight)return;
+        width=pane.clientWidth;height=pane.clientHeight;
+        const field=visibleField();
+        if(away||!field||motion)return;
+        const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        if(box.top<view.top)pane.scrollTop-=Math.ceil(view.top-box.top+5);
+        else if(box.bottom>view.bottom)pane.scrollTop+=Math.ceil(box.bottom-view.bottom+5);
+        revealTabField(field);
+      });
+      answerResize.observe(pane);
+    }
+    // Follow the keyboard when it is browsing the strip independently of
+    // the selected question. Height-only changes leave horizontal scroll alone.
+    function watchStrip(cells){
+      stripResize?.disconnect();
+      if(!cells||!globalThis.ResizeObserver)return;
+      let width=cells.clientWidth;
+      stripResize=new ResizeObserver(()=>{
+        // A paused practice can resize behind the modal. Resume does not
+        // rebuild the strip, so keep its position current while paused too.
+        if(!cells.isConnected||closed||width===cells.clientWidth)return;
+        if(s.pausedAt===null&&!active())return;
+        width=cells.clientWidth;
+        const target=$('[data-nav]:focus',cells)||$('.here',cells);
+        if(!target||!width)return;
+        const box=target.getBoundingClientRect(),view=cells.getBoundingClientRect();
+        if(box.left<view.left)cells.scrollLeft-=Math.ceil(view.left-box.left);
+        else if(box.right>view.right)cells.scrollLeft+=Math.ceil(box.right-view.right);
+      });
+      stripResize.observe(cells);
+    }
     function updateFlag(){
       const el=$('#flag'),ns=members(s.focus),flagged=ns.some(n=>s.flags.includes(n));
       el.classList.toggle('on',flagged);
@@ -203,6 +253,7 @@
       if(container.innerHTML!==html){
         const focused=container.contains(document.activeElement)?document.activeElement.dataset:null;
         container.innerHTML=html;
+        watchStrip($('.navcells',container));
         // Preserve the keyboard's place even if the active part was rebuilt.
         if(focused){
           const selector=focused.nav!=null?'[data-nav="'+focused.nav+'"]':'[data-part="'+focused.part+'"]';
@@ -214,7 +265,7 @@
       $('#check').setAttribute('aria-pressed',String(overview));
       updateFlag();
       const cells=$('.navcells'),here=cells&&$('.here',cells);
-      if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft-cells.clientWidth/2;
+      if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft+(here.offsetWidth-cells.clientWidth)/2;
     }
     function selected(n){if(active()&&n!==s.focus){s.focus=n;nav();store()}}
     function changeBatch(pane,entries){
@@ -367,7 +418,7 @@
       }
     }
     function part(){
-      settleJump();notes?.destroy();writingResize?.disconnect();
+      settleJump();notes?.destroy();writingResize?.disconnect();answerResize?.disconnect();
       const area=$('#area'),p=sequence()[s.part],ns=numbers(s.part);
       $('#section-name').textContent='Part '+(s.part+1);
       $('#instruction').textContent=writing()?`You should spend about ${s.part?40:20} minutes on this task. Write at least ${p.min} words.`:
@@ -388,6 +439,7 @@
         Questions.render(pane,p,s.answers,(n,value)=>batch([[n,value]]),
           n=>{if(pane===$('#right'))selected(n)},batch,{original,legacy:s.bankVersion!==1});
         Questions.mark(pane,s.focus);
+        watchAnswers(pane);
       }
       if(!listening())split();
       const side=$('#side');side.hidden=true;
@@ -1007,7 +1059,7 @@
     });
     function stop(){
       clearWarning();
-      closed=true;writingResize?.disconnect();settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
+      closed=true;writingResize?.disconnect();answerResize?.disconnect();stripResize?.disconnect();settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
       if(dialog.open)dialog.close();
       nativeCall('setStrict',{value:false}).catch(()=>{});
     }
