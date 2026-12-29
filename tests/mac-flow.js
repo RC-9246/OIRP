@@ -36,7 +36,7 @@ const field=(s,value)=>{const el=$(s);el.focus();el.value=value;el.dispatchEvent
 const day=Date.now;let shift=0;
 const jump=async ms=>{shift+=ms;document.dispatchEvent(new Event('visibilitychange'));await wait(140)};
 Date.now=()=>day()+shift;
-let audios=[];
+let audios=[],samples=[];
 const mediaPlay=HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play=function(){
   this.muted=true;
@@ -45,7 +45,7 @@ HTMLMediaElement.prototype.play=function(){
 };
 window.nativeCall=async(op,params={})=>{
   if(['ai','record','keySet','stopRecord'].includes(op))throw Error('Disallowed during UI test');
-  if(op==='speak')return true;
+  if(op==='speak'){samples.push(params.volumePercent);return true}
   return host(op,params);
 };
 await seen('[data-start="full"]');
@@ -58,8 +58,13 @@ assert(window.Core && window.Speaking && window.Grader && window.Review,'missing
 click('#ai');await snapshot('settings');click('[data-close]');
 click('#lang');await snapshot('chinese');click('#lang');
 click('[data-start="full"]');await snapshot('login');click('#confirm-id');await snapshot('instructions');
-click('#soundcheck');await seen('#begin:enabled');click('#begin');
+field('#sound-volume','0');click('#soundcheck');await seen('#soundcheck:enabled');
+assert($('#begin').disabled&&!samples.length,'muted listening must not start');
+field('#sound-volume','37');click('#soundcheck');await seen('#begin:enabled');
+assert(samples.length===1&&samples[0]===37,'headphone check must use the selected volume');
+click('#begin');
 await seen('#play-once');await snapshot('play');assert(!audios.length,'early playback');click('#play-once');await until(()=>audios[0]?.currentTime>0.06&&!audios[0].paused,'audio playback');
+assert(Math.abs(audios[0].volume-.37)<.001,'test volume differs from the sample');
 assert(!$('#pause')&&!$('#submit')&&!$('#replay'),'Strict controls');
 assert($('#time').textContent.startsWith('32:'),'32 minute listening');
 field('[data-q="1"] input','Kelton');click('#flag');await snapshot('listening');

@@ -7,17 +7,42 @@ fi
 project=$(cd "$(dirname "$0")/.." && pwd)
 app=$1
 audio=$2
-if [[ -e "$app" ]]; then
-  id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)
-  if [[ "$id" != org.oirp.desktop && "$id" != org.oirp.desktop.tests ]]; then
-    echo "Use an empty output path or an existing OIRP build." >&2
-    exit 2
-  fi
-fi
+# Remember the original destination before compiling. A new app that
+# appears at this path while the compiler runs belongs to somebody else.
+original=$(/usr/bin/python3 -I - "$app" <<'PYTHON'
+import os, plistlib, sys
+from pathlib import Path
+path=Path(sys.argv[1])
+try:
+    token=path.lstat()
+except FileNotFoundError:
+    token=None
+identity=f'{token.st_dev} {token.st_ino} {token.st_ctime_ns}' if token else ''
+# Standalone builds snapshot here. The installer also pins the pre-render state.
+if os.environ.get('OIRP_INITIAL_APP',identity)!=identity:
+    sys.exit('The destination changed. Use a fresh folder. 安装目标已变更，请使用新文件夹。')
+if token:
+    if path.is_symlink() or not path.is_dir():
+        sys.exit('Use an empty output path or an existing OIRP build.')
+    try:
+        info=plistlib.loads((path/'Contents/Info.plist').read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        sys.exit('Use an empty output path or an existing OIRP build.')
+    if info.get('CFBundleIdentifier') not in ('org.oirp.desktop','org.oirp.desktop.tests'):
+        sys.exit('Use an empty output path or an existing OIRP build.')
+    print(identity)
+PYTHON
+)
 # Synced folders may add Finder metadata to .app directories during compilation.
 # Sign and strictly verify a clean staging bundle before copying it to the destination.
 target=$app
 stage=$(mktemp -d "${TMPDIR:-/tmp}/oirp-build.XXXXXX")
+cleanup_build() {
+  if [[ "$stage" == */oirp-build.?????? ]]; then
+    rm -rf -- "$stage"
+  fi
+}
+trap cleanup_build EXIT
 app="$stage/OIRP.app"
 resources="$app/Contents/Resources"
 export COPYFILE_DISABLE=1
@@ -45,7 +70,10 @@ mkdir -p "$resources/licenses"
 for asset in LICENSE NOTICE.md licenses/{OIRP-legacy-MIT,WebView2-exception,ielts-on-computer-MIT,ielts-studio-MIT,pdfjs-dist}.txt; do
   cp "$project/$asset" "$resources/$asset"
 done
-cp -R "$project/web/." "$resources/web/"
+# Match the kit's static asset list. Only the explicit audio directory may
+# supply recordings, including when local voice generation was declined.
+cp "$project"/web/index.html "$project"/web/*.{css,js,svg} "$resources/web/"
+complete=1
 for n in 1 2 3 4; do
   if [[ -e "$audio/part$n.m4a" ]]; then
     cp "$audio/part$n.m4a" "$resources/web/audio/"
@@ -55,22 +83,59 @@ for n in 1 2 3 4; do
       sed -i '' "s|audio/part$n\.m4a|audio/part$n.wav|g" "$resources/web/listening.js"
     fi
   else
-    echo "Warning: no local listening audio for Part $n. Generate it before taking a test." >&2
+    complete=0
   fi
 done
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 mkdir -p "$(dirname "$target")"
-if [[ -e "$target" ]]; then
-  mv "$target" "$stage/previous.app"
-fi
-if ! ditto --norsrc --noextattr "$app" "$target"; then
-  echo "Could not install build. Previous build, if any, remains in $stage" >&2
-  exit 1
-fi
-codesign --verify "$target"
-# Only generated temporary build products, never a caller-supplied directory.
-if [[ "$stage" == */oirp-build.?????? && -d "$stage/OIRP.app" ]]; then
-  rm -rf -- "$stage"
+# Prepare on the destination volume. A failed copy or signature check
+# must leave both the old application and an empty install path untouched.
+/usr/bin/python3 -I - "$app" "$target" "$original" "$complete" <<'PYTHON'
+import os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+source,dest,original,complete=sys.argv[1:]
+target=Path(dest).absolute()
+scratch=Path(tempfile.mkdtemp(prefix='.oirp-ready.',dir=target.parent))
+new=scratch/'new.app'
+old=scratch/'previous.app'
+def changed():
+    sys.exit('The destination changed. Use a fresh folder. 安装目标已变更，请使用新文件夹。')
+try:
+    subprocess.run(['ditto','--norsrc','--noextattr',source,str(new)],check=True)
+    subprocess.run(['codesign','--verify','--strict',str(new)],check=True)
+    if original:
+        if complete!='1' or not target.is_dir() or target.is_symlink():
+            changed()
+        info=target.stat()
+        if (info.st_dev,info.st_ino,info.st_ctime_ns)!=tuple(map(int,original.split())):
+            changed()
+        target.rename(old)
+    try:
+        # Reserve an absent name. rename replaces only our empty directory.
+        try:
+            target.mkdir()
+        except FileExistsError:
+            changed()
+        try:
+            new.rename(target)
+        except BaseException:
+            target.rmdir()
+            raise
+    except BaseException:
+        if old.exists() and not os.path.lexists(target):
+            old.rename(target)
+        raise
+except BaseException:
+    if os.path.lexists(old):
+        print('Previous app retained at / 原应用已保留在',old,file=sys.stderr)
+    else:
+        shutil.rmtree(scratch)
+    raise
+else:
+    shutil.rmtree(scratch)
+PYTHON
+if [[ $complete != 1 ]]; then
+  echo "Built-in Listening and full tests unavailable. 内置听力和整卷模拟暂不可用。" >&2
 fi
 echo "Built $target"

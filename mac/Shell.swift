@@ -364,7 +364,11 @@ final class Client: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 setStrict(value)
                 reply(true, nil)
             case "export", "exportPaper": try export(input, paper: op == "exportPaper", reply)
-            case "speak": try media.speak(input["text"] as? String ?? "", reply: reply)
+            case "speak":
+                guard let volume = (input["volumePercent"] ?? 100) as? Int, (1...100).contains(volume) else {
+                    throw BridgeError("Invalid speech volume.")
+                }
+                try media.speak(input["text"] as? String ?? "", volumePercent: volume, reply: reply)
             case "stopSpeech": media.stopSpeech(); reply(true, nil)
             case "record":
                 let check = input["check"] as? Bool == true

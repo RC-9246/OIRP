@@ -121,7 +121,7 @@ test('macOS, Windows and browser bridge diagnostics have two language choices',(
   // Computed errors such as status codes are exercised with sample data above.
   const suites=[
     ['mac/',['Policy','Media','Provider','Shell','Library'],'.swift'],
-    ['windows/',['DesktopRequest','Policy','Bridge','Provider','LocalFiles','Speech','Microphone'],'.cs'],
+    ['windows/',['DesktopRequest','Policy','Bridge','Provider','LocalFiles','Speech','Microphone','AudioMath'],'.cs'],
     ['browser/',['host','speech-tracks'],'.js'],
     ['web/',['shelf','session'],'.js']
   ];

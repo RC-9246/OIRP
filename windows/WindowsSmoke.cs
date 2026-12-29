@@ -125,7 +125,7 @@ internal static class WindowsSmoke
           // playback clock. Only the headphone prompt and long waits are simulated.
           const native=window.nativeCall, realNow=Date.now, actualPlay=HTMLMediaElement.prototype.play;
           const tracks=[];
-          let shift=0, sampleChecks=0;
+          let shift=0, sampleChecks=0, sampleVolume;
           const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
           const requireState=ok=>{if (!ok) throw Error('Unexpected application state.');};
           const until=async predicate=>{
@@ -199,7 +199,7 @@ internal static class WindowsSmoke
             return actualPlay.call(this);
           };
           window.nativeCall=async(op,params={})=>{
-            if(op==='speak'){sampleChecks++;return true;}
+            if(op==='speak'){sampleChecks++;sampleVolume=params.volumePercent;return true;}
             if(['ai','keySet','record','stopRecord'].includes(op))throw Error('Unexpected request.');
             return native(op,params);
           };
@@ -208,15 +208,21 @@ internal static class WindowsSmoke
             click('#home');click('[data-mode="strict"]');click('[data-start="full"]');
             click('#confirm-id');
             requireState(select('#begin').disabled);
+            field('#sound-volume','0');
+            click('#soundcheck');
+            await until(()=>select('#soundcheck:enabled'));
+            requireState(select('#begin').disabled && !sampleChecks);
+            field('#sound-volume','37');
             click('#soundcheck');
             await until(()=>select('#begin:enabled'));
-            requireState(sampleChecks===1);
+            requireState(sampleChecks===1 && sampleVolume===37);
             click('#begin');
             await wait('#play-once');
             requireState(!tracks.length && select('#time').textContent==='32:00');
             window.oirpSmokeStage='track1';
             click('#play-once');
             await playing(0);
+            requireState(Math.abs(tracks[0].volume-.37)<.001);
             strict();
             window.oirpSmokeStage='map';
             field('[data-q="1"] input','Kelton');click('#flag');

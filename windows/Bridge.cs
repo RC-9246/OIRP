@@ -199,7 +199,10 @@ internal sealed class Bridge(Form owner,string profile, bool smoke, Cancellation
                 Strict=input.GetProperty("value").GetBoolean();
                 Native.SetThreadExecutionState(Strict ? 0x80000003 : 0x80000000);
                 return true;
-            case "speak": return await voice.Ask(Get("text"));
+            case "speak":
+                int volume=input.TryGetProperty("volumePercent",out var level) ? level.GetInt32() : 100;
+                if (volume is <1 or >100) throw new LocalError("Invalid speech volume.");
+                return await voice.Ask(Get("text"),volume);
             case "stopSpeech": voice.Stop(); return true;
             case "record":
                 if (mic!=null) throw new LocalError("Already recording.");
