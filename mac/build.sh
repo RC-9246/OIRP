@@ -13,7 +13,15 @@ original=$(/usr/bin/python3 -I - "$app" <<'PYTHON'
 import os, plistlib, sys
 from pathlib import Path
 path=Path(sys.argv[1])
-if os.path.lexists(path):
+try:
+    token=path.lstat()
+except FileNotFoundError:
+    token=None
+identity=f'{token.st_dev} {token.st_ino} {token.st_ctime_ns}' if token else ''
+# Standalone builds snapshot here. The installer also pins the pre-render state.
+if os.environ.get('OIRP_INITIAL_APP',identity)!=identity:
+    sys.exit('The destination changed. Use a fresh folder. 安装目标已变更，请使用新文件夹。')
+if token:
     if path.is_symlink() or not path.is_dir():
         sys.exit('Use an empty output path or an existing OIRP build.')
     try:
@@ -22,8 +30,7 @@ if os.path.lexists(path):
         sys.exit('Use an empty output path or an existing OIRP build.')
     if info.get('CFBundleIdentifier') not in ('org.oirp.desktop','org.oirp.desktop.tests'):
         sys.exit('Use an empty output path or an existing OIRP build.')
-    token=path.stat()
-    print(token.st_dev,token.st_ino,token.st_ctime_ns)
+    print(identity)
 PYTHON
 )
 # Synced folders may add Finder metadata to .app directories during compilation.

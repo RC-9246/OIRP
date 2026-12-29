@@ -31,6 +31,17 @@ function pcmFixture(bits,channels,signal=false,codec=1){
   b.writeUInt32LE(b.length-8,4);
   return b;
 }
+// Convert a 16-byte PCM fmt chunk to a Windows WAVEFORMATEXTENSIBLE header.
+// Keep the same sound, optional RIFF metadata and padding.
+function extensible(b){
+  const out=Buffer.concat([b.subarray(0,36),Buffer.alloc(24),b.subarray(36)]);
+  out.writeUInt32LE(out.length-8,4);
+  out.writeUInt32LE(40,16);out.writeUInt16LE(0xfffe,20);
+  out.writeUInt16LE(22,36);out.writeUInt16LE(b.readUInt16LE(34),38);
+  out.writeUInt32LE(b.readUInt16LE(22)===1?4:3,40);
+  Buffer.from('0100000000001000800000aa00389b71','hex').copy(out,44);
+  return out;
+}
 function png(w=2,h=1,{animated=false,badData=false,raw,interlace=0}={}){
   const chunk=(name,data)=>{
     const b=Buffer.alloc(12+data.length);
@@ -115,6 +126,42 @@ test('silence check avoids guesses for other codecs and reuses embedded WAV vali
   assert.equal(probes.length,0);
   const float=embed('audio/wav',pcmFixture(32,2,false,3));
   assert.deepEqual({...await media.inspect(float,'audio')},{duration:1});
+});
+test('extensible integer PCM has the same silence gate on selection and after reopening',async()=>{
+  const {media}=fake();
+  for(const bits of [8,16,24,32])for(const channels of [1,2]){
+    const b=extensible(pcmFixture(bits,channels));
+    if(bits===24)b.writeUInt16LE(20,38); // Valid precision can be below container width.
+    const data=embed('audio/wav',b);
+    const chosen=await media.read(new File([b],'local.wav',{type:'audio/wav'}),'audio');
+    assert.equal(chosen.data,data);assert.equal(chosen.silent,true);
+    const issues=media.trackIssues([{audio:data}]);
+    assert.deepEqual(Array.from(issues,i=>({...i})),[{type:'silent',part:1}]);
+    assert.equal(media.blocksPractice(issues),true);
+    assert.equal(media.isSilentWave(embed('audio/wav',extensible(pcmFixture(bits,channels,true)))),false);
+  }
+});
+test('a different subformat, short extension or ambiguous precision never implies integer silence',()=>{
+  const {media}=fake();
+  const valid=extensible(pcmFixture(32,2));
+  for(const [p,n] of [[44,3],[59,0],[36,21],[36,23],[38,0],[38,33],[20,3]]){
+    const b=Buffer.from(valid);b[p]=n;
+    assert.equal(media.isSilentWave(embed('audio/wav',b)),false,'field at '+p);
+  }
+  const short=pcmFixture(16,2,false,0xfffe);
+  assert.equal(media.isSilentWave(embed('audio/wav',short)),false);
+});
+test('extensible PCM checks a second review period only on Part 4 and permits practice',async()=>{
+  const {media}=fake({value:121});
+  const b=extensible(wav(121));b[68+8000-1]=130;
+  const audio=embed('audio/wav',b),parts=[{},{},{},{audio}];
+  assert.equal(media.trackIssues([{audio}]).length,0);
+  assert.equal((await media.inspectTracks(parts))[0].review,true);
+  const issues=media.trackIssues(parts);
+  assert.deepEqual(Array.from(issues,i=>({...i})),[{type:'review',part:4}]);
+  assert.equal(media.blocksPractice(issues),false);
+  b[68+8000]=129;parts[3].audio=embed('audio/wav',b);
+  assert.equal(media.trackIssues(parts).length,0);
 });
 test('WAV inspection checks every data chunk and validates the tail even after finding signal',()=>{
   const {media}=fake();
@@ -302,6 +349,9 @@ if(process.env.OIRP_HEADLESS)test('offline Chromium file chooser validates synth
       const info={duration:seconds,silent:true};
       assert.deepEqual(track,{read:info,checked:info,mime:'data:audio/wav;base64'});
     }
+    const extended=await choose('Extended.wav','audio/wav',extensible(wav()),'audio');
+    const expected={duration:1,silent:true};
+    assert.deepEqual(extended,{read:expected,checked:expected,mime:'data:audio/wav;base64'});
     const quiet=wav();quiet[quiet.length-1]++;
     assert.deepEqual(await choose('Quiet.wav','audio/wav',quiet,'audio'),
       {read:{duration:1},checked:{duration:1},mime:'data:audio/wav;base64'});

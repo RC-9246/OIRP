@@ -106,6 +106,16 @@
     }
     throw badImage();
   }
+  // KSDATAFORMAT_SUBTYPE_PCM in the WAV file's mixed-endian GUID layout.
+  const pcmSubtype=[1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113];
+  function integerPcm(v,p,size,bits){
+    const codec=v.getUint16(p,true);
+    if(codec===1)return true;
+    if(codec!==0xfffe||size<40)return false;
+    const extra=v.getUint16(p+16,true),precision=v.getUint16(p+18,true);
+    return extra>=22&&18+extra<=size&&precision>0&&precision<=bits&&
+      pcmSubtype.every((byte,i)=>v.getUint8(p+24+i)===byte);
+  }
   function wave(b,v){
     if(tag(b,0)!=='RIFF'||tag(b,8)!=='WAVE'||v.getUint32(4,true)+8!==b.length)throw badAudio();
     let format=false,data=false,p=12,chunks=0;
@@ -119,7 +129,7 @@
         // Only classify unambiguous integer PCM. Leave other encodings to the decoder.
         const bits=v.getUint16(p+14,true);
         frame=v.getUint16(p+12,true);
-        pcm=!format&&!data&&v.getUint16(p,true)===1&&[8,16,24,32].includes(bits)&&
+        pcm=!format&&!data&&[8,16,24,32].includes(bits)&&integerPcm(v,p,size,bits)&&
           frame===v.getUint16(p+2,true)*bits/8&&v.getUint32(p+8,true)===v.getUint32(p+4,true)*frame;
         zero=bits===8?128:0;
         reviewBytes=120*v.getUint32(p+8,true);

@@ -7,6 +7,18 @@ if ! xcrun --find swiftc >/dev/null 2>&1 || ! /usr/bin/python3 -c 'import wave' 
   exit 1
 fi
 echo "OIRP — Open IELTS Replica Project · independent, unofficial practice"
+# A second installer may finish while local voices are being rendered.
+# An empty snapshot means this install must create, never replace, the app.
+initial=$(/usr/bin/python3 -I - <<'PYTHON'
+import os
+try:
+    token=os.lstat('OIRP.app')
+except FileNotFoundError:
+    pass
+else:
+    print(token.st_dev,token.st_ino,token.st_ctime_ns)
+PYTHON
+)
 echo "Preparing four tracks with local English voices. This can take several minutes."
 echo "正在用本机英语语音生成四段听力音轨，可能需要几分钟。"
 staging=$(mktemp -d "${TMPDIR:-/tmp}/oirp-voices.XXXXXX")
@@ -51,7 +63,7 @@ if [[ -z "$audio" ]]; then
   audio="$staging/empty"
   mkdir "$audio"
 fi
-bash mac/build.sh "$PWD/OIRP.app" "$audio"
+OIRP_INITIAL_APP="$initial" bash mac/build.sh "$PWD/OIRP.app" "$audio"
 if [[ ${OIRP_BUILD_ONLY:-0} != 1 ]]; then
   open "$PWD/OIRP.app"
 fi
