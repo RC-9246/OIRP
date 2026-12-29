@@ -85,6 +85,11 @@ try
     Check(!AudioMath.IsListeningTrack(demo),"A single click is not speech");
     demo.AsSpan(44).Fill(32);
     Check(!AudioMath.IsListeningTrack(demo),"Reject a flat DC signal");
+    demo.AsSpan(44).Clear();
+    var burst=Enumerable.Range(0,1600).Select(i=>(short)(i%2==0?8000:-8000)).ToArray();
+    for(int offset=44;offset<demo.Length;offset+=150*32000)
+        Buffer.BlockCopy(burst,0,demo,offset,3200);
+    Check(!AudioMath.IsListeningTrack(demo),"A 100 ms burst in each third does not make a usable track");
     for(int offset=44;offset<demo.Length;offset+=32000)
         Buffer.BlockCopy(data,0,demo,offset,32000);
     Check(AudioMath.IsListeningTrack(demo),"A fixed non-silent 450 second track");
@@ -98,7 +103,13 @@ try
 
     var cache=Path.Combine(folder.FullName,"cache");
     var repairs=new List<int>();
-    byte[] Generate(int index) { repairs.Add(index); return demo; }
+    byte[] Generate(int index)
+    {
+        repairs.Add(index);
+        var result=demo.ToArray();
+        result[44]=(byte)index;
+        return result;
+    }
     ListeningCache.Load(cache,Generate,CancellationToken.None);
     Check(repairs.SequenceEqual(new[]{0,1,2,3}),"Build all four tracks when missing");
     repairs.Clear();
@@ -122,6 +133,13 @@ try
     repairs.Clear();
     ListeningCache.Load(cache,Generate,CancellationToken.None);
     Check(repairs.Count==0,"Do not require a voice for a good cache");
+    var fourth=Path.Combine(cache,"part4.wav");
+    File.Copy(second,fourth,true);
+    Denies(()=>ListeningCache.Load(cache,_=>demo,CancellationToken.None),"Do not serve duplicate regenerated audio");
+    var distinct=ListeningCache.Load(cache,Generate,CancellationToken.None);
+    Check(repairs.SequenceEqual(new[]{1,3}) && distinct.Select(b=>b[44]).SequenceEqual(new byte[]{0,1,2,3}),
+        "Rebuild both ambiguous copies, retaining the other two cached tracks");
+    repairs.Clear();
     if(!OperatingSystem.IsWindows())
     {
         File.Delete(second);

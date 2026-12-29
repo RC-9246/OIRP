@@ -44,21 +44,25 @@ internal static class AudioMath
     internal static bool IsListeningTrack(ReadOnlySpan<byte> wav)
     {
         if (wav.Length!=TrackSize || !wav[..44].SequenceEqual(TrackHeader)) return false;
-        // The four bundled scripts contain speech in every third. Require
-        // at least 50 ms of peaks in each direction per 150 s, so a click,
-        // constant offset or an entirely silent third cannot pass the check.
+        // All four scripts have speech throughout their 450 seconds. In
+        // each third, require signal in at least 30 s of 100 ms windows.
+        // Ignore constant offsets, isolated clicks and short bursts.
         var pcm=MemoryMarshal.Cast<byte,short>(wav[44..]);
-        int width=pcm.Length/3;
-        for (int start=0;start<pcm.Length;start+=width)
+        const int third=Hz*Seconds/3, window=Hz/10;
+        for (int start=0;start<pcm.Length;start+=third)
         {
-            int high=0,low=0;
-            foreach (short sample in pcm.Slice(start,width))
+            int active=0;
+            for(int at=start;at<start+third && active<300;at+=window)
             {
-                if (sample>150) high++;
-                if (sample< -150) low++;
-                if (high>=Hz/20 && low>=Hz/20) break;
+                int high=0,low=0;
+                foreach(short sample in pcm.Slice(at,window))
+                {
+                    if (sample>150) high++;
+                    if (sample< -150) low++;
+                    if (high>=40 && low>=40) { active++; break; }
+                }
             }
-            if (high<Hz/20 || low<Hz/20) return false;
+            if (active<300) return false;
         }
         return true;
     }
@@ -113,19 +117,37 @@ internal static class ListeningCache
                 {
                     var bytes=new byte[AudioMath.TrackSize];
                     input.ReadExactly(bytes);
-                    if (AudioMath.IsListeningTrack(bytes))
-                    {
-                        tracks[part]=bytes;
-                        continue;
-                    }
+                    if (AudioMath.IsListeningTrack(bytes)) tracks[part]=bytes;
                 }
             }
+        }
+        // Identical scripts cannot occur in the built-in paper. Neither copy
+        // tells us which part is correct, so rebuild every ambiguous slot.
+        static bool[] Duplicates(byte[][] items)
+        {
+            var repeated=new bool[items.Length];
+            for(int i=0;i<items.Length;i++)
+                for(int j=0;j<i;j++)
+                    if(items[i]!=null && items[j]!=null && items[i].AsSpan().SequenceEqual(items[j]))
+                        repeated[i]=repeated[j]=true;
+            return repeated;
+        }
+        var repair=Duplicates(tracks);
+        for(int part=0;part<tracks.Length;part++)
+        {
+            if(tracks[part]!=null && !repair[part]) continue;
+            stop.ThrowIfCancellationRequested();
+            repair[part]=true;
             var rendered=generate(part);
             if (!AudioMath.IsListeningTrack(rendered))
                 throw new LocalError("An English voice returned unusable audio.");
-            LocalFiles.Replace(file.FullName,rendered);
             tracks[part]=rendered;
         }
+        if (Duplicates(tracks).Contains(true))
+            throw new LocalError("An English voice returned unusable audio.");
+        stop.ThrowIfCancellationRequested();
+        for(int part=0;part<tracks.Length;part++)
+            if(repair[part]) LocalFiles.Replace(Path.Combine(path,$"part{part+1}.wav"),tracks[part]);
         return tracks;
     }
 }
