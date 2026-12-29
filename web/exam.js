@@ -60,7 +60,7 @@
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
     // The selected question pane and the decoder have independent lifetimes.
     // Capture the previous clock position before the first save overwrites it.
-    let timelinePart=listening()&&Number.isFinite(s.lastSeen)?Session.locate(s,s.lastSeen).index:-1;
+    let timelinePart=-1;
     const sequence=()=>paper[s.section];
     const numbers=i=>writing()?[i+1]:sequence()[i].groups.flatMap(g=>g.items.map(q=>q.n));
     const answered=()=>writing()?new Set([1,2].filter(n=>s.answers[n]?.trim())):Core.answeredSet(sequence(),s.answers);
@@ -656,8 +656,9 @@
         modal('<h2>'+tr('Discarding practice…','正在放弃练习…')+'</h2>'+
           '<div class="actions"><button class="light" id="keep-paused">'+tr('Keep practice','保留练习')+'</button></div>');
         dialog.oncancel=e=>e.preventDefault();
-        const keep=new Promise(resolve=>{$('#keep-paused').onclick=()=>resolve('keep')});
-        const result=await Promise.race([clearPause(),keep]);
+        let kept=false;
+        const keep=new Promise(resolve=>{$('#keep-paused').onclick=()=>{kept=true;resolve('keep')}});
+        const result=await Promise.race([clearPause(()=>kept),keep]);
         if(closed)return;
         if(result===true){stop();abandon(true);return}
         if(result==='keep'){
@@ -1212,19 +1213,27 @@
     });
     listen(window,'blur',()=>{if(strict&&!awaitPlay){s.losses++;store()}});
     for(const name of ['keydown','copy','cut','paste','beforeinput','drop'])listen(document,name,guard,true);
-    build();
-    if(awaitPlay){
-      $('#time').textContent=clock(s.duration);
-      modal(`${icon('listening',108)}<p>You are about to start the Listening test. The recording will play once.</p>
-        <p>Click Play when you are ready to begin.</p><button id="play-once">${icon('play',22)} Play</button>`,'exam-play');
-      dialog.oncancel=e=>e.preventDefault();
-      $('#play-once').onclick=()=>{
-        const at=now(); s.startedAt=s.sectionStartedAt=at;s.deadline=at+s.duration*1000;
-        awaitPlay=false;dialog.close();store();tick();
-      };
-      return;
+    // A corrupt checkpoint may fail to render after listeners are attached.
+    // Release the host and timer before the recovery screen takes over.
+    try{
+      if(listening()&&Number.isFinite(s.lastSeen))timelinePart=Session.locate(s,s.lastSeen).index;
+      build();
+      if(awaitPlay){
+        $('#time').textContent=clock(s.duration);
+        modal(`${icon('listening',108)}<p>You are about to start the Listening test. The recording will play once.</p>
+          <p>Click Play when you are ready to begin.</p><button id="play-once">${icon('play',22)} Play</button>`,'exam-play');
+        dialog.oncancel=e=>e.preventDefault();
+        $('#play-once').onclick=()=>{
+          const at=now(); s.startedAt=s.sectionStartedAt=at;s.deadline=at+s.duration*1000;
+          awaitPlay=false;dialog.close();store();tick();
+        };
+        return;
+      }
+      if(s.pausedAt!==null)pause();else{store();tick()}
+    }catch(error){
+      stop();
+      throw error;
     }
-    if(s.pausedAt!==null)pause();else{store();tick()}
   }
   globalThis.Exam={loadTracks,start};
 })();

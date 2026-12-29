@@ -429,7 +429,12 @@
     const startSpeaking=record.skill==='full'&&source?()=>instructions('speaking',record):undefined;
     $('#ai').onclick=Review.show({root:$('#review'),record,paper:source,prefs,save,saveReview,tr,back:history,clips:recordings.get(record)||[],startSpeaking,onReviewChange:updateReviewNotice});
   }
+  function endResumeNotice(){
+    const notice=$('#toast[data-source="exam-resume"]');
+    if(notice)notice.hidden=true;
+  }
   function completed(s){
+    endResumeNotice();
     state.active=null;
     const source=getPaper(s);
     for(const r of s.results)if(['listening','reading'].includes(r.skill)&&source)r.report=Core.score(source[r.skill],r.answers,r.skill,source.track);
@@ -644,9 +649,60 @@
     window.scrollTo(0,0);
     Exam.start({root,awaitPlay,session:s,paper:source,original:source===builtin||source===general,prefs,tracks,tr,finish:completed,
       save:(current,options)=>{state.active=current;return save(state,options)},
-      clearPause:()=>save({...state,active:null},{inlineError:true}),
-      abandon:(alreadySaved=false)=>{state.active=null;if(!alreadySaved)save();home()}});
+      clearPause:removeAttempt,
+      abandon:discardAttempt});
   }
+  function removeAttempt(kept=()=>false){
+    // A late review of a previous sitting also saves the current attempt.
+    // Commit the removal and update memory before the next review can write.
+    return commitHistory(async()=>{
+      if(kept())return false;
+      if(!await write({...state,active:null},{inlineError:true}))return false;
+      if(!kept())state.active=null;
+      return true;
+    });
+  }
+  async function discardAttempt(alreadySaved=false){
+    endResumeNotice();
+    // A paused practice has its own acknowledgement and recovery controls.
+    // Otherwise keep the desk closed until removal really reaches storage.
+    if(!alreadySaved){
+      localised();
+      root.innerHTML=`<div class="stage"><div class="intro card">
+        <h1>${tr('Discard attempt','放弃本次作答')}</h1>
+        <p id="discard-status" role="status" tabindex="-1"></p>
+        <div class="actions">
+          <button id="reopen-saved" class="light">${tr('Reload saved data','重新加载本机记录')}</button>
+          <button id="retry-discard" class="primary">${tr('Retry discard','重试放弃')}</button>
+        </div></div></div>`;
+      const note=$('#discard-status'),retry=$('#retry-discard'),reload=$('#reopen-saved');
+      retry.hidden=retry.disabled=reload.hidden=reload.disabled=true;
+      note.textContent=tr('Removing this attempt from this device…','正在移除本机上的这次作答…');
+      note.focus();
+      reload.onclick=()=>location.reload();
+      const pending=setTimeout(()=>{
+        note.textContent=tr('Removal is still pending. Wait, or reload to check the last save. A timed test keeps its original deadline.',
+          '仍在等待本机存储确认。可以继续等待，或重新加载以核对保存状态。计时考试仍按原定时间结束。');
+        reload.hidden=reload.disabled=false;
+      },4000);
+      const ok=await removeAttempt();
+      clearTimeout(pending);
+      if(!ok){
+        note.textContent=tr('Could not confirm removal. Retry or reload the last save. Timed tests keep their original deadline.',
+          '未能确认移除。请重试或重新加载上次保存的记录。计时考试仍按原定时间结束。');
+        retry.hidden=retry.disabled=reload.hidden=reload.disabled=false;
+        retry.onclick=()=>{if(retry.isConnected)discardAttempt()};
+        retry.focus();
+        return;
+      }
+    }
+    // An older edit can fail while the confirmed removal is in flight.
+    // Keep its warning until acknowledgement and leave other notices alone.
+    const notice=$('#toast[data-source="exam-save"], #toast[data-source="practice-save"]');
+    if(notice)notice.hidden=true;
+    home();
+  }
+  let restoring;
   async function init(){
     const raw=await nativeCall('load');
     if(raw){
@@ -688,15 +744,43 @@
     const attempt=Session.catchUp(state.active,Math.max(Date.now(),state.active.lastSeen||0));
     if(attempt.mode==='strict')attempt.interruptions.push('App reopened. The original deadline was retained.');
     if(attempt.status==='complete'){completed(attempt);return}
-    if(attempt.mode==='strict'&&attempt.section!=='listening')toast(tr('Resumed at the current test time.','已按原定考试时间恢复进度。'));
     // A check period and a paused paper do not need a decoder. The active
     // exam owns recovery so a late load cannot outlive the sitting.
+    restoring=attempt;
     if(!await nativeCall('setStrict',{value:attempt.mode==='strict'}))throw Error('Could not restore the test mode.');
     begin(attempt,source);
+    restoring=null;
+    if(state.active===attempt&&attempt.mode==='strict'&&attempt.section!=='listening'&&$('#toast').hidden)
+      toast(tr('Resumed at the current test time.','已按原定考试时间恢复进度。'),4500,'exam-resume');
   }
   init().catch(e=>{
     root.innerHTML=`<div class="intro card"><h1>OIRP</h1><p>${h(LocalText.error(e,tr))}</p><button class="light" id="retry">${tr('Retry','重试')}</button> ${state.active?`<button class="light" id="discard">${tr('Discard interrupted attempt','放弃中断的考试')}</button>`:''}</div>`;
     $('#retry').onclick=()=>location.reload();
-    if($('#discard'))$('#discard').onclick=async()=>{if(await ask(tr('Discard interrupted attempt?','放弃中断的考试？'),tr('Only this unfinished test will be removed.','仅移除这次未完成的考试。'),tr('Discard','放弃考试'),tr('Cancel','取消'))){state.active=null;await save();home()}};
+    if($('#discard'))$('#discard').onclick=async()=>{
+      const confirmed=await ask(tr('Discard interrupted attempt?','放弃中断的考试？'),
+        tr('Only this unfinished test will be removed.','仅移除这次未完成的考试。'),
+        tr('Discard','放弃考试'),tr('Cancel','取消'));
+      // Match the live exam when the original deadline passes while the
+      // recovery page or its confirmation is open. Do not discard a later
+      // section based on a decision made about the previous one.
+      if(restoring&&restoring.pausedAt===null&&Date.now()>=restoring.deadline){
+        let next;
+        try{next=Session.catchUp(restoring,Date.now())}
+        catch{
+          // A damaged snapshot may not be submittable. Keep Retry and
+          // still allow an explicit removal without inventing a result.
+          if(confirmed)await discardAttempt();
+          return;
+        }
+        if(next.status==='complete'){completed(next);return}
+        state.active=restoring=next;
+        save();
+        $('#retry').focus();
+        toast(tr('The previous section has ended. Retry to continue at the original test time.',
+          '上一部分已结束。请重试以按原定考试时间继续。'),9000);
+        return;
+      }
+      if(confirmed)await discardAttempt();
+    };
   });
 })();
