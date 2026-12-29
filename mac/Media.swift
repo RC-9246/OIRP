@@ -20,7 +20,7 @@ final class SpeechAndMic: NSObject, AVSpeechSynthesizerDelegate {
         try? FileManager.default.removeItem(at: recordingURL)
     }
 
-    func speak(_ text: String, reply: @escaping Reply) throws {
+    func speak(_ text: String, volumePercent: Int, reply: @escaping Reply) throws {
         guard (1...8192).contains(text.utf8.count) else { throw BridgeError("Invalid speech prompt.") }
         stopSpeech()
         let speech = AVSpeechUtterance(string: text)
@@ -28,6 +28,7 @@ final class SpeechAndMic: NSObject, AVSpeechSynthesizerDelegate {
             throw BridgeError("Install an English system voice to use spoken prompts.")
         }
         speech.voice = english
+        speech.volume = Float(volumePercent) / 100
         speech.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
         utterance = speech
         speechCompletion = reply

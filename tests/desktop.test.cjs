@@ -232,6 +232,104 @@ test('a missing reply releases navigation and a late reply cannot replace a fres
   assert.equal(ui.ops.filter(op=>op==='save').length,writes);
 });
 
+// Run the desktop preflight without an output device or microphone.
+async function desktopAudio(t){
+  const ui=await start(t),{w}=ui;
+  const host=w.oirpHost,samples=[],played=[];
+  w.Audio=class{
+    duration=450;currentTime=0;paused=true;
+    load(){this.onloadedmetadata()}
+    play(){this.paused=false;played.push(this.volume);return Promise.resolve()}
+    pause(){this.paused=true}
+  };
+  w.oirpHost=async(op,params)=>{
+    if(op!=='speak')return host(op,params);
+    samples.push(params.volumePercent);
+    return true;
+  };
+  return {...ui,samples,played};
+}
+
+test('desktop headphones respect a stored mute and require a fresh sample at the selected test volume',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state,samples,played}=await desktopAudio(t);
+  const adjust=(selector,value)=>{
+    const control=$(selector);control.value=value;control.dispatchEvent(new w.Event('input'));
+  };
+  click('[data-mode=practice]');click('[data-start=listening]');click('#soundcheck');
+  await wait('#begin:enabled');click('#begin');await wait('#volume');
+  adjust('#volume','0');
+  click('#options');click('#leave');click('#affirm');await wait('[data-start=full]');
+  assert.equal(state().prefs.volume,0);
+  click('[data-mode=strict]');click('[data-start=full]');click('#confirm-id');
+  click('#soundcheck');await flushResult();
+  assert.ok($('#begin').disabled,'an earlier mute must not pass the headphone check');
+  assert.match($('#soundlabel').textContent,/muted/);
+  assert.equal($('#sound-volume').value,'0');
+  assert.equal(samples.length,1);
+  adjust('#sound-volume','24');assert.ok($('#begin').disabled);
+  click('#soundcheck');await wait('#begin:enabled');
+  adjust('#sound-volume','37');assert.ok($('#begin').disabled);
+  click('#soundcheck');await wait('#begin:enabled');
+  assert.deepEqual(samples,[80,24,37]);
+  click('#begin');await wait('#play-once');
+  assert.deepEqual(played,[.8],'no exam audio before Play');
+  click('#play-once');await flushResult();
+  assert.deepEqual(played,[.8,.37]);assert.equal(state().prefs.volume,.37);
+});
+
+test('desktop headphones require a completed fallback tone and close it on cancellation',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,ops}=await desktopAudio(t);
+  let current,resumable=false,osc,gain;
+  w.AudioContext=class{
+    constructor(){this.state='suspended';this.currentTime=0;current=this}
+    async resume(){if(resumable)this.state='running'}
+    createGain(){return {gain:gain={},connect(){}}}
+    createOscillator(){return osc={frequency:{},connect:v=>v,start(){},stop(){}}}
+    async close(){this.state='closed'}
+  };
+  const host=w.oirpHost;
+  w.oirpHost=async(op,params)=>op==='speak'?false:host(op,params);
+  click('[data-start=listening]');click('#soundcheck');await flushResult();
+  assert.ok($('#begin').disabled,'a suspended context cannot play the sample');
+  assert.equal(current.state,'closed');assert.match($('#soundlabel').textContent,/failed/i);
+  resumable=true;
+  for(const [status,elapsed] of [['running',0],['suspended',.7],['running',.7]]){
+    click('#soundcheck');await flushResult();
+    assert.ok($('#sound-volume').disabled&&$('#begin').disabled);
+    assert.equal(gain.value,.075*.8);
+    current.currentTime=elapsed;current.state=status;osc.onended();
+    await wait('#soundcheck:enabled');assert.equal(current.state,'closed');
+    assert.equal($('#begin').disabled,status!=='running'||elapsed===0);
+  }
+  assert.match($('#soundlabel').textContent,/tone/i);
+  click('#soundcheck');await flushResult();
+  click('#lang');await flushResult();
+  assert.equal(current.state,'closed');assert.ok($('#begin').disabled);
+  resumable=false;click('#soundcheck');await flushResult();
+  assert.match($('#soundlabel').textContent,/试音未完成/);assert.ok($('#begin').disabled);
+  assert.ok(!ops.includes('setStrict'));
+});
+
+test('desktop headphones time out a stalled tone without playing a late sample',{skip:!JSDOM},async t=>{
+  const {w,$,click}=await desktopAudio(t);
+  let expire,release,closed=false,started=false;
+  const host=w.oirpHost,timer=w.setTimeout.bind(w);
+  w.oirpHost=async(op,params)=>op==='speak'?false:host(op,params);
+  w.setTimeout=(fn,ms,...args)=>ms===5000?(expire=fn,0):timer(fn,ms,...args);
+  w.AudioContext=class{
+    state='suspended';
+    resume(){return new Promise(resolve=>{release=()=>{this.state='running';resolve()}})}
+    createGain(){started=true}
+    async close(){closed=true}
+  };
+  click('[data-start=listening]');click('#soundcheck');await flushResult();
+  assert.ok($('#soundcheck').disabled);
+  expire();await flushResult();assert.ok(closed);
+  assert.ok(!$('#soundcheck').disabled&&$('#begin').disabled);
+  release();await flushResult();
+  assert.ok(!started&&$('#begin').disabled);
+});
+
 test('Web headphones recover from late voice discovery and never start during a repeat sample',{skip:!JSDOM},async t=>{
   const {w,$,click,wait}=await start(t);
   w.oirpWeb=true;
@@ -1266,4 +1364,46 @@ test('unusable saved listening lengths do not leave the host in strict mode',{sk
   click('#discard');click('#affirm');await wait('[data-start=writing]');
   assert.deepEqual(strict,[true,false]);
   assert.equal(state().active,null);
+});
+
+test('desktop headphone checks recover from a missing native reply and ignore stale callbacks',{skip:!JSDOM},async t=>{
+  const {w,$,click,ops}=await desktopAudio(t);
+  let finishes=[],stops=0;
+  const host=w.oirpHost,timer=w.setTimeout.bind(w),timeouts=[];
+  w.setTimeout=(fn,ms,...args)=>ms===15000?(timeouts.push(fn),0):timer(fn,ms,...args);
+  w.oirpHost=async(op,p)=>{
+    if(op==='speak')return new Promise(resolve=>finishes.push(resolve));
+    if(op==='stopSpeech')stops++;
+    return host(op,p);
+  };
+  click('[data-start=listening]');click('#soundcheck');await flushResult();
+  assert.ok($('#sound-volume').disabled&&$('#begin').disabled);
+  assert.equal(timeouts.length,1);
+  timeouts[0]();await flushResult();
+  assert.equal(stops,1);
+  assert.ok(!$('#sound-volume').disabled&&!$('#soundcheck').disabled&&$('#begin').disabled);
+  assert.match($('#soundlabel').textContent,/retry/i);
+  click('#soundcheck');await flushResult();
+  finishes[0](true);await flushResult();
+  assert.ok($('#soundcheck').disabled&&$('#begin').disabled);
+  click('#lang');await flushResult();assert.equal(stops,2);
+  click('#soundcheck');await flushResult();
+  timeouts[1]();finishes[1](true);await flushResult();
+  assert.equal(stops,2);
+  assert.ok($('#soundcheck').disabled&&$('#begin').disabled);
+  finishes[2](true);await flushResult();
+  assert.ok(!$('#begin').disabled);assert.ok(!ops.includes('setStrict'));
+});
+
+for(const windows of [false,true])test('missing built-in desktop audio explains local recovery before the clock, Windows='+windows,{skip:!JSDOM},async t=>{
+  const {w,$,click,ops}=await desktopAudio(t);
+  w.oirpWindows=windows;
+  w.Audio=class{load(){this.onerror()}};
+  click('[data-start=listening]');await flushResult();
+  assert.match($('#soundlabel').textContent,windows?/reopen OIRP/i:/Install-macOS.command/);
+  click('#lang');await flushResult();
+  assert.match($('#soundlabel').textContent,/英语语音/);
+  click('#soundcheck');await flushResult();
+  assert.ok($('#begin').disabled&&!ops.includes('setStrict'));
+  click('#cancel');click('[data-start=reading]');assert.ok(!$('#begin').disabled);
 });

@@ -495,7 +495,8 @@
     };
     const needsVoice=window.oirpWeb&&listening&&(source===builtin||source===general);
     const webSound=window.oirpWeb&&listening;
-    let ready=!listening,heard=!listening;
+    let ready=!listening,heard=!listening,cancelTone,cancelPrompt;
+    if(listening&&(!Number.isFinite(prefs.volume)||prefs.volume<0||prefs.volume>1))prefs.volume=0;
     page(`<div class="intro card">
       <button id="cancel" class="inline">${icon('left',16)} ${tr('Back','返回')}</button>
       <div class="introinfo">${h(source.track)} &nbsp; / &nbsp; ${h(source.title)} &nbsp; / &nbsp; ${mode(m)}</div>
@@ -505,9 +506,9 @@
         strict?tr('The timer continues if you leave. At zero your answers lock automatically. No pause, replay or external paste.','离开窗口或退出后计时继续。到时自动锁卷，不允许暂停、重播或从外部粘贴。'):tr('Practice mode allows pausing and early submission. Listening can be replayed.','练习模式可以暂停、提前提交和回放听力。')}
         ${skill==='full'?tr(' There are no breaks between these sections. Speaking is a separate session.',' 笔试三科连续进行，口语单独安排。'):''}</div>
       ${needsVoice?`<div class="rulebox">${tr('Web uses an installed English voice. Timing varies by device. Volume changes take effect from the next phrase. For fixed audio, use the desktop app or import recordings.','网页版使用本机英语语音，语速与时间因设备而异。音量从下一短句生效。需固定音轨请用桌面版或导入录音。')}</div>`:''}
-      ${webSound?`<label class="audio-test" style="flex-wrap:wrap;gap:8px"><span>${tr('Test volume','考试音量')}</span>
+      ${listening?`<label class="audio-test" style="flex-wrap:wrap;gap:8px"><span>${tr('Test volume','考试音量')}</span>
         <input id="sound-volume" type="range" min="0" max="100" value="${Math.round((prefs.volume??.8)*100)}"></label>`:''}
-      ${listening?`<div class="audio-test" ${webSound?'style="flex-wrap:wrap;gap:10px"':''}><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
+      ${listening?`<div class="audio-test" style="flex-wrap:wrap;gap:10px"><button id="soundcheck" class="light">${icon('volume',18)} ${tr('Check headphones','耳机试音')}</button>
         <span id="soundlabel" role="status"></span></div>`:''}
       <p id="start-status" class="muted" role="status" hidden></p>
       <div class="actions"><button id="begin" class="primary" ${listening?'disabled':''}>${speaking?tr('Allow microphone & check audio','允许使用麦克风并试音'):tr('Start test','开始考试')} ${icon('right',18)}</button></div>
@@ -531,28 +532,37 @@
       starting=false;
       nativeCall('setStrict',{value:false}).catch(()=>{});
     };
-    const cancel=()=>{cancelStart();nativeCall('stopSpeech').catch(()=>{});previous?showResult(previous):home()};
+    const stopSample=()=>{cancelPrompt?.();cancelTone?.();nativeCall('stopSpeech').catch(()=>{})};
+    const cancel=()=>{cancelStart();stopSample();previous?showResult(previous):home()};
     $('#cancel').onclick=cancel;$('#brand').onclick=cancel;
     $('#lang').onclick=()=>{
       cancelStart();
-      if(webSound)nativeCall('stopSpeech').catch(()=>{});
+      if(listening)stopSample();
       prefs.lang=prefs.lang==='zh'?'en':'zh';save();instructions(skill,previous,true);
     };
     if(listening){
       const volume=$('#sound-volume'),button=$('#soundcheck'),status=$('#soundlabel');
       const voiceHelp=tr('Could not use a local English voice. Install one or check audio access, then retry. You can also import recordings.',
         '浏览器无法使用本地英语语音。请安装英语语音或检查声音权限，再次试音。也可导入含录音的试卷。');
-      const audioHelp=tr('Sound check failed. Allow audio in this tab, check your headphones and retry.',
-        '试音未完成。请允许此标签页播放声音，检查耳机后重试。');
-      let loading,problem='';
+      const audioHelp=webSound?tr('Sound check failed. Allow audio in this tab, check your headphones and retry.',
+        '试音未完成。请允许此标签页播放声音，检查耳机后重试。'):
+        tr('Sound check failed. Check your audio output and headphones, then retry.','试音未完成。请检查声音输出和耳机后重试。');
+      const bundledDesktop=!webSound&&(source===builtin||source===general);
+      const repair=window.oirpWindows?
+        tr('Built-in audio is unavailable. Check your English desktop voice and free space, then reopen OIRP. You can also import a paper with recordings.',
+           '内置听力不可用。请检查本机英语语音和可用空间后重开 OIRP，也可以导入带录音的试卷。'):
+        tr('Built-in audio is unavailable. Check the four English voices and free space, then run Install-macOS.command again. You can also import a paper with recordings.',
+           '内置听力不可用。请检查四种英语语音和可用空间后重新运行 Install-macOS.command，也可以导入带录音的试卷。');
+      let loading,problem='',tone=false;
       const update=()=>{
         if(stamp!==version)return;
         updateStart();
-        if(volume?.value==='0')status.textContent=tr('OIRP is muted. Raise the test volume, then check again.','考试声音已静音。请提高上方考试音量后重新试音。');
+        if(volume.value==='0')status.textContent=tr('OIRP is muted. Raise the test volume, then check again.','考试声音已静音。请提高上方考试音量后重新试音。');
         else if(problem)status.textContent=problem;
         else if(!ready)status.textContent=needsVoice?tr('Checking for a local English voice…','正在检查本地英语语音…'):tr('Checking the four audio files…','正在检查四段音轨…');
         else if(button.disabled)status.textContent=tr('Playing the sample…','正在播放试音材料…');
-        else if(heard)status.textContent=webSound?tr('Start only if you heard the sample clearly. Otherwise check your headphones and retry.','听清试音后再开始。若未听清，请检查耳机后重新试音。'):tr('Ready. The test audio will play when you start.','试音完成，开始考试后播放正式音轨。');
+        else if(heard&&tone)status.textContent=tr('The voice was unavailable. Start only if you heard the test tone clearly.','语音不可用。请确认听清提示音后再开始。');
+        else if(heard)status.textContent=tr('Start only if you heard the sample clearly. Otherwise check your headphones and retry.','听清试音后再开始。若未听清，请检查耳机后重新试音。');
         else status.textContent=tr('Play the sample to check your sound.','请先播放试音材料。');
       };
       const load=()=>{
@@ -562,19 +572,65 @@
           if(stamp!==version)return;
           Session.create(skill,m,list.map(t=>t.duration));tracks=list;ready=true;
         }).catch(e=>{
-          problem=needsVoice?voiceHelp:LocalText.error(e,tr);
+          problem=needsVoice?voiceHelp:bundledDesktop?repair:LocalText.error(e,tr);
         }).finally(()=>{loading=null;update()});
         return loading;
       };
+      // Desktop papers have fixed audio. If the system voice is unavailable,
+      // check the output path without playing any of the test itself.
+      async function desktopSample(params){
+        // A missing native completion must not lock the preflight. Scope the
+        // timeout to this sample so a late reply cannot stop a later one.
+        let timer;
+        const interrupted=new Promise(resolve=>{
+          const cancel=()=>resolve(null);
+          cancelPrompt=cancel;
+          timer=setTimeout(()=>{
+            if(cancelPrompt!==cancel)return;
+            cancel();
+            nativeCall('stopSpeech').catch(()=>{});
+          },15000);
+        });
+        try{return await Promise.race([nativeCall('speak',params),interrupted])}
+        finally{cancelPrompt=null;clearTimeout(timer)}
+      }
+      function desktopTone(level){
+        return new Promise(resolve=>{
+          let context,osc,done=false;
+          const finish=ok=>{
+            if(done)return;
+            done=true;clearTimeout(timer);cancelTone=null;
+            if(osc)osc.onended=null;
+            try{context?.close().catch(()=>{})}catch{}
+            resolve(ok);
+          };
+          cancelTone=()=>finish(false);
+          const timer=setTimeout(cancelTone,5000);
+          try{
+            context=new AudioContext();
+            const play=()=>{
+              if(done)return;
+              if(context.state!=='running')return finish(false);
+              const gain=context.createGain(),at=context.currentTime;
+              osc=context.createOscillator();
+              gain.gain.value=.075*level;osc.frequency.value=520;
+              osc.connect(gain).connect(context.destination);
+              osc.onended=()=>finish(context.state==='running'&&context.currentTime-at>=.6);
+              osc.start();osc.stop(at+.7);
+            };
+            if(context.state==='running')play();
+            else context.resume().then(play).catch(cancelTone);
+          }catch{finish(false)}
+        });
+      }
       load();
-      if(volume)volume.oninput=()=>{prefs.volume=+volume.value/100;heard=false;update()};
+      volume.oninput=()=>{prefs.volume=+volume.value/100;heard=false;update()};
       button.onclick=async()=>{
         if(button.disabled||stamp!==version)return;
-        heard=false;button.disabled=true;problem='';
-        if(volume)volume.disabled=true;
+        heard=tone=false;button.disabled=volume.disabled=true;problem='';
         update();
         try{
-          if(volume?.value==='0')return;
+          if(volume.value==='0')return;
           if(!ready)await load();
           if(!ready||stamp!==version)return;
           const level=prefs.volume??.8;
@@ -584,8 +640,10 @@
           }else{
             const params={text:'This is the headphone check. Adjust your volume until you hear these words clearly.'};
             if(needsVoice)params.sample={voice:tracks[0].firstVoice,volume:level};
-            const success=await nativeCall('speak',params);
-            if(success===false||(needsVoice&&success!==true))throw Error('Sound check failed.');
+            else params.volumePercent=+volume.value;
+            const result=webSound?await nativeCall('speak',params):await desktopSample(params);
+            if(result===null){problem=audioHelp;return}
+            if(result!==true)throw Error('Sound check failed.');
             heard=true;
           }
         }catch{
@@ -594,16 +652,13 @@
             problem=needsVoice?voiceHelp:audioHelp;
             if(needsVoice)ready=false; // Rebuild the cast on the next user gesture.
           }else{
-            try{
-              const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();
-              gain.gain.value=0.075;osc.frequency.value=520;osc.connect(gain).connect(ac.destination);osc.start();
-              osc.stop(ac.currentTime+0.7);osc.onended=()=>ac.close();heard=true;
-            }catch{problem=audioHelp}
+            tone=true;
+            heard=await desktopTone(prefs.volume);
+            if(!heard)problem=audioHelp;
           }
         }finally{
           if(stamp===version){
-            button.disabled=false;
-            if(volume)volume.disabled=false;
+            button.disabled=volume.disabled=false;
             update();
             if(!heard&&document.activeElement===document.body)button.focus({preventScroll:true});
           }

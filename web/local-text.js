@@ -188,6 +188,13 @@
   add('Install an English Windows desktop speech voice, then reopen OIRP.','请安装 Windows 桌面英语语音，再重新打开 OIRP。');
   add('Install an English system voice to use spoken prompts.','请安装系统英语语音以使用语音提示。');
   add('Invalid speech prompt.','语音提示无效。');
+  add('Invalid speech volume.','试音音量无效。请调整音量后重试。');
+  add('The installed English voice could not match the scripted timing.','当前英语语音无法匹配听力时间，请检查系统语音。');
+  add('The installed voice returned no audio.','当前语音没有生成音频。请检查本机语音。');
+  add('Audio timing mismatch.','音轨时长与试卷不符。');
+  add('The local audio folder is unavailable.','本机音轨文件夹不可用。');
+  add('The local audio file is unavailable.','本机音轨文件不可用。');
+  add('An English voice returned unusable audio.','英语语音生成的音轨不可用。请检查本机语音。');
   add('Missing original listening material.','缺少原创听力材料。');
   add('An English voice returned silent audio.','英语语音合成未发声，请检查系统语音。');
   add('Speech interrupted.','语音播放已中断。');

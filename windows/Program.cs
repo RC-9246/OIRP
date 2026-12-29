@@ -127,7 +127,7 @@ internal sealed class Client : Form
             browser.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
             browser.DownloadStarting+=(_,e)=>e.Cancel=true;
             reason=4;
-            string? tracks=null;
+            byte[][]? tracks=null;
             try
             {
                 IProgress<string> progress=new Progress<string>(s=>{ if (!IsDisposed) stage.Text=s; });
@@ -137,7 +137,8 @@ internal sealed class Client : Form
             {
                 string note=ex is LocalError ? ex.Message : "Check installed English desktop voices and available storage.";
                 MessageBox.Show(this,"Offline listening could not be prepared. "+note+
-                    "\n\nReading and writing are still available.","OIRP",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    "\n\nReading and writing are still available."+
+                    "\n\n内置听力准备失败。请检查英语桌面语音和可用空间后重开 OIRP。仍可练习阅读、写作或导入带录音的试卷。","OIRP",MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
             exit.Token.ThrowIfCancellationRequested();
             stage.Text="Opening your local test…";

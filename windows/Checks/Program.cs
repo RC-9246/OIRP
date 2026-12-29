@@ -77,6 +77,62 @@ try
     Check(AudioMath.Wav(new byte[16000]).Length==16044, "Microphone container");
     Check(AudioMath.Mix(script,[data,data],2.4).Length == 44 + 76800, "Resampling long source");
     Check(AudioMath.Mix(script,[data,data],2.6).Length == 44 + 83200, "Resampling short source");
+    // Fixed tracks have a canonical 44-byte header and speech throughout
+    // the seven and a half minutes. Keep these fixtures local and synthetic.
+    var demo=AudioMath.Wav(new byte[AudioMath.TrackSize-44]);
+    Check(!AudioMath.IsListeningTrack(demo),"A correctly sized silent WAV is unusable");
+    demo[45]=42;
+    Check(!AudioMath.IsListeningTrack(demo),"A single click is not speech");
+    demo.AsSpan(44).Fill(32);
+    Check(!AudioMath.IsListeningTrack(demo),"Reject a flat DC signal");
+    for(int offset=44;offset<demo.Length;offset+=32000)
+        Buffer.BlockCopy(data,0,demo,offset,32000);
+    Check(AudioMath.IsListeningTrack(demo),"A fixed non-silent 450 second track");
+    Check(!AudioMath.IsListeningTrack(wav),"Short practice audio is not a fixed track");
+    foreach(int offset in new[]{0,4,8,12,16,20,22,24,28,32,34,36,40})
+    {
+        demo[offset]^=1;
+        Check(!AudioMath.IsListeningTrack(demo),"Reject a damaged fixed WAV field at "+offset);
+        demo[offset]^=1;
+    }
+
+    var cache=Path.Combine(folder.FullName,"cache");
+    var repairs=new List<int>();
+    byte[] Generate(int index) { repairs.Add(index); return demo; }
+    ListeningCache.Load(cache,Generate,CancellationToken.None);
+    Check(repairs.SequenceEqual(new[]{0,1,2,3}),"Build all four tracks when missing");
+    repairs.Clear();
+    var second=Path.Combine(cache,"part2.wav");
+    using(var damage=File.OpenWrite(second))damage.WriteByte(0);
+    var rebuilt=ListeningCache.Load(cache,Generate,CancellationToken.None);
+    Check(repairs.SequenceEqual(new[]{1}) && rebuilt.All(track=>AudioMath.IsListeningTrack(track)),
+        "Rebuild only the damaged track and serve the checked bytes");
+    repairs.Clear();
+    using(var damage=File.OpenWrite(second))
+    {
+        damage.Position=44;
+        damage.Write(new byte[AudioMath.TrackSize-44]);
+    }
+    Denies(()=>ListeningCache.Load(cache,_=>throw new LocalError("No voice"),CancellationToken.None),
+        "An unusable cache without a voice must reach the recoverable startup path");
+    Denies(()=>ListeningCache.Load(cache,_=>wav,CancellationToken.None),"Do not cache failed generation");
+    Check(new FileInfo(second).Length==AudioMath.TrackSize,"A failed replacement leaves the old file intact");
+    ListeningCache.Load(cache,Generate,CancellationToken.None);
+    Check(repairs.SequenceEqual(new[]{1}),"Only the silent part needs a voice");
+    repairs.Clear();
+    ListeningCache.Load(cache,Generate,CancellationToken.None);
+    Check(repairs.Count==0,"Do not require a voice for a good cache");
+    if(!OperatingSystem.IsWindows())
+    {
+        File.Delete(second);
+        File.CreateSymbolicLink(second,Path.Combine(cache,"part1.wav"));
+        Denies(()=>ListeningCache.Load(cache,Generate,CancellationToken.None),"Do not follow linked tracks");
+        Check(repairs.Count==0 && new FileInfo(second).LinkTarget!=null,"Do not replace linked tracks");
+        var linked=Path.Combine(folder.FullName,"alias");
+        Directory.CreateSymbolicLink(linked,cache);
+        Denies(()=>ListeningCache.Load(linked,Generate,CancellationToken.None),"Do not follow linked cache folders");
+        Directory.Delete(linked);
+    }
 }
 finally { folder.Delete(true); }
 Console.WriteLine($"{passed} OIRP desktop policy, storage and audio checks passed.");

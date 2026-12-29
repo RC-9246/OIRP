@@ -20,7 +20,7 @@ internal sealed class Examiner : IDisposable
         if (voices.Length==0) throw new LocalError("Install an English Windows desktop speech voice, then reopen OIRP.");
         return voices;
     }
-    internal Task<bool> Ask(string text)
+    internal Task<bool> Ask(string text,int volumePercent)
     {
         if (Encoding.UTF8.GetByteCount(text) is <1 or >8192) throw new LocalError("Invalid speech prompt.");
         Stop();
@@ -36,6 +36,8 @@ internal sealed class Examiner : IDisposable
             }
             catch { engine.Dispose(); throw; }
         }
+        // The same synthesizer also handles examiner prompts. Reset it on each call.
+        speech.Volume=volumePercent;
         var reply=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         current=new Prompt(text,SynthesisTextFormat.Text);
         pending=reply;
@@ -78,20 +80,21 @@ internal static class Listening
     private static readonly SpeechAudioFormatInfo Format =
         new(AudioMath.Hz,AudioBitsPerSample.Sixteen,AudioChannel.Mono);
 
-    internal static string Render(string profile, IProgress<string> stage, CancellationToken stop)
+    internal static byte[][] Render(string profile, IProgress<string> stage, CancellationToken stop)
     {
         byte[] source=File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"tools","listening.json"));
         string version=Convert.ToHexString(SHA256.HashData(source))[..16];
         string cache=Path.Combine(profile,"audio-v1-"+version);
-        Directory.CreateDirectory(cache);
         Line[][] tracks=JsonSerializer.Deserialize<Line[][]>(source)!;
         if (tracks.Length!=4) throw new LocalError("Missing original listening material.");
-        using var worker=new SpeechSynthesizer();
+        SpeechSynthesizer? worker=null;
         string[]? names=null;
-        for (int part=0;part<tracks.Length;part++)
+        try { return ListeningCache.Load(cache,Generate,stop); }
+        finally { worker?.Dispose(); }
+
+        byte[] Generate(int part)
         {
-            var output=new FileInfo(Path.Combine(cache,$"part{part+1}.wav"));
-            if (output.Exists && output.Length==AudioMath.TrackSize && output.LinkTarget==null) continue;
+            worker??=new SpeechSynthesizer();
             names??=Examiner.EnglishVoices(worker);
             var track=tracks[part];
             int target=AudioMath.SpeechFrames(track);
@@ -129,8 +132,7 @@ internal static class Listening
                 int step=Math.Max(1,(int)Math.Round(Math.Abs(Math.Log(scale)/Math.Log(1.12))));
                 rate=Math.Clamp(rate+Math.Sign(scale-1)*step,-9,9);
             }
-            LocalFiles.Replace(output.FullName,AudioMath.Mix(track,best!));
+            return AudioMath.Mix(track,best!);
         }
-        return cache;
     }
 }

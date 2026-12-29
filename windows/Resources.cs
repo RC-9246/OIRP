@@ -11,7 +11,7 @@ internal sealed class Resources
     private const string Origin="https://oirp.local/";
     internal const string Entry=Origin+"index.html";
     private readonly Dictionary<string,(string type, byte[] bytes)> items=new(StringComparer.Ordinal);
-    internal Resources(string? audioPath)
+    internal Resources(byte[][]? tracks)
     {
         foreach (string path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory,"web")))
         {
@@ -22,15 +22,10 @@ internal sealed class Resources
             if (type!=null) items.Add(Origin+Path.GetFileName(path),(type, File.ReadAllBytes(path)));
         }
         if (!items.ContainsKey(Entry)) throw new LocalError("Missing web/index.html. Extract the entire OIRP archive.");
-        if (audioPath==null) return;
-        for (int i=1;i<=4;i++)
-        {
-            string name=$"part{i}.wav";
-            byte[] track=File.ReadAllBytes(Path.Combine(audioPath,name));
-            if (track.Length!=AudioMath.TrackSize || !track.AsSpan(0,4).SequenceEqual("RIFF"u8))
-                throw new LocalError("Invalid locally generated track. Clear the OIRP audio cache and restart.");
-            items.Add(Origin+"audio/"+name,("audio/wav",track));
-        }
+        // Serve the exact bytes validated inside the recoverable audio stage.
+        if (tracks==null) return;
+        for (int i=0;i<tracks.Length;i++)
+            items.Add(Origin+$"audio/part{i+1}.wav",("audio/wav",tracks[i]));
     }
 
     internal void Attach(CoreWebView2 browser)
