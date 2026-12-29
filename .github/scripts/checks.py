@@ -615,6 +615,13 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('href="index.html">重试</a>', web)
         for path in re.findall('(?:href|src)="([^"]+)"', web):
             self.assertTrue((app / path).is_file(), path)
+        entries = re.findall(r'<(?:script defer src|link rel="stylesheet" href)="([^"]+)" integrity="([^"]+)">', web)
+        self.assertEqual(len(entries), web.count('<script ') + web.count('<link rel="stylesheet"'))
+        for path, integrity in entries:
+            actual = hashlib.sha256((app / path).read_bytes()).digest()
+            self.assertEqual(integrity, "sha256-" + base64.b64encode(actual).decode("ascii"), path)
+        self.assertIn("Web Alpha", web)
+        self.assertIn('id="startup-failed"', web)
         self.assertEqual(json.loads((app / 'manifest.webmanifest').read_text('utf-8'))['scope'], './')
         dialogue = (app / 'web-dialogue.js').read_text('utf-8').split('=', 1)[1].strip().rstrip(';')
         self.assertEqual(json.loads(dialogue), json.loads((SCRIPTS.parents[1]/'tools/listening.json').read_text('utf-8')))

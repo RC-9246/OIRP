@@ -64,6 +64,7 @@ async function test() {
     args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   try {
+    await require('./web-startup.cjs')(browser,scope);
     await require('./web-library.cjs')(browser,scope);
     await require('./web-writing.cjs')(browser,scope);
     await require('./web-exam-review.cjs')(browser,scope);
