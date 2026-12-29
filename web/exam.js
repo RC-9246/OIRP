@@ -54,7 +54,7 @@
     let motion=null,warning=0,boundaryPending=false,finishing=-1;
     // Keep edit positions local to this sitting. They are never part of a grade.
     const writingPositions=new Map();
-    let writingResize,answerResize,stripResize;
+    let writingResize,answerResize,stripResize,answerTables=[],layoutSaveAt=Infinity;
     const strict=s.mode==='strict', newListening=awaitPlay, events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
@@ -105,7 +105,7 @@
       }
       stop();
     }
-    const store=options=>{s.lastSeen=now();boundaryPending=false;return save(s,options)};
+    const store=options=>{s.lastSeen=now();boundaryPending=false;layoutSaveAt=Infinity;return save(s,options)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
     // Only a direct jump animates the answer pane. Typing, Tab and wheel input
     // take priority over every pending frame. The exam clock never awaits it.
@@ -171,29 +171,39 @@
     // deliberate scroll away and never pull the passage back to a question.
     function watchAnswers(pane){
       if(!globalThis.ResizeObserver)return;
-      let width=pane.clientWidth,height=pane.clientHeight,away=false;
+      let width=pane.clientWidth,height=pane.clientHeight,away=false,columnAway=false;
       const visibleField=()=>{
         const field=document.activeElement;
-        return pane.contains(field)&&field.matches('input,select,button')?field:null;
+        return pane.contains(field)&&field.matches('input,select,button,.q-chip,.q-grip')?field:null;
       };
-      pane.addEventListener('focusin',()=>{away=false});
-      pane.addEventListener('scroll',()=>{
+      pane.addEventListener('focusin',()=>{away=columnAway=false});
+      pane.addEventListener('scroll',({target})=>{
         if(width!==pane.clientWidth||height!==pane.clientHeight)return;
         const field=visibleField();
         if(!field)return;
-        const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
-        away=box.bottom<=view.top||box.top>=view.bottom;
-      });
+        if(target!==pane&&(!answerTables.includes(target)||!target.contains(field)))return;
+        const box=field.getBoundingClientRect(),view=target.getBoundingClientRect();
+        if(target===pane)away=box.bottom<=view.top||box.top>=view.bottom;
+        else columnAway=box.right<=view.left||box.left>=view.right;
+      },true);
       answerResize=new ResizeObserver(()=>{
         if(!pane.isConnected||closed||!active()||dialog.open||$('#review-page'))return;
+        const narrower=pane.clientWidth<width;
         if(width===pane.clientWidth&&height===pane.clientHeight)return;
         width=pane.clientWidth;height=pane.clientHeight;
         const field=visibleField();
         if(away||!field||motion)return;
+        const top=pane.scrollTop;
+        const shifted=narrower&&!columnAway&&Questions.revealColumn(field);
         const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
         if(box.top<view.top)pane.scrollTop-=Math.ceil(view.top-box.top+5);
         else if(box.bottom>view.bottom)pane.scrollTop+=Math.ceil(box.bottom-view.bottom+5);
         revealTabField(field);
+        if(shifted||top!==pane.scrollTop){
+          // A saved desktop offset can land several screens above the answer
+          // on restart. Coalesce resize corrections on the existing clock.
+          rememberScroll();layoutSaveAt=now()+150;
+        }
       });
       answerResize.observe(pane);
     }
@@ -280,7 +290,13 @@
       // A hidden pane reports zero. Listening can switch parts while the
       // overview is open, even if the user never touches navigation.
       if($('#review-page'))return;
-      s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+      const position=s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+      // Older sessions have just the two pane offsets. Keep table offsets
+      // optional and in render order within this immutable paper revision.
+      if(answerTables.length){
+        const columns=answerTables.map(table=>Math.max(0,table.scrollLeft));
+        if(columns.some(Boolean))position.push(columns);
+      }
       if(s.section==='reading'&&s.scroll[s.part][0]>0&&s.passageBookmarks)delete s.passageBookmarks[s.part];
     }
     function restoreScroll(){
@@ -288,11 +304,14 @@
       if(!saved||$('#review-page'))return;
       if($('#left'))$('#left').scrollTop=saved[0];
       $('#right').scrollTop=saved[1];
+      if(Array.isArray(saved[2]))answerTables.forEach((table,i)=>{
+        if(Number.isFinite(saved[2][i]))table.scrollLeft=saved[2][i];
+      });
     }
     // Let the existing checkpoints persist the open part too. Scrolling
     // never issues its own save or moves focus back to the active question.
     listen(root,'scroll',e=>{
-      if(e.target.id==='left'||e.target.id==='right')rememberScroll();
+      if(e.target.id==='left'||e.target.id==='right'||answerTables.includes(e.target))rememberScroll();
     },true);
     function navigate(n,{arrow=false}={}){
       const group=ranges.get(n);
@@ -441,6 +460,7 @@
         Questions.mark(pane,s.focus);
         watchAnswers(pane);
       }
+      answerTables=$$('.q-table-wrap',$('#right'));
       if(!listening())split();
       const side=$('#side');side.hidden=true;
       notes=Annotations.mount({area,side,marks:(s.marks[s.part]??={}),save:store,tr});
@@ -991,7 +1011,7 @@
         <footer class="examfoot"><nav id="sections" aria-label="Question navigation"></nav><button id="check" title="Review your answers" aria-label="Review your answers">${icon('tick',30)}</button></footer>
       </section>`;
       style();part();
-      $('#notes').onclick=()=>notes.toggle();
+      $('#notes').onclick=e=>notes.toggle(e.detail===0);
       $('#check').onclick=()=>$('#review-page')?backToTest():review({fromCheck:true});$('#options').onclick=options;$('#help').onclick=help;
       $('#flag').onclick=()=>{if(!active())return;
         // A checkbox reached by Tab may refer to the first mark of a range
@@ -1102,7 +1122,7 @@
         if(cursor.index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at,cursor)}
         else interrupted(cursor.index);
       }
-      if(boundaryPending||at-lastSave>5000){lastSave=at;store()}
+      if(boundaryPending||at>=layoutSaveAt||at-lastSave>5000){lastSave=at;store()}
     }
     function guard(e){
       if(!active()&&!dialog.contains(e.target)){

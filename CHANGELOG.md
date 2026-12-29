@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep focused matching cells and movable words visible after resizing. Restore horizontal table positions on reopening and keep keyboard focus in Notes when a card is deleted.
+
 - Keep the active Reading or Listening answer and question number visible when resizing a window. On narrow screens, the numbers have their own row.
 
 - Keep Reading answers clear of the floating navigation buttons when using Tab or Shift+Tab.

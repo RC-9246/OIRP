@@ -1442,3 +1442,54 @@ check('an early media end is visible at once and cannot restart from the beginni
   assert.equal(state.saved.deadline,deadline);
   refresh(TRACK+200);assert.equal(calls,2);assert.equal(tracks[1].paused,false);
 });
+
+check('a horizontal table offset survives checkpoints without replacing pane positions',t=>{
+  const {find,send,state,refresh}=start(t,'reading',{original:true});
+  find('[data-part="1"]').click();find('[data-nav="21"]').click();
+  const table=find('.q-match-frame'),before=state.saved;
+  find('#left').scrollTop=47;find('#right').scrollTop=340;
+  table.scrollLeft=78;send(table,'scroll');send(find('#right'),'scroll');
+  assert.equal(state.saved,before,'scroll events do not write to storage');
+  refresh(6100);
+  const saved=JSON.parse(JSON.stringify(state.saved));
+  const next=start(t,'reading',{original:true,elapsed:7500,saved});
+  assert.equal(next.find('#left').scrollTop,47);
+  assert.equal(next.find('#right').scrollTop,340);
+  assert.equal(next.find('.q-match-frame').scrollLeft,78);
+  assert.equal(next.state.saved.deadline,before.deadline);
+  next.find('[data-part="0"]').click();next.find('[data-part="1"]').click();
+  assert.equal(next.find('.q-match-frame').scrollLeft,78);
+});
+
+check('coalesced layout corrections never defer expiry or commit a retired answer pane',t=>{
+  const {doc,find,state,at,refresh}=start(t,'reading',{original:true});
+  const resized=new Map();
+  doc.defaultView.ResizeObserver=class {
+    constructor(callback){this.callback=callback}
+    observe(pane){resized.set(pane,this.callback)}
+    disconnect(){}
+  };
+  find('[data-part="1"]').click();
+  const pane=find('#right'),field=find('[data-q="21"] input[value="C"]');
+  let width=500,changes=0;
+  Object.defineProperty(pane,'clientWidth',{get:()=>width});
+  pane.getBoundingClientRect=()=>({top:0,bottom:300});
+  field.getBoundingClientRect=()=>({left:10,right:23,top:420-pane.scrollTop,bottom:433-pane.scrollTop});
+  field.click();field.focus();resized.get(pane)();
+  state.onSave=()=>changes++;
+  for(const [ms,w] of [[100,360],[200,320]]){
+    at(ms);width=w;pane.scrollTop=0;resized.get(pane)();
+  }
+  refresh(300);assert.equal(changes,0);
+  refresh(420);assert.equal(changes,1);
+  assert.deepEqual(state.saved.scroll[1],[0,138]);
+  assert.equal(state.saved.answers[21],'C');
+  refresh(HOUR-30);width=300;pane.scrollTop=0;resized.get(pane)();
+  refresh(HOUR);
+  const before=changes;
+  resized.get(pane)();refresh(HOUR+1000);
+  assert.equal(changes,before);assert.equal(state.results.length,1);
+  const completed=state.results[0].results[0];
+  assert.equal(completed.answers[21],'C');
+  assert.equal(completed.completedAt,state.saved.deadline);
+});

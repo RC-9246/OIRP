@@ -70,6 +70,7 @@ module.exports=async function reflow(browser,scope){
         await strip.evaluate(e=>{e.scrollLeft=0});await settle();await resize(320,700);
         assert.equal(await strip.evaluate(e=>e.scrollLeft),0);
       }
+      if(reading&&strict)await matrixAndNotes(p,resize,settle,visible,state);
       const end=await state();
       assert.equal(end.deadline,first.deadline);
       assert.equal(end.answers[n],'pencil');
@@ -78,3 +79,52 @@ module.exports=async function reflow(browser,scope){
   }
   console.log('PASS offline Reading and Listening rotation, focus, grouped questions and deliberate scrolling');
 };
+
+// Reflow a checked radio inside a nested scroller, then use the word bank
+// entirely by keyboard. None of these movements should change the answer.
+async function matrixAndNotes(p,resize,settle,visible,state){
+  const el=s=>p.locator(s),click=s=>el(s).click();
+  const focused=async s=>assert.ok(await el(s).evaluate(e=>e===document.activeElement),s+' focus');
+  const deadline=(await state()).deadline;
+  await resize(1280,800);await click('[data-part="1"]');await click('[data-nav="21"]');
+  const radio='[data-q="21"] input[value="C"]';
+  await el(radio).check();await el(radio).focus();
+  for(const size of [[390,844],[320,640]]){
+    await resize(...size);await visible(radio);await focused(radio);
+  }
+  const table=el('.q-match-frame');
+  // No flag, blur or part change to force a save. Reflow itself must reach
+  // the next checkpoint well before the usual five-second interval.
+  const layout=await el('#right').evaluate(pane=>[pane.scrollTop,pane.querySelector('.q-match-frame').scrollLeft]);
+  const until=Date.now()+2500;
+  for(;;){
+    const saved=(await state()).scroll[1];
+    if(saved?.[1]===layout[0]&&saved?.[2]?.[0]===layout[1])break;
+    assert.ok(Date.now()<until,'resize did not checkpoint the focused answer');
+    await p.waitForTimeout(80);
+  }
+  await p.reload();await el(radio).waitFor();await settle();await visible(radio);
+  await el(radio).focus();
+  await p.keyboard.press('Shift+Tab');await focused('[data-q="21"] input[value="B"]');
+  await p.keyboard.press('Tab');await focused(radio);await visible(radio);
+  await table.evaluate(e=>{e.scrollLeft=0});await settle();await resize(390,844);
+  assert.equal(await table.evaluate(e=>e.scrollLeft),0,'preserve deliberate horizontal scroll');
+  await click('[data-nav="21"]');await settle();await visible(radio);
+  await click('#flag');await settle();
+  await p.reload();await el(radio).waitFor();await settle();
+  assert.ok(await el(radio).isChecked());await visible(radio);
+  assert.equal((await state()).deadline,deadline);
+  await resize(1280,800);await click('[data-nav="24"]');
+  const bank='.q-tokens:has([data-q="24"])';
+  await el(bank+' .q-chip').first().press('ArrowRight');
+  const grip='[data-q="24"] .q-grip';
+  await resize(390,844);await visible(grip);await focused(grip);
+  await resize(1280,800);await click('[data-nav="24"]');
+  await el(bank+' .q-chip:not(.q-used)').first().focus();
+  await resize(390,844);await visible('.q-chip:focus');
+  await resize(1280,800);
+  await el('#notes').press('Enter');await focused('.an-head button');
+  await p.keyboard.press('Tab');await focused('[data-note-scratch]');
+  await p.keyboard.press('Escape');await focused('#notes');
+  assert.equal((await state()).answers[21],'C');assert.equal((await state()).deadline,deadline);
+}

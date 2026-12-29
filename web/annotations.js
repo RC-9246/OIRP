@@ -123,8 +123,14 @@
         remove.dataset.removeNote='';
         remove.textContent=tr('Delete note','删除笔记');
         remove.onclick=()=>{
-          marks.notes=marks.notes.filter(n=>n!==item);
-          paint();save();open();
+          const index=marks.notes.indexOf(item);
+          if(index<0)return;
+          marks.notes.splice(index,1);
+          paint();save();
+          // Rebuilding the panel removes the focused button. Keep keyboard
+          // users beside their next note, never on a second Delete button.
+          open(overlay()?null:marks.notes[index]||marks.notes[index-1]);
+          if(!marks.notes.length&&!overlay())$('[data-note-scratch]',side).focus({preventScroll:true});
         };
         box.append(jump,input,remove);
         list.append(box);
@@ -255,7 +261,11 @@
       }
     });
     return {
-      toggle(){if(side.hidden)open();else close();},
+      toggle(keyboard=false){
+        if(!side.hidden){close();return}
+        open();
+        if(keyboard&&!overlay())$('.an-head button',side).focus({preventScroll:true});
+      },
       close,
       destroy(){
         controller.abort();
