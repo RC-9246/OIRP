@@ -156,3 +156,67 @@ check('a late composition event during a local retry marks the earlier speaking 
   assert.equal(find('[data-rv-older]').hidden,false);
   assert.equal(find('[data-rv-transcript]').value,'My new answer.');
 });
+
+for(const mode of ['strict','practice','paused'])check('late scoring cannot restore a discarded '+mode+' attempt',async t=>{
+  const {w,find,click,send,settle,stored,writes,delay}=await start(t);
+  const host=w.oirpHost;
+  let release;
+  // Defer one synthetic provider reply. Model the host's ordered writes,
+  // including an outstanding deletion when feedback arrives.
+  let tail=Promise.resolve();
+  w.oirpHost=(op,params)=>{
+    if(op==='ai')return new Promise(resolve=>{release=()=>resolve(host(op,params))});
+    if(op==='save')return tail=tail.then(()=>host(op,params));
+    if(op==='setStrict')return Promise.resolve(true);
+    return host(op,params);
+  };
+  await send();
+  click('#home');
+  if(mode!=='strict')click('[data-mode=practice]');
+  click('[data-start=writing]');click('#begin');await settle();
+  find('#essay').value='Discard this draft.';
+  find('#essay').dispatchEvent(new w.Event('input'));
+  if(mode==='paused')click('#pause');
+  await settle();
+  assert.equal(stored().active.answers[1],'Discard this draft.');
+  const clear=delay();
+  if(mode==='paused')click('#exitPaused');
+  else {click('#options');click('#leave')}
+  click('#affirm');await settle();
+  assert.equal(writes.at(-1).active,null);
+  release();await settle();
+  clear(true);await settle();
+  assert.ok(find('[data-start=writing]'));
+  assert.equal(stored().history[0].reviews.writing.estimate,7);
+  assert.equal(stored().active,null,'the next launch must not recover the discarded draft');
+  assert.ok(writes.slice(-2).every(s=>s.active===null));
+});
+
+check('keeping a paused draft cancels a discard queued behind an earlier rating',async t=>{
+  const {w,find,click,send,settle,stored,writes,delay}=await start(t);
+  const host=w.oirpHost;
+  let release;
+  w.oirpHost=(op,p)=>{
+    if(op==='ai')return new Promise(resolve=>{release=()=>resolve(host(op,p))});
+    if(op==='setStrict')return Promise.resolve(true);
+    return host(op,p);
+  };
+  await send();click('#home');click('[data-mode=practice]');
+  click('[data-start=writing]');click('#begin');await settle();
+  find('#essay').value='Keep this draft.';
+  find('#essay').dispatchEvent(new w.Event('input'));
+  click('#pause');await settle();
+  const saved=stored().active;
+  const rating=delay();release();await settle();
+  assert.equal(writes.at(-1).history[0].reviews.writing.estimate,7);
+  const before=writes.length;
+  click('#exitPaused');click('#affirm');await settle();
+  click('#keep-paused');await settle();
+  // Even if saving the retained pause now fails, the old receipt is real.
+  w.oirpHost=(op,p)=>op==='save'&&JSON.parse(p.data).active?Promise.resolve(false):host(op,p);
+  rating(true);await settle();
+  assert.equal(find('#pause-save').dataset.state,'failed');
+  assert.equal(writes.length,before,'a cancelled delete must never reach storage');
+  assert.deepEqual(stored().active,saved);
+  assert.equal(stored().history[0].reviews.writing.estimate,7);
+});

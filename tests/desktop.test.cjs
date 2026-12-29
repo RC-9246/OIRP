@@ -677,8 +677,9 @@ test('keeping a practice during a slow discard waits for the ordered replacement
   click('#exitPaused');await wait('#affirm');click('#affirm');await wait('#keep-paused');
   assert.equal(commits.length,1);
   click('#keep-paused');await wait('#pause-save[data-state=saving]');
-  assert.equal(commits.length,2);
+  assert.equal(commits.length,1,'the replacement waits for the removal receipt');
   commits[0]();await new Promise(r=>setImmediate(r));
+  assert.equal(commits.length,2);
   assert.equal(state().active,null);
   assert.equal($('#pause-save').dataset.state,'saving');
   assert.equal($('[data-start=writing]'),null);
@@ -1085,4 +1086,184 @@ test('word hints are scoped to one strict attempt, speech plan and part', {skip:
     const written=w.sessionStorage.getItem(key);
     assert.deepEqual(JSON.parse(written),kind==='practice'?null:[a.sectionStartedAt,a.deadline,kind==='otherPart'?1:0,2,0,9],kind);
   }
+});
+
+test('strict restoration is announced only on success and ends with that sitting',{skip:!JSDOM},async t=>{
+  const denied=await start(t,{elapsed:1930000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=(op,p)=>op==='setStrict'?Promise.resolve(false):host(op,p);
+  }});
+  assert.ok(denied.$('#retry'));
+  assert.ok(denied.$('#toast').hidden,'never announce a rejected restore');
+  const {click,wait,$}=await start(t,{elapsed:1930000});
+  assert.match($('#toast').textContent,/Resumed/);
+  assert.equal($('#toast').hidden,false);
+  click('#options');click('#leave');click('[data-close]');await flushResult();
+  assert.ok($('#exam'));
+  click('#options');click('#leave');click('#affirm');await wait('[data-start=writing]');
+  assert.equal($('#toast').hidden,true);
+  click('[data-start=writing]');click('#begin');await wait('#essay');
+  assert.equal($('#toast').hidden,true);
+});
+
+test('expiry immediately after recovery removes the old notice and retains the result',{skip:!JSDOM},async t=>{
+  const {w,$,wait,state,jump}=await start(t,{elapsed:9119500});
+  assert.ok($('#essay'));assert.equal($('#toast').hidden,false);
+  jump(510);w.document.dispatchEvent(new w.Event('visibilitychange'));await wait('[data-rv-skill="writing"]');
+  assert.equal($('#toast').hidden,true);
+  assert.equal(state().history.length,1);
+});
+
+for(const mode of ['strict','practice'])test('active '+mode+' exit awaits storage, preserves the old checkpoint on failure and retries once',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state}=await start(t);
+  if(mode==='practice'){click('#lang');click('[data-mode="practice"]')}
+  click('[data-start=writing]');click('#begin');await wait('#essay');
+  $('#essay').value='The saved text.';$('#essay').dispatchEvent(new w.Event('input'));
+  click('#flag');await flushResult();
+  const original=state(),host=w.oirpHost;
+  let finish,clears=0;
+  w.oirpHost=(op,p)=>{
+    if(op==='save'&&JSON.parse(p.data).active===null&&++clears===1)
+      return new Promise(ok=>{finish=ok});
+    return host(op,p);
+  };
+  click('#options');click('#leave');click('#affirm');await flushResult();
+  assert.equal(clears,1);
+  assert.equal($('[data-start]'),null,'do not offer a fresh test before storage replies');
+  assert.ok($('#discard-status'));
+  finish(false);await wait('#retry-discard:enabled');
+  assert.equal(w.document.activeElement.id,'retry-discard');
+  assert.match($('#discard-status').textContent,mode==='strict'?/could not|not confirmed/i:/未能|未确认/);
+  assert.deepEqual(state(),original);
+  click('#retry-discard');await wait('[data-start=writing]');
+  assert.equal(clears,2);assert.equal(state().active,null);assert.deepEqual(state().history,[]);
+});
+
+test('an interrupted attempt cannot be silently discarded from the recovery screen',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state}=await start(t,{elapsed:1930000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=(op,p)=>op==='setStrict'?Promise.resolve(false):host(op,p);
+  }});
+  const original=state(),host=w.oirpHost;
+  let clears=0;
+  w.oirpHost=(op,p)=>op==='save'&&++clears===1?Promise.reject(Error('disk error')):host(op,p);
+  click('#discard');click('#affirm');await flushResult();
+  assert.equal($('[data-start]'),null);assert.ok($('#retry-discard:enabled'));
+  assert.deepEqual(state(),original);
+  click('#retry-discard');await wait('[data-start=writing]');
+  assert.equal(clears,2);assert.equal(state().active,null);assert.deepEqual(state().history,[]);
+});
+
+for(const mode of ['strict','practice'])test('confirmed '+mode+' discard dismisses a late save failure from that attempt only',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state}=await start(t);
+  if(mode==='practice')click('[data-mode="practice"]');
+  click('[data-start=writing]');click('#begin');await wait('#essay');
+  const host=w.oirpHost;
+  let rejectInput,clear;
+  w.oirpHost=(op,p)=>{
+    if(op!=='save')return host(op,p);
+    if(!JSON.parse(p.data).active)return new Promise(resolve=>{clear=()=>resolve(host(op,p))});
+    return new Promise(resolve=>{rejectInput=()=>resolve(false)});
+  };
+  $('#essay').value='One last edit.';$('#essay').dispatchEvent(new w.Event('input'));
+  click('#options');click('#leave');click('#affirm');await flushResult();
+  rejectInput();await flushResult();
+  assert.equal($('#toast').hidden,false);
+  clear();await wait('[data-start=reading]');
+  assert.equal($('#toast').hidden,true);
+  assert.equal(state().active,null);
+});
+
+test('a slow discard offers a reload without enabling another write or reporting success',{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state}=await start(t);
+  click('[data-start=reading]');click('#begin');await wait('#exam');
+  const host=w.oirpHost,timeout=w.setTimeout.bind(w);
+  let delay,finish,clears=0;
+  w.setTimeout=(fn,ms,...args)=>ms===4000?(delay=fn,0):timeout(fn,ms,...args);
+  w.oirpHost=(op,p)=>{
+    if(op!=='save'||JSON.parse(p.data).active)return host(op,p);
+    clears++;
+    return new Promise(resolve=>{finish=()=>resolve(host(op,p))});
+  };
+  click('#options');click('#leave');click('#affirm');await flushResult();
+  delay();
+  assert.ok(state().active);
+  assert.equal($('#retry-discard').disabled,true);
+  assert.equal($('#reopen-saved').hidden,false);
+  assert.equal($('#reopen-saved').disabled,false);
+  assert.equal($('[data-start]'),null);
+  assert.equal(clears,1);
+  w.UI.toast('An unrelated notice',10000,'library');
+  finish();await wait('[data-start=reading]');
+  assert.equal(state().active,null);assert.equal(clears,1);
+  assert.equal($('#toast').textContent,'An unrelated notice');
+  assert.equal($('#toast').hidden,false);
+});
+
+for(const confirm of [true,false])test('a deadline during interrupted recovery wins over '+(confirm?'discard':'cancel'),{skip:!JSDOM},async t=>{
+  const {w,$,click,wait,state,jump}=await start(t,{elapsed:9119000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=(op,p)=>op==='setStrict'?Promise.resolve(false):host(op,p);
+  }});
+  click('#discard');jump(1010);
+  click(confirm?'#affirm':'[data-close]');await flushResult();
+  assert.equal(state().history.length,1);
+  assert.equal(state().active,null);
+  assert.deepEqual(state().history[0].results.map(r=>[r.skill,r.expired]),[['listening',true],['reading',true],['writing',true]]);
+  assert.ok($('[data-rv-skill="writing"]'));
+  w.dispatchEvent(new w.Event('blur'));await flushResult();
+  assert.equal(state().history.length,1);
+});
+
+test('a failed first render releases strict mode and cannot resurrect discarded answers on blur',{skip:!JSDOM},async t=>{
+  const strict=[];
+  const {w,$,click,wait,state}=await start(t,{elapsed:1930000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=async(op,p)=>{
+      if(op==='setStrict')strict.push(p.value);
+      if(op!=='load')return host(op,p);
+      const saved=JSON.parse(await host(op,p));
+      saved.active=w.Session.catchUp(saved.active);
+      saved.active.flags=null;
+      return JSON.stringify(saved);
+    };
+  }});
+  assert.ok($('#discard'));
+  click('#discard');click('#affirm');await wait('[data-start=reading]');
+  assert.equal(state().active,null);
+  w.dispatchEvent(new w.Event('blur'));await flushResult();
+  assert.deepEqual(strict,[true,false]);
+  assert.equal(state().active,null);
+});
+
+test('a recovery confirmation does not discard the next section when reading expires',{skip:!JSDOM},async t=>{
+  const {w,click,state,jump,$}=await start(t,{elapsed:5519000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=(op,p)=>op==='setStrict'?Promise.resolve(false):host(op,p);
+  }});
+  const started=state().active.startedAt;
+  click('#discard');jump(1010);click('#affirm');await flushResult();
+  assert.equal(state().active.section,'writing');
+  assert.equal(state().active.deadline,started+9120000);
+  assert.deepEqual(state().active.results.map(r=>r.skill),['listening','reading']);
+  assert.equal(w.document.activeElement,$('#retry'));
+  assert.equal(state().history.length,0);
+});
+
+test('unusable saved listening lengths do not leave the host in strict mode',{skip:!JSDOM},async t=>{
+  const strict=[];
+  const {click,wait,state}=await start(t,{elapsed:2000,setup(w){
+    const host=w.oirpHost;
+    w.oirpHost=async(op,p)=>{
+      if(op==='setStrict')strict.push(p.value);
+      if(op!=='load')return host(op,p);
+      const saved=JSON.parse(await host(op,p));
+      saved.active.lastSeen=w.Date.now();
+      saved.active.lengths=null;
+      return JSON.stringify(saved);
+    };
+  }});
+  click('#discard');click('#affirm');await wait('[data-start=writing]');
+  assert.deepEqual(strict,[true,false]);
+  assert.equal(state().active,null);
 });

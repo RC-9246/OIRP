@@ -184,6 +184,43 @@ module.exports = async function checkRecovery(browser,scope,corsOrigin,preflight
     assert.equal(await page.locator('#essay').inputValue(),second);
     console.log('PASS failed IndexedDB pause, keyboard retry, offline reopen and resume with both essays and flag');
   } finally { await practice.close(); }
+  const removal=await profile();
+  try {
+    const page=await open(removal);
+    const deadline=await write(page);
+    await press(page,'#flag');
+    await page.waitForFunction(()=>navigator.serviceWorker.controller&&document.documentElement.dataset.oirpCache==='ready');
+    await removal.setOffline(true);
+    async function abortRemoval(){
+      await page.evaluate(()=>{
+        const put=IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put=function(value,key){
+          const request=put.apply(this,arguments);
+          if(key==='session'&&JSON.parse(value).active===null){
+            IDBObjectStore.prototype.put=put;
+            this.transaction.abort();
+          }
+          return request;
+        };
+      });
+      await press(page,'#options');await press(page,'#leave');await press(page,'#affirm');
+      await page.locator('#retry-discard:enabled,[data-start=reading]').first().waitFor();
+      assert.equal(await page.locator('[data-start]').count(),0,'failed removal exposed a new test');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'retry-discard');
+      assert.deepEqual((await storage(page)).flags,[2]);
+    }
+    await abortRemoval();
+    await press(page,'#reopen-saved');
+    await verify(page,deadline);
+    await page.setViewportSize({width:390,height:740});
+    await abortRemoval();
+    assert.equal(await page.locator('#toast').isVisible(),false);
+    await page.keyboard.press('Enter');
+    await page.locator(writing).waitFor();
+    assert.equal(await storage(page),null);
+    assert.equal(await page.locator('#toast').isVisible(),false);
+    console.log('PASS offline discard, two aborted writes, original deadline, both essays, flag and keyboard retry');
+  } finally { await removal.close(); }
   const submitted=await profile();
   try {
     const page=await open(submitted);
