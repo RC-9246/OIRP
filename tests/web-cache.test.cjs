@@ -8,10 +8,10 @@ const source=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 const scope='https://example.test/subdirectory/app/';
 const checksum='sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=';
 
-function worker() {
+function worker({active=null,addAll}={}) {
   const events={}, requests=[];
-  const self={registration:{scope},addEventListener:(name,fn)=>{events[name]=fn}};
-  const cache={addAll:async items=>requests.push(...items),match:async url=>url};
+  const self={registration:{scope,active},addEventListener:(name,fn)=>{events[name]=fn}};
+  const cache={addAll:addAll||(async items=>requests.push(...items)),match:async url=>url};
   const manifest={'index.html':checksum,'app.js':checksum};
   const script=source('browser/sw.js').replace('/*OIRP_FILES*/ {}',JSON.stringify(manifest));
   vm.runInNewContext(script,{self,URL,Request,caches:{open:async()=>cache}});
@@ -29,6 +29,51 @@ test('worker only installs the integrity-bound public manifest without credentia
     assert.equal(r.credentials,'omit');
     assert.equal(r.redirect,'error');
     assert.equal(r.mode,'same-origin');
+  }
+});
+
+test('first install can reuse fresh HTTP responses but an update still reloads the manifest',async()=>{
+  for(const active of [null,{state:'activated'}]){
+    const {events,requests}=worker({active});
+    let task;
+    events.install({waitUntil:p=>{task=p}});
+    await task;
+    assert.deepEqual(requests.map(r=>r.cache),Array(2).fill(active?'reload':'default'));
+  }
+});
+
+test('a stale first install retries one whole manifest with fresh requests and the same pins',async()=>{
+  const batches=[];
+  const {events}=worker({addAll:async requests=>{
+    batches.push(Array.from(requests));
+    if(batches.length===1)throw new TypeError('old HTTP cache entry');
+  }});
+  let task;
+  events.install({waitUntil:p=>{task=p}});
+  await task;
+  assert.equal(batches.length,2);
+  for(const [i,items] of batches.entries()){
+    assert.deepEqual(items.map(r=>r.url),[scope+'index.html',scope+'app.js']);
+    for(const r of items){
+      assert.equal(r.cache,i===0?'default':'reload');
+      assert.equal(r.integrity,checksum);
+      assert.equal(r.credentials,'omit');
+      assert.equal(r.redirect,'error');
+      assert.equal(r.mode,'same-origin');
+    }
+  }
+});
+
+test('an unavailable manifest rejects installation and never replaces a running exam',async()=>{
+  for(const active of [null,{state:'activated'}]){
+    const modes=[];
+    const {events}=worker({active,addAll:async items=>{
+      modes.push(items[0].cache);throw new TypeError('not available');
+    }});
+    let task;
+    events.install({waitUntil:p=>{task=p}});
+    await assert.rejects(task,/not available/);
+    assert.deepEqual(modes,active?['reload']:['default','reload']);
   }
 });
 

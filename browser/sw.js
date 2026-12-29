@@ -13,10 +13,21 @@ const index = new URL('index.html', root).href;
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(current);
-    // A stale 200 response during a rollout must fail the entire installation.
-    await cache.addAll([...publicURLs].map(([url, integrity]) => new Request(url, {
-      cache: 'reload', credentials: 'omit', redirect: 'error', mode: 'same-origin', integrity
+    // On first use the entry page just loaded most of these files. HTTP
+    // cache hits must still match their pins. Keep the manifest atomic.
+    const install = policy => cache.addAll([...publicURLs].map(([url, integrity]) => new Request(url, {
+      cache: policy, credentials: 'omit', redirect: 'error', mode: 'same-origin', integrity
     })));
+    if (!self.registration.active) {
+      try {
+        await install('default');
+        return;
+      } catch {
+        // A fresh-looking HTTP cache entry can belong to an older version.
+      }
+    }
+    // Updates and one bounded first-install retry always fetch fresh bytes.
+    await install('reload');
   })());
 });
 
