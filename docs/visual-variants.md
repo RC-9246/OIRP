@@ -55,6 +55,8 @@ The [offline browser test](../.github/scripts/web-reading-edges.cjs) exercises b
 
 ### Reading in short windows and keyboard focus
 
+Mac WKWebView at 1427 × 904 previously reserved a 17 px strip above the footer. After removing it and setting the Reading heading line height, the answer pane grew from 673 to 691 CSS px. The divider grip moved from y 480.5 to 489.5. With Notes open and closed, the header, instructions, two panes, grip and footer matched the reference below. At 1220 × 576 the grip moved from 352.5 to 352. At 1280 × 800 the grip sits at 437.5 in the variant with no horizontal bar. The historical layout check uses a visible bar and reports an 8.5 px difference against its y 429. Keep those configurations separate.
+
 On 28 December 2026 we measured the [public Reading player](https://demo-ielts.inspera.com/player/?assessmentRunId=131013388&context=exam) in Chrome 159.0.8154.112 on macOS arm64, DPR 1. We went offline after loading the public view. We recorded control rectangles and colours without collecting the sample text or submitting answers.
 
 - At 1427 × 904, the header, instruction panel, divider grip, right pane and footer matched the public rectangles both with and without Notes. These ten anchors do not measure whole-screen fidelity.

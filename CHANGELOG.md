@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Keep focused matching cells and movable words visible after resizing. Restore horizontal table positions on reopening and keep keyboard focus in Notes when a card is deleted.
+
+- Keep the active Reading or Listening answer and question number visible when resizing a window. On narrow screens, the numbers have their own row.
+
+- Keep Reading answers clear of the floating navigation buttons when using Tab or Shift+Tab.
+
+- Keep the last reported word position across a strict Web Listening reload in the same tab. Ignore positions from another part, speech plan or sitting.
+
+- Let Web users retry a failed local voice without reopening the test. Keep the last confirmed cue, answers and original deadline.
+
+- Offer **Enable audio** when a recording stays stuck after a forward correction or a queued browser voice ends immediately. Recovery keeps the original exam deadline. A failed voice replay leaves the practice clock alone.
+- Flag gaps in recorded Listening playback when the player reports incomplete ranges at a part change.
+- Give Mac Reading the full height above the footer and centre the divider grip in the visible pane.
+
 - Keep the word count visible when a writing answer wraps, including after an input method commits text. Keep the last line visible in compact windows.
 - Show unconfirmed results in the review and history screens. Retry local storage without resubmitting the test, recording again or sending another AI request.
 - Remove a result and its session recordings only after storage confirms deletion. Keep cancelled test starts out of the timer and history when a local change is delayed.

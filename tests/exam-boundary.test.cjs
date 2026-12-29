@@ -44,7 +44,7 @@ function start(t, skill, {elapsed = 0, play, setup, reduced = false, saved, mode
     pause() { this.paused = true; },
     play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
   }));
-  setup?.(tracks);
+  setup?.(tracks,w);
   const state = {discarded:false, results:[], onSave:null};
   const session = saved || w.Session.create(skill, mode, tracks.map(a => a.duration), epoch);
   w.Exam.start({
@@ -772,6 +772,30 @@ function scrollFixture(t,reduced = false) {
   return {...ui,pane,frame,callbacks};
 }
 
+check('Reading uncovers a tabbed field without redirecting focus or scheduling a late jump',t=>{
+  const {doc,find,send,pane,callbacks,state}=scrollFixture(t);
+  const deadline=state.saved.deadline,first=find('[data-q="9"] input'),answer=find('[data-q="10"] input');
+  const arrows={left:1134,right:1248,top:650,bottom:705};
+  find('.arrows').getBoundingClientRect=()=>arrows;
+  answer.getBoundingClientRect=()=>({left:1034,right:1178,top:659-pane.scrollTop,bottom:681.4-pane.scrollTop});
+  find('#left').scrollTop=71;
+  for(const action of ['Tab','Shift+Tab','pointerdown','wheel','keyup','other key','docked']){
+    first.focus();pane.scrollTop=0;
+    send(first,'keydown',{key:action==='other key'?'a':'Tab',shiftKey:action==='Shift+Tab'});
+    if(['pointerdown','wheel','keyup'].includes(action))send(first,action);
+    if(action==='docked'){
+      arrows.top=731;arrows.bottom=784;
+      answer.getBoundingClientRect=()=>({left:1034,right:1178,top:728,bottom:750});
+    }
+    answer.focus();
+    assert.equal(pane.scrollTop,['Tab','Shift+Tab'].includes(action)?37:0,action);
+    assert.equal(doc.activeElement,answer);
+    assert.equal(find('#left').scrollTop,71);
+    assert.equal(callbacks.size,0);
+    assert.equal(state.saved.deadline,deadline);
+  }
+});
+
 check('a direct jump focuses now and scrolls the answer pane on a 500 ms cubic curve', t => {
   const {doc,pane,find,frame,callbacks,state} = scrollFixture(t);
   const deadline=state.saved.deadline;
@@ -1280,4 +1304,285 @@ check('strict writing accepts platform CRLF for a local paragraph break only',t=
   for(const text of ['First line.\r\rSecond line. ','First line.\r\nSecond line. ','First line.\n\nSecond line.',
     'First Line.\r\n\r\nSecond line. ','First line.\n\nSecond line. \n','',undefined])assert.equal(paste(text),true);
   assert.equal(ui.send(target,'paste',{}).defaultPrevented,true);
+});
+
+check('a seek is not decoder progress after a resolved start or a partly played pending start',async t=>{
+  for(const pending of [false,true]){
+    let pos=0,plays=0,release;
+    const seeks=[];
+    const {refresh,tracks,find,state}=start(t,'listening',{
+      play(){
+        if(++plays===1&&pending)return new Promise(resolve=>{release=resolve});
+      },
+      setup:items=>Object.defineProperty(items[0],'currentTime',{
+        get:()=>pos,set(value){seeks.push(value);pos=value}
+      })
+    });
+    await turn();
+    const player=tracks[0],deadline=state.saved.deadline;
+    pos=1;refresh(1000);
+    for(let ms=1200;ms<=6000;ms+=200)refresh(ms);
+    assert.equal(seeks.length,1);
+    assert.equal(find('#enable-audio'),null);
+    for(let ms=6200;ms<=15000;ms+=200)refresh(ms);
+    assert.equal(seeks.length,1);assert.equal(plays,1);
+    assert.equal(player.paused,true);assert.equal(player.muted,true);
+    assert.match(find('#soundstatus').textContent,/Playback stalled/);
+    assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.',
+      'Playback stalled in Part 1. The clock continued.']);
+    const button=find('#enable-audio');
+    button.click();button.click();release?.();await turn();
+    assert.equal(seeks.length,2);assert.equal(plays,2);assert.equal(pos,15);
+    assert.equal(find('#enable-audio,#pause,#replay'),null);
+    pos=18;refresh(18000);
+    assert.equal(state.saved.deadline,deadline);
+    assert.equal(plays,2);assert.equal(seeks.length,2);
+  }
+});
+
+check('decoder progress after correction permits a later recovery and never blocks the next part',async t=>{
+  const {tracks,refresh,state,find}=start(t,'listening');await turn();
+  const a=tracks[0],deadline=state.saved.deadline;
+  a.currentTime=1;refresh(3000);assert.equal(a.currentTime,3);
+  a.currentTime=3.3;refresh(3350);refresh(5300);
+  assert.ok(a.currentTime>5);assert.equal(find('#enable-audio'),null);
+  a.currentTime=450;a.ended=true;refresh(TRACK+50);await turn();
+  assert.equal(tracks[1].currentTime,0);assert.equal(tracks[1].paused,false);
+  tracks[1].currentTime=12;refresh(TRACK+12020);
+  assert.equal(find('#enable-audio'),null);assert.equal(state.saved.deadline,deadline);
+  assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.']);
+});
+
+check('played ranges expose a lost intro, a middle gap or an early end despite an ended event',async t=>{
+  for(const [ranges,resume,gap] of [
+    [[[0,125],[136,450]],0,true],[[[0,410]],0,true],[[[.7,450]],0,true],
+    [[[0,125],[125.005,450]],0,false],[[[17.5,450]],17500,false],
+    [[[17.5,41],[42,450]],17500,true],[[[0,450]],0,false]
+  ]){
+    const {tracks,refresh,state}=start(t,'listening',{elapsed:resume});await turn();
+    const deadline=state.saved.deadline;
+    Object.assign(tracks[0],{currentTime:ranges.at(-1)[1],ended:true,paused:true,
+      played:{length:ranges.length,start:i=>ranges[i][0],end:i=>ranges[i][1]}});
+    refresh(TRACK+100);refresh(TRACK+300);
+    assert.deepEqual(state.saved.interruptions,gap?['Playback gap in Part 1.']:[],JSON.stringify(ranges));
+    assert.equal(state.saved.deadline,deadline);assert.equal(tracks[1].currentTime,0);
+  }
+});
+
+check('a known forward correction is not reported twice by the outgoing media ranges',async t=>{
+  const {tracks,refresh,state}=start(t,'listening');await turn();
+  const first=tracks[0];first.currentTime=1;refresh(3000);
+  Object.assign(first,{currentTime:450,ended:true,paused:true,
+    played:{length:2,start:i=>[0,3][i],end:i=>[1,450][i]}});
+  refresh(TRACK+100);
+  assert.deepEqual(state.saved.interruptions,['Audio resynchronised after interruption.']);
+});
+
+check('a stalled local narration can rejoin the live clock without marking a cue complete',async t=>{
+  const calls=[];
+  const {tracks,refresh,state,find}=start(t,'listening',{
+    play:i=>{calls.push(i)},setup:items=>{items[0].restoreProgress=()=>{}}
+  });await turn();
+  const a=tracks[0],deadline=state.saved.deadline;
+  refresh(160);a.paused=true;a.onerror(Object.assign(Error('Speech stalled'),{stalled:true}));
+  refresh(4700);
+  assert.equal(state.saved.speechProgress,undefined);
+  assert.deepEqual(state.saved.interruptions,['Playback stalled in Part 1. The clock continued.']);
+  find('#enable-audio').click();await turn();
+  assert.equal(calls.length,2);assert.ok(Math.abs(a.currentTime-4.7)<.001);
+  assert.equal(state.saved.deadline,deadline);
+});
+
+check('rounded seeks and a final decoder sample cannot sustain a seek loop in either mode',async t=>{
+  for(const mode of ['strict','practice']){
+    for(const rounding of [.002,.006,.099]){
+      let pos=0,corrections=0;
+      const {tracks,refresh,find,state}=start(t,'listening',{mode,setup:items=>{
+        Object.defineProperty(items[0],'currentTime',{get:()=>pos,set:v=>{pos=v+rounding;corrections++}});
+      }});
+      await turn();const deadline=state.saved.deadline;
+      pos=1;
+      for(let ms=1014;ms<16000;ms+=200)refresh(ms);
+      assert.equal(corrections,1);
+      assert.equal(tracks[0].paused,true);assert.ok(find('#enable-audio'));
+      assert.equal(state.saved.deadline,deadline);
+      if(mode==='practice'){
+        find('#replay').click();await turn();
+        assert.equal(find('#enable-audio'),null);
+        assert.equal(tracks[0].paused,false);
+      }else assert.equal(find('#replay'),null);
+    }
+  }
+});
+
+check('a pause after a completed forward seek resumes once without another jump',async t=>{
+  let plays=0;
+  const {tracks,state,find,refresh,at}=start(t,'listening',{play:()=>{plays++}});
+  const first=tracks[0],deadline=state.saved.deadline;await turn();
+  first.currentTime=1;refresh(3000);
+  assert.equal(first.currentTime,3);
+  at(3100);first.pause();first.onpause();await turn();
+  assert.equal(plays,2);assert.equal(first.paused,false);assert.equal(first.currentTime,3);
+  assert.equal(find('#enable-audio'),null);
+  at(3300);first.pause();first.onpause();await turn();
+  assert.equal(plays,2);assert.ok(find('#enable-audio'));assert.equal(state.saved.deadline,deadline);
+});
+
+check('an early media end is visible at once and cannot restart from the beginning',async t=>{
+  let calls=0;
+  const {tracks,state,find,at,refresh}=start(t,'listening',{play:()=>{calls++}});
+  const a=tracks[0],deadline=state.saved.deadline;await turn();
+  Object.assign(a,{currentTime:410,ended:true,paused:true,played:{length:1,start:()=>0,end:()=>410}});
+  at(410000);a.onended();
+  assert.ok(find('#enable-audio'));assert.equal(calls,1);
+  assert.deepEqual(state.saved.interruptions,['Playback stalled in Part 1. The clock continued.']);
+  refresh(414000);find('#enable-audio').click();await turn();
+  // If the seek cannot leave the ended state, never call play at the end.
+  assert.equal(calls,1);assert.equal(a.currentTime,414);
+  assert.equal(state.saved.deadline,deadline);
+  refresh(TRACK+200);assert.equal(calls,2);assert.equal(tracks[1].paused,false);
+});
+
+check('a horizontal table offset survives checkpoints without replacing pane positions',t=>{
+  const {find,send,state,refresh}=start(t,'reading',{original:true});
+  find('[data-part="1"]').click();find('[data-nav="21"]').click();
+  const table=find('.q-match-frame'),before=state.saved;
+  find('#left').scrollTop=47;find('#right').scrollTop=340;
+  table.scrollLeft=78;send(table,'scroll');send(find('#right'),'scroll');
+  assert.equal(state.saved,before,'scroll events do not write to storage');
+  refresh(6100);
+  const saved=JSON.parse(JSON.stringify(state.saved));
+  const next=start(t,'reading',{original:true,elapsed:7500,saved});
+  assert.equal(next.find('#left').scrollTop,47);
+  assert.equal(next.find('#right').scrollTop,340);
+  assert.equal(next.find('.q-match-frame').scrollLeft,78);
+  assert.equal(next.state.saved.deadline,before.deadline);
+  next.find('[data-part="0"]').click();next.find('[data-part="1"]').click();
+  assert.equal(next.find('.q-match-frame').scrollLeft,78);
+});
+
+check('coalesced layout corrections never defer expiry or commit a retired answer pane',t=>{
+  const {doc,find,state,at,refresh}=start(t,'reading',{original:true});
+  const resized=new Map();
+  doc.defaultView.ResizeObserver=class {
+    constructor(callback){this.callback=callback}
+    observe(pane){resized.set(pane,this.callback)}
+    disconnect(){}
+  };
+  find('[data-part="1"]').click();
+  const pane=find('#right'),field=find('[data-q="21"] input[value="C"]');
+  let width=500,changes=0;
+  Object.defineProperty(pane,'clientWidth',{get:()=>width});
+  pane.getBoundingClientRect=()=>({top:0,bottom:300});
+  field.getBoundingClientRect=()=>({left:10,right:23,top:420-pane.scrollTop,bottom:433-pane.scrollTop});
+  field.click();field.focus();resized.get(pane)();
+  state.onSave=()=>changes++;
+  for(const [ms,w] of [[100,360],[200,320]]){
+    at(ms);width=w;pane.scrollTop=0;resized.get(pane)();
+  }
+  refresh(300);assert.equal(changes,0);
+  refresh(420);assert.equal(changes,1);
+  assert.deepEqual(state.saved.scroll[1],[0,138]);
+  assert.equal(state.saved.answers[21],'C');
+  refresh(HOUR-30);width=300;pane.scrollTop=0;resized.get(pane)();
+  refresh(HOUR);
+  const before=changes;
+  resized.get(pane)();refresh(HOUR+1000);
+  assert.equal(changes,before);assert.equal(state.results.length,1);
+  const completed=state.results[0].results[0];
+  assert.equal(completed.answers[21],'C');
+  assert.equal(completed.completedAt,state.saved.deadline);
+});
+
+check('old matching answers reopen in view without overriding an explicit left edge',t=>{
+  const original=start(t,'reading',{original:true});
+  original.find('[data-part="1"]').click();
+  original.find('[data-nav="21"]').click();
+  original.find('[data-q="21"] input[value="C"]').click();
+  const initial=original.state.saved;
+  const reopen=(offset,top=240)=>{
+    const saved=structuredClone(initial);
+    saved.scroll[1]=[83,460,...offset];
+    const ui=start(t,'reading',{original:true,elapsed:3500,saved,setup:(_,w)=>{
+      const proto=w.HTMLElement.prototype;
+      Object.defineProperty(proto,'clientWidth',{get(){return this.matches('.q-match-frame')?140:160}});
+      Object.defineProperty(proto,'scrollWidth',{get(){return this.matches('.q-match-frame')?240:160}});
+      proto.getBoundingClientRect=function(){
+        if(this.matches('.q-match-frame'))return {left:0,right:140};
+        if(this.matches('input:checked'))return {left:195,right:208,top,bottom:top+13};
+        return {top:180,bottom:600};
+      };
+    }});
+    assert.equal(ui.find('#left').scrollTop,83);assert.equal(ui.find('#right').scrollTop,460);
+    assert.equal(ui.doc.activeElement,ui.doc.body);
+    assert.equal(ui.state.saved.deadline,initial.deadline);assert.equal(ui.state.saved.answers[21],'C');
+    return ui;
+  };
+  const legacy=reopen([]);
+  assert.equal(legacy.find('.q-match-frame').scrollLeft,72);
+  assert.equal(reopen([],720).find('.q-match-frame').scrollLeft,0,'preserve a location away from the question');
+  assert.equal(reopen([[0]]).find('.q-match-frame').scrollLeft,0);
+  assert.equal(reopen([[45]]).find('.q-match-frame').scrollLeft,45);
+  const frame=legacy.find('.q-match-frame');
+  frame.scrollLeft=0;legacy.send(frame,'scroll');legacy.refresh(9800);
+  assert.deepEqual(legacy.state.saved.scroll[1],[83,460,[0]]);
+  // A wide layout clamps scrollLeft to zero. A passage-only scroll in
+  // that layout must keep the last deliberate narrow-screen offset.
+  for(const offset of [0,45]){
+    const wide=reopen([[offset]]),table=wide.find('.q-match-frame');
+    Object.defineProperty(table,'clientWidth',{value:240});
+    table.scrollLeft=0;
+    wide.find('#left').scrollTop=105;
+    wide.send(wide.find('#left'),'scroll');wide.refresh(9800);
+    assert.deepEqual(wide.state.saved.scroll[1],[105,460,[offset]]);
+  }
+});
+
+check('an immediate Web reload can carry pending reflow coordinates only to the same saved view',t=>{
+  const key='oirp:pending-view',items=new Map(),resized=new Map();
+  const setup=(_,w)=>{
+    w.oirpWeb=true;
+    Object.defineProperty(w,'sessionStorage',{value:{
+      getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)
+    }});
+    w.ResizeObserver=class {
+      constructor(callback){this.callback=callback}
+      observe(pane){resized.set(pane,this.callback)}
+      disconnect(){}
+    };
+  };
+  const {doc,find,state,at,send}=start(t,'reading',{original:true,setup});
+  find('[data-part="1"]').click();
+  const pane=find('#right'),table=find('.q-match-frame'),field=find('[data-q="21"] input[value="C"]');
+  let width=500;
+  Object.defineProperty(pane,'clientWidth',{get:()=>width});
+  pane.getBoundingClientRect=()=>({top:0,bottom:300});
+  field.getBoundingClientRect=()=>({left:10,right:23,top:420-pane.scrollTop,bottom:433-pane.scrollTop});
+  field.click();field.focus();resized.get(pane)();
+  const saved=structuredClone(state.saved);
+  at(50);width=320;pane.scrollTop=0;table.scrollLeft=63;resized.get(pane)();
+  send(doc.defaultView,'pagehide');
+  const pending=items.get(key);
+  assert.ok(pending);
+  assert.ok(JSON.parse(pending).every(Number.isFinite),'no paper, note or answer text');
+  assert.deepEqual(state.saved,saved);
+  const restore=(entry,change=()=>{})=>{
+    items.set(key,entry);
+    const ui=start(t,'reading',{original:true,elapsed:120,saved:structuredClone(saved),
+      setup:(a,w)=>{setup(a,w);change(w)}});
+    assert.equal(items.has(key),false);
+    assert.equal(ui.state.saved.answers[21],'C');assert.equal(ui.state.saved.deadline,saved.deadline);
+    return [ui.find('#right').scrollTop,ui.find('.q-match-frame').scrollLeft];
+  };
+  assert.deepEqual(restore(pending),[138,63]);
+  assert.deepEqual(restore(pending,w=>{w.innerWidth+=1}),[0,0]);
+  assert.deepEqual(restore('invalid'),[0,0]);
+  assert.deepEqual(restore(pending.slice(0,-1)+',"other"]'),[0,0]);
+  const attempt=saved.viewTicket;
+  delete saved.viewTicket;
+  assert.deepEqual(restore(pending),[0,0],'new sitting with matching clock values');
+  saved.viewTicket=attempt;saved.mode='practice';
+  assert.deepEqual(restore(pending),[0,0],'mode changed');
+  saved.mode='strict';saved.lastSeen++;
+  assert.deepEqual(restore(pending),[0,0]);
 });

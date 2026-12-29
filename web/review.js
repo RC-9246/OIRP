@@ -341,6 +341,7 @@
   for(let i=1;i<=4;i++){
     const part='第 '+i+' 部分';
     interruptions.set('Playback permission required in Part '+i+'. The clock continued.',part+'需要播放权限，考试继续计时。');
+    interruptions.set('Playback gap in Part '+i+'.',part+'的音频有缺失。');
     interruptions.set('Playback stalled in Part '+i+'. The clock continued.',part+'播放卡住，考试继续计时。');
     interruptions.set('Audio paused unexpectedly in Part '+i+'. The clock continued.',part+'意外暂停，考试继续计时。');
     interruptions.set('Audio gap between Part '+i+' and the answer check.',part+'与检查答案阶段之间出现音频中断。');

@@ -50,10 +50,11 @@
     let s=session,notes,oldTime,clip='',index=-1,closed=false,broken=false,lastSave=0;
     let playback=0,pendingPlay=null,blocked=false,loadingAudio=false,seekStarted=0,lastAutoResume=null;
     let replayAfterLoad=null,replayStartedAt=null;
+    let correction=null,coverageFrom=0,lastWord=null;
     let motion=null,warning=0,boundaryPending=false,finishing=-1;
     // Keep edit positions local to this sitting. They are never part of a grade.
     const writingPositions=new Map();
-    let writingResize;
+    let writingResize,answerResize,stripResize,answerTables=[],layoutSaveAt=Infinity;
     const strict=s.mode==='strict', newListening=awaitPlay, events=new AbortController();
     const listen=(target,name,fn,capture=false)=>target.addEventListener(name,fn,{signal:events.signal,capture});
     const writing=()=>s.section==='writing', listening=()=>s.section==='listening';
@@ -73,9 +74,70 @@
       latest=Math.max(latest,Date.now(),base+performance.now()-monotonic);
       return latest;
     }
-    const store=options=>{s.lastSeen=now();boundaryPending=false;return save(s,options)};
+    // A full reload replaces the speech engine. At pagehide there may be
+    // no time for an IndexedDB write. Carry one numeric position across
+    // same-tab reloads, without writing the paper or an answer on each word.
+    const wordKey='oirp:speech-position';
+    if(window.oirpWeb&&listening()){
+      try{
+        const raw=sessionStorage.getItem(wordKey);
+        if(raw!==null){
+          sessionStorage.removeItem(wordKey);
+          const entry=JSON.parse(raw);
+          const [start,end,part,plan,cue,word]=Array.isArray(entry)&&entry.length===6?entry:[];
+          if(strict&&!awaitPlay&&start===s.sectionStartedAt&&end===s.deadline&&plan===(s.speechPlan??1)&&
+            part<s.lengths.length&&part===Session.locate(s,now()).index&&
+            [cue,word].every(n=>Number.isSafeInteger(n)&&n>=0)){
+            lastWord={part,plan,cue,word};
+          }
+        }
+      }catch{/* The durable cue and running clock still work without tab storage. */}
+    }
+    // IndexedDB can still hold the previous layout when a tab reloads
+    // before a coalesced save. Keep only numeric display coordinates, once,
+    // for the matching saved revision and viewport. Never carry exam content.
+    const viewKey='oirp:pending-view';
+    const viewStamp=()=>[s.viewTicket,s.sectionStartedAt,s.deadline,s.lastSeen,
+      strict?1:0,listening()?1:0,s.part,s.focus,innerWidth,innerHeight];
+    if(window.oirpWeb){
+      try{
+        // An opaque per-sitting number distinguishes even identical clocks.
+        // The paper ID and answers never go into this tab-local handoff.
+        if(!Number.isSafeInteger(s.viewTicket))s.viewTicket=crypto.getRandomValues(new Uint32Array(1))[0];
+        const raw=sessionStorage.getItem(viewKey);
+        if(raw!==null){
+          sessionStorage.removeItem(viewKey);
+          const row=raw.length<=1024&&JSON.parse(raw),stamp=viewStamp();
+          if(Array.isArray(row)&&row.length>=stamp.length+2&&row.length<=stamp.length+42&&
+            !writing()&&stamp.every((v,i)=>Number.isFinite(v)&&row[i]===v)){
+            const [left,top,...xs]=row.slice(stamp.length);
+            if([left,top,...xs].every(n=>Number.isFinite(n)&&n>=0&&n<=33554432))
+              s.scroll[s.part]=xs.length?[left,top,xs]:[left,top];
+          }
+        }
+      }catch{/* The existing persistent snapshot remains usable. */}
+    }
+    function leavePage(){
+      if(window.oirpWeb&&Number.isFinite(layoutSaveAt)&&active()){
+        try{
+          const [left,top,xs=[]]=s.scroll[s.part];
+          sessionStorage.setItem(viewKey,JSON.stringify([...viewStamp(),left,top,...xs]));
+        }catch{/* Tab storage may be unavailable. Continue shutting down. */}
+      }
+      if(window.oirpWeb&&strict&&listening()&&active()){
+        const mark=tracks[index]?.wordMark;
+        const pos=mark?{...mark,part:index}:lastWord;
+        if(pos&&pos.part===Session.locate(s,now()).index){
+          try{
+            sessionStorage.setItem(wordKey,JSON.stringify([s.sectionStartedAt,s.deadline,pos.part,pos.plan,pos.cue,pos.word]));
+          }catch{/* Storage can be disabled. Always stop the current player. */}
+        }
+      }
+      stop();
+    }
+    const store=options=>{s.lastSeen=now();boundaryPending=false;layoutSaveAt=Infinity;return save(s,options)};
     const active=()=>!awaitPlay&&!closed&&s.status==='active'&&s.pausedAt===null&&now()<s.deadline;
-    // Only a direct jump moves the answer pane. Typing, Tab and wheel input
+    // Only a direct jump animates the answer pane. Typing, Tab and wheel input
     // take priority over every pending frame. The exam clock never awaits it.
     const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     function settleJump(complete=false){
@@ -113,11 +175,88 @@
       }
       move.frame=requestAnimationFrame(step);
     }
-    for(const event of ['pointerdown','touchstart','wheel','keydown','focusin','input','dragstart']){
-      listen(document,event,()=>settleJump(),true);
+    // Native Tab scrolling does not account for the floating arrows.
+    // Keep focus and the passage still. Only uncover an obscured Reading field.
+    let tabPending=false;
+    function revealTabField(field){
+      if(s.section!=='reading'||!active()||dialog.open||!field.matches('#right input,#right select'))return;
+      const pane=$('#right'),arrows=$('.arrows').getBoundingClientRect();
+      if(arrows.top>=pane.getBoundingClientRect().bottom)return; // Docked in the footer.
+      const box=field.getBoundingClientRect();
+      if(box.right>arrows.left&&box.left<arrows.right&&box.bottom>arrows.top&&box.top<arrows.bottom){
+        pane.scrollTop+=Math.ceil(box.bottom-arrows.top+5);
+      }
     }
+    for(const event of ['pointerdown','touchstart','wheel','keydown','focusin','input','dragstart']){
+      listen(document,event,e=>{
+        settleJump();
+        if(tabPending&&event==='focusin')revealTabField(e.target);
+        tabPending=event==='keydown'&&e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
+      },true);
+    }
+    listen(document,'keyup',()=>{tabPending=false},true);
     listen(window,'resize',()=>settleJump(true));
     if(reduceMotion?.addEventListener)listen(reduceMotion,'change',()=>settleJump(true));
+    // Reflow can push the focused answer outside its pane. Preserve a
+    // deliberate scroll away and never pull the passage back to a question.
+    function watchAnswers(pane){
+      if(!globalThis.ResizeObserver)return;
+      let width=pane.clientWidth,height=pane.clientHeight,away=false,columnAway=false;
+      const visibleField=()=>{
+        const field=document.activeElement;
+        return pane.contains(field)&&field.matches('input,select,button,.q-chip,.q-grip')?field:null;
+      };
+      pane.addEventListener('focusin',()=>{away=columnAway=false});
+      pane.addEventListener('scroll',({target})=>{
+        if(width!==pane.clientWidth||height!==pane.clientHeight)return;
+        const field=visibleField();
+        if(!field)return;
+        if(target!==pane&&(!answerTables.includes(target)||!target.contains(field)))return;
+        const box=field.getBoundingClientRect(),view=target.getBoundingClientRect();
+        if(target===pane)away=box.bottom<=view.top||box.top>=view.bottom;
+        else columnAway=box.right<=view.left||box.left>=view.right;
+      },true);
+      answerResize=new ResizeObserver(()=>{
+        if(!pane.isConnected||closed||!active()||dialog.open||$('#review-page'))return;
+        const narrower=pane.clientWidth<width;
+        if(width===pane.clientWidth&&height===pane.clientHeight)return;
+        width=pane.clientWidth;height=pane.clientHeight;
+        const field=visibleField();
+        if(away||!field||motion)return;
+        const top=pane.scrollTop;
+        const shifted=narrower&&!columnAway&&Questions.revealColumn(field);
+        const box=field.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        if(box.top<view.top)pane.scrollTop-=Math.ceil(view.top-box.top+5);
+        else if(box.bottom>view.bottom)pane.scrollTop+=Math.ceil(box.bottom-view.bottom+5);
+        revealTabField(field);
+        if(shifted||top!==pane.scrollTop){
+          // A saved desktop offset can land several screens above the answer
+          // on restart. Coalesce resize corrections on the existing clock.
+          rememberScroll();layoutSaveAt=now()+150;
+        }
+      });
+      answerResize.observe(pane);
+    }
+    // Follow the keyboard when it is browsing the strip independently of
+    // the selected question. Height-only changes leave horizontal scroll alone.
+    function watchStrip(cells){
+      stripResize?.disconnect();
+      if(!cells||!globalThis.ResizeObserver)return;
+      let width=cells.clientWidth;
+      stripResize=new ResizeObserver(()=>{
+        // A paused practice can resize behind the modal. Resume does not
+        // rebuild the strip, so keep its position current while paused too.
+        if(!cells.isConnected||closed||width===cells.clientWidth)return;
+        if(s.pausedAt===null&&!active())return;
+        width=cells.clientWidth;
+        const target=$('[data-nav]:focus',cells)||$('.here',cells);
+        if(!target||!width)return;
+        const box=target.getBoundingClientRect(),view=cells.getBoundingClientRect();
+        if(box.left<view.left)cells.scrollLeft-=Math.ceil(view.left-box.left);
+        else if(box.right>view.right)cells.scrollLeft+=Math.ceil(box.right-view.right);
+      });
+      stripResize.observe(cells);
+    }
     function updateFlag(){
       const el=$('#flag'),ns=members(s.focus),flagged=ns.some(n=>s.flags.includes(n));
       el.classList.toggle('on',flagged);
@@ -154,6 +293,7 @@
       if(container.innerHTML!==html){
         const focused=container.contains(document.activeElement)?document.activeElement.dataset:null;
         container.innerHTML=html;
+        watchStrip($('.navcells',container));
         // Preserve the keyboard's place even if the active part was rebuilt.
         if(focused){
           const selector=focused.nav!=null?'[data-nav="'+focused.nav+'"]':'[data-part="'+focused.part+'"]';
@@ -165,7 +305,7 @@
       $('#check').setAttribute('aria-pressed',String(overview));
       updateFlag();
       const cells=$('.navcells'),here=cells&&$('.here',cells);
-      if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft-cells.clientWidth/2;
+      if(here&&cells.scrollWidth>cells.clientWidth)cells.scrollLeft=here.offsetLeft+(here.offsetWidth-cells.clientWidth)/2;
     }
     function selected(n){if(active()&&n!==s.focus){s.focus=n;nav();store()}}
     function changeBatch(pane,entries){
@@ -180,19 +320,47 @@
       // A hidden pane reports zero. Listening can switch parts while the
       // overview is open, even if the user never touches navigation.
       if($('#review-page'))return;
-      s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+      const previous=s.scroll[s.part]?.[2];
+      const position=s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
+      // Older sessions have just the two pane offsets. Keep table offsets
+      // optional and in render order within this immutable paper revision.
+      if(answerTables.length){
+        // When every column fits, scrollLeft is clamped to zero. Keep
+        // the previous narrow position, including a deliberate left edge.
+        let tracked=false;
+        const columns=answerTables.map((table,i)=>{
+          const x=Math.max(0,table.scrollLeft);
+          if(x||table.scrollWidth>table.clientWidth){tracked=true;return x}
+          if(Number.isFinite(previous?.[i])){tracked=true;return previous[i]}
+          return 0;
+        });
+        if(tracked)position.push(columns);
+      }
       if(s.section==='reading'&&s.scroll[s.part][0]>0&&s.passageBookmarks)delete s.passageBookmarks[s.part];
     }
     function restoreScroll(){
       const saved=s.scroll[s.part];
       if(!saved||$('#review-page'))return;
       if($('#left'))$('#left').scrollTop=saved[0];
-      $('#right').scrollTop=saved[1];
+      const pane=$('#right');
+      pane.scrollTop=saved[1];
+      if(Array.isArray(saved[2])){
+        answerTables.forEach((table,i)=>{
+          if(Number.isFinite(saved[2][i]))table.scrollLeft=saved[2][i];
+        });
+      }else if(answerTables.length){
+        // A pre-upgrade snapshot has no horizontal offsets. Uncover only
+        // the checked cell in the current, already visible matching row.
+        const cell=$('.q-match-grid tr.current input:checked',pane);
+        if(!cell)return;
+        const box=cell.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        if(box.top>=view.top&&box.bottom<=view.bottom&&Questions.revealColumn(cell))rememberScroll();
+      }
     }
     // Let the existing checkpoints persist the open part too. Scrolling
     // never issues its own save or moves focus back to the active question.
     listen(root,'scroll',e=>{
-      if(e.target.id==='left'||e.target.id==='right')rememberScroll();
+      if(e.target.id==='left'||e.target.id==='right'||answerTables.includes(e.target))rememberScroll();
     },true);
     function navigate(n,{arrow=false}={}){
       const group=ranges.get(n);
@@ -318,7 +486,7 @@
       }
     }
     function part(){
-      settleJump();notes?.destroy();writingResize?.disconnect();
+      settleJump();notes?.destroy();writingResize?.disconnect();answerResize?.disconnect();
       const area=$('#area'),p=sequence()[s.part],ns=numbers(s.part);
       $('#section-name').textContent='Part '+(s.part+1);
       $('#instruction').textContent=writing()?`You should spend about ${s.part?40:20} minutes on this task. Write at least ${p.min} words.`:
@@ -339,7 +507,9 @@
         Questions.render(pane,p,s.answers,(n,value)=>batch([[n,value]]),
           n=>{if(pane===$('#right'))selected(n)},batch,{original,legacy:s.bankVersion!==1});
         Questions.mark(pane,s.focus);
+        watchAnswers(pane);
       }
+      answerTables=$$('.q-table-wrap',$('#right'));
       if(!listening())split();
       const side=$('#side');side.hidden=true;
       notes=Annotations.mount({area,side,marks:(s.marks[s.part]??={}),save:store,tr});
@@ -529,7 +699,7 @@
         if($('#replay'))$('#replay').disabled=false;
       }
       playback++;pendingPlay=null;blocked=false;loadingAudio=false;lastAutoResume=null;
-      finishing=-1;
+      finishing=-1;correction=null;coverageFrom=0;
       tracks.forEach(a=>{
         a.onerror=null;
         if('onvoicestart' in a)a.onvoicestart=null;
@@ -576,7 +746,7 @@
         return;
       }
       const message='Audio unavailable after reopening. The clock continued.';
-      if(!s.interruptions.includes(message))s.interruptions.push(message);
+      if(s.brokenPart==null&&!s.interruptions.includes(message))s.interruptions.push(message);
       audioAction(status,'retry-audio','Retry audio','Audio unavailable.').onclick=()=>{
         if(ticket!==playback||closed||!listening())return;
         loadingAudio=false;tick();
@@ -587,7 +757,7 @@
       // A browser may require a new user gesture after a reload. Leaving
       // the button visible must never freeze time or cause automatic retries.
       const ticket=++playback,audio=tracks[i],status=$('#soundstatus');
-      pendingPlay=null;blocked=true;
+      pendingPlay=null;correction=null;blocked=true;
       const muted=audio.muted;
       if(strict&&!audio.restoreProgress)silencePlayer(audio);
       audio.onerror=null;audio.pause();
@@ -608,10 +778,29 @@
       };
       store();
     }
+    function interrupted(i){
+      const status=$('#soundstatus');
+      if(!tracks[i]?.restoreProgress){status.textContent='Audio interrupted';return}
+      // The original voice may no longer exist. Discover a replacement only
+      // on request. Retain the same button and keyboard focus across ticks.
+      if(blocked||replayStartedAt!==null)return;
+      const ticket=playback;
+      blocked=true;
+      audioAction(status,'retry-audio','Retry audio','Local voice interrupted.').onclick=()=>{
+        if(ticket!==playback||!broken||!listening()||!active())return;
+        if(Session.locate(s,now()).index!==i){tick();return}
+        stopAudio();tracks=[];broken=false;
+        reloadAudio(status);
+      };
+    }
     function failure(i,token,error){
       if(token!==playback||broken||closed||!listening()||!active()||Session.locate(s,now()).index!==i)return;
+      // Only strict retries in this sitting can inherit a word position.
+      // A different part, plan or explicit practice replay starts separately.
+      if(strict&&tracks[i]?.wordMark)lastWord={...tracks[i].wordMark,part:i};
       const denied=error?.name==='NotAllowedError';
-      if(index===i&&(denied||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
+      const speechStall=tracks[i]?.restoreProgress&&error?.stalled;
+      if(index===i&&(denied||speechStall||(error?.name==='AbortError'&&tracks[i].paused)))return requireGesture(i,denied);
       broken=true;s.brokenPart=i;stopAudio();
       s.interruptions.push('Audio interrupted. Recording timeline continued.');
       toast('Audio interrupted. The clock continues. This attempt will be marked as interrupted.',8500);
@@ -651,8 +840,13 @@
         // A practice pause can retain an exact word boundary in memory.
         // Apply a persisted speech cursor only to a fresh practice player.
         const restore=replayStartedAt===null&&offset!==undefined&&(strict||audio.currentTime===0);
-        if(offset!==undefined&&(replayStartedAt!==null||audio.currentTime!==offset))audio.currentTime=offset;
+        if(offset!==undefined&&(replayStartedAt!==null||audio.ended||audio.currentTime!==offset))audio.currentTime=offset;
         if(strict&&!audio.restoreProgress){
+          // A resumed or explicitly rejoined part is only expected to cover
+          // the remaining interval. A held-position resume has no new offset.
+          if(offset!==undefined)coverageFrom=offset;
+          // play() on a player still at its end can implicitly seek to zero.
+          if(audio.ended)throw Error('Could not rejoin the recording');
           // Background web views can defer intervals. A real media event can
           // wake the same clock without authorising a replay or extra time.
           audio.onpause=audio.onended=()=>{
@@ -661,6 +855,7 @@
         }
         if(audio.restoreProgress&&(strict||audio.speechPlan)){
           if(restore&&s.speechProgress?.part===i)audio.restoreProgress(s.speechProgress);
+          if(restore&&lastWord?.part===i)audio.advanceToWord?.(lastWord);
           audio.oncue=({completed,silentUntil})=>{
             if(token!==playback||replayStartedAt!==null||!active()||!listening()||Session.locate(s,now()).index!==i)return;
             s.speechProgress={part:i,completed,silentUntil};
@@ -693,6 +888,19 @@
       finishing=index;
       return true;
     }
+    // A native 'ended' flag says nothing about coverage of the file. Inspect
+    // the snapshot once at handoff, allowing 10 ms for range rounding.
+    function missingSamples(audio,length){
+      if(audio.restoreProgress)return false;
+      const ranges=audio.played;
+      if(typeof ranges?.start!=='function'||typeof ranges.end!=='function')return false;
+      let through=coverageFrom;
+      for(let i=0;i<ranges.length;i++){
+        if(ranges.start(i)-through>.010)return true;
+        through=Math.max(through,ranges.end(i));
+      }
+      return Math.min(length,audio.duration)-through>.010;
+    }
     function checkAudioBoundary({index:next,offset},at){
       // Inspect the outgoing player before stopAudio or catchUp discards it.
       // A resume starts without an outgoing player. A failed one was logged already.
@@ -705,9 +913,13 @@
       // Scheduling tolerance lets a healthy new track start at zero. It
       // must not hide samples discarded when retiring a real media element.
       const cutOff=!prior.restoreProgress&&(!Number.isFinite(tail)||tail>.005);
-      if(next===index+1&&!cutOff&&gap<=audioTolerance&&prior.speechComplete!==false)return;
-      const target=checking?'the answer check':'Part '+(next+1);
-      s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
+      if(next===index+1&&!cutOff&&gap<=audioTolerance&&prior.speechComplete!==false){
+        if(!missingSamples(prior,s.lengths[index]))return;
+        s.interruptions.push('Playback gap in Part '+(index+1)+'.');
+      }else{
+        const target=checking?'the answer check':'Part '+(next+1);
+        s.interruptions.push('Audio gap between Part '+(index+1)+' and '+target+'.');
+      }
       // A part change or section submission normally saves this same tick.
       // Also checkpoint when the user is browsing another part or checking answers.
       lastSave=at;boundaryPending=true;
@@ -732,7 +944,7 @@
       timelinePart=i;
       if(previous>=0&&previous<4&&s.part===previous&&i!==previous)go(numbers(i)[0],false);
       if(!tracks.length){reloadAudio(status);return}
-      if(s.brokenPart===i){broken=true;status.textContent='Audio interrupted';return}
+      if(s.brokenPart===i){broken=true;interrupted(i);return}
       if(!audio){failure(i,playback);status.textContent='Audio unavailable';return}
       if(index!==i){
         const before=index;
@@ -750,7 +962,13 @@
         playTrack(i,audio,fresh?0:Math.max(0,cursor.offset));
         return;
       }
-      if(broken||blocked||audio.ended||strict&&audio.paused&&reachedEnd(audio,i))return;
+      if(broken||blocked)return;
+      if(audio.ended){
+        if(strict&&!audio.restoreProgress&&Math.min(audio.duration,s.lengths[i])-audio.currentTime>.010)
+          requireGesture(i,false);
+        return;
+      }
+      if(strict&&audio.paused&&reachedEnd(audio,i))return;
       // A stalled decoder or pending play request may never reject. Wait for
       // ordinary seeking, then require a gesture instead of replaying in a loop.
       if(audio.seeking){
@@ -764,6 +982,15 @@
         if(at-pendingPlay.at>audioTolerance*2000)requireGesture(i,false);
         return;
       }
+      // A seek can round to a nearby frame. Require sustained forward
+      // movement beyond that target before allowing another correction.
+      if(correction){
+        if(audio.currentTime>correction.from+.1)correction=null;
+        else if(at-correction.at>audioTolerance*2000)return requireGesture(i,false);
+        else if(!audio.paused)return;
+        else if(cursor.offset-audio.currentTime>audioTolerance)return requireGesture(i,false);
+        // A real pause immediately after the seek can still resume below.
+      }
       if(strict&&audio.paused){
         // An OS policy may immediately pause each successful play(). Never
         // spin between pause and play. Wait for the candidate in that case.
@@ -772,6 +999,10 @@
       }
       if(cursor.offset-audio.currentTime>audioTolerance){
         // Recovery seeks forward only, preserving the single-play restriction.
+        if(!audio.restoreProgress){
+          correction={from:cursor.offset,at};
+          coverageFrom=cursor.offset;
+        }
         if(audio.paused)playTrack(i,audio,cursor.offset);
         else try{audio.currentTime=cursor.offset}catch(error){failure(i,playback,error);return}
         if(!s.interruptions.includes('Audio resynchronised after interruption.')){
@@ -829,7 +1060,7 @@
         <footer class="examfoot"><nav id="sections" aria-label="Question navigation"></nav><button id="check" title="Review your answers" aria-label="Review your answers">${icon('tick',30)}</button></footer>
       </section>`;
       style();part();
-      $('#notes').onclick=()=>notes.toggle();
+      $('#notes').onclick=e=>notes.toggle(e.detail===0);
       $('#check').onclick=()=>$('#review-page')?backToTest():review({fromCheck:true});$('#options').onclick=options;$('#help').onclick=help;
       $('#flag').onclick=()=>{if(!active())return;
         // A checkbox reached by Tab may refer to the first mark of a range
@@ -897,7 +1128,7 @@
     });
     function stop(){
       clearWarning();
-      closed=true;writingResize?.disconnect();settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
+      closed=true;writingResize?.disconnect();answerResize?.disconnect();stripResize?.disconnect();settleJump();events.abort();clearInterval(timer);notes?.destroy();stopAudio();
       if(dialog.open)dialog.close();
       nativeCall('setStrict',{value:false}).catch(()=>{});
     }
@@ -937,10 +1168,10 @@
       }
       if(!broken&&!finishingAudio)sound(at,cursor);
       else if(broken&&listening()){
-        $('#soundstatus').textContent='Audio interrupted';
         if(cursor.index!==s.brokenPart&&s.brokenPart!=null){broken=false;sound(at,cursor)}
+        else interrupted(cursor.index);
       }
-      if(boundaryPending||at-lastSave>5000){lastSave=at;store()}
+      if(boundaryPending||at>=layoutSaveAt||at-lastSave>5000){lastSave=at;store()}
     }
     function guard(e){
       if(!active()&&!dialog.contains(e.target)){
@@ -968,7 +1199,7 @@
     if(strict&&s.pausedAt!==null)s.pausedAt=null;
     const timer=setInterval(tick,200);
     listen(document,'visibilitychange',()=>{if(document.hidden)settleJump(true);tick()});
-    listen(window,'pagehide',stop);
+    listen(window,'pagehide',leavePage);
     listen(window,'focus',tick);
     if(strict)listen(window,'oirp-clock',event=>{
       tick();

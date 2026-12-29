@@ -198,3 +198,28 @@ check('a note selection or deletion never moves overlay focus to a hidden answer
   assert.equal(d.activeElement,$('.an-head button'));
   ui.destroy();
 });
+
+check('wide notes retain keyboard focus when the current card is removed',t=>{
+  const {w,d,ui,side,area,$,marks}=setup(t,{
+    scratch:'keep',notes:[{start:0,end:0,text:'first'},{start:1,end:1,text:'second'},{start:2,end:2,text:'third'}]
+  });
+  w.innerWidth=1280;
+  const button=d.createElement('button');button.id='notes';area.before(button);
+  const remove=i=>{
+    const target=side.querySelectorAll('[data-remove-note]')[i];
+    target.focus();target.click();
+    assert.ok(side.contains(d.activeElement));
+  };
+  button.focus();ui.toggle();
+  assert.equal(d.activeElement,button,'opening with the pointer must not pull focus into the card');
+  remove(1);
+  assert.equal(d.activeElement.value,'third');
+  assert.deepEqual(marks.notes.map(n=>n.text),['first','third']);
+  remove(1);
+  assert.equal(d.activeElement.value,'first');
+  remove(0);
+  assert.equal(d.activeElement,$('[data-note-scratch]'));
+  assert.equal(d.activeElement.value,'keep');
+  d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(side.hidden,true);assert.equal(d.activeElement,button);
+});

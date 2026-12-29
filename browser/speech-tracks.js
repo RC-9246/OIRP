@@ -126,7 +126,7 @@
   function makeTrack(engine,list,speechPlan){
     const pace=new Map();
     let offset=0, wall=0, monotonic=0, volume=1, running=false;
-    let index=0, word=0, waitUntil=0, current=null, timer, guard;
+    let index=0, word=0, waitUntil=0, current=null, timer, guard, confirmation;
     function time(){
       const elapsed=running?Math.max(0,Date.now()-wall,performance.now()-monotonic)/1000:0;
       return Math.min(PART,offset+elapsed);
@@ -167,7 +167,7 @@
     function stop(){
       if(!running)return;
       offset=time();running=false;
-      clearTimeout(guard);clearTimeout(timer);
+      clearTimeout(guard);clearTimeout(timer);clearTimeout(confirmation);
       owner=null;
       if(current){
         const speaking=current;current=null;
@@ -178,11 +178,12 @@
         }
       }
     }
-    function fail(reason){
+    function fail(reason,stalled=false){
       if(!running)return;
       stop();
       const error=Error('Local speech interrupted: '+reason);
       if(reason==='not-allowed')error.name='NotAllowedError';
+      if(stalled)error.stalled=true;
       track.onerror?.(error);
     }
     function next(){
@@ -215,26 +216,44 @@
       const target=Math.max(.2,seconds*words.length);
       u.rate=clamp((pace.get(c.voice)??60/170)*words.length/target,.62,1.85);
       current={u,start:at,count:words.length,target};
-      // A queued utterance can still be refused. A practice replay starts
-      // only when the current voice reports delivery, never on enqueue.
+      // A failed replay must not reset the practice clock. Give an instant
+      // start/end pair the same rejection window as the headphone check.
+      const confirm=()=>{
+        if(current?.u!==u||current.confirmed)return;
+        current.confirmed=true;
+        track.onvoicestart?.();
+      };
       const started=()=>{
         if(current?.u!==u||current.started)return;
         current.started=true;
-        track.onvoicestart?.();
+        if(track.onvoicestart)confirmation=setTimeout(confirm,50);
       };
-      u.onstart=started;
+      // Queue latency consumes exam time, but is not spoken audio. Some
+      // engines only emit boundary events, including at the last word.
+      const queued=performance.now();
+      let voiceStart;
+      u.onstart=()=>{voiceStart??=performance.now();started()};
       u.onboundary=e=>{
         started();
-        if(current?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex))return;
-        current.boundary=clamp(u.text.slice(0,e.charIndex).trim().split(/\s+/).filter(Boolean).length,0,words.length-1);
+        if(current?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex)||e.charIndex<0||e.charIndex>=u.text.length)return;
+        const at=u.text.slice(0,e.charIndex).trim().split(/\s+/).filter(Boolean).length;
+        current.boundary=clamp(at,current.boundary??0,words.length-1);
+        track.wordMark={plan:speechPlan,cue:index,word:word+current.boundary};
       };
       u.onerror=e=>{if(current?.u===u)fail(e.error||'voice unavailable')};
       u.onend=()=>{
         if(current?.u!==u)return;
-        clearTimeout(timer);
-        current=null;
+        clearTimeout(timer);clearTimeout(confirmation);
         const end=time(),elapsed=end-at;
-        if(elapsed<.05||end>=PART)return fail('invalid speech duration');
+        if(performance.now()-(voiceStart??queued)<50||end>=PART){
+          current=null;
+          return fail('invalid speech duration',true);
+        }
+        // An engine may only report completion. Recheck ownership after
+        // confirmation because a late replay can be cancelled by the UI.
+        confirm();
+        if(current?.u!==u)return;
+        current=null;
         const observed=clamp(elapsed*u.rate/words.length,.16,.9);
         pace.set(c.voice,.65*(pace.get(c.voice)??observed)+.35*observed);
         index++;word=0;
@@ -243,7 +262,7 @@
         track.oncue?.({completed:index,silentUntil:waitUntil});
         next();
       };
-      timer=setTimeout(()=>fail('local voice did not respond'),Math.max(12000,target*2600+4000));
+      timer=setTimeout(()=>fail('local voice did not respond',true),Math.max(12000,target*2600+4000));
       engine.speak(u);
     }
     function start(){
@@ -257,6 +276,15 @@
     }
     const track={
       duration:PART, speechPlan, seeking:false, onvoicestart:null, onerror:null, oncue:null, restoreProgress,
+      // Boundary events identify the start of a word, not its completion.
+      // Keep only numeric offsets and apply them after the clock-based seek.
+      wordMark:null,
+      advanceToWord(mark){
+        if(running||mark?.plan!==speechPlan||!Number.isInteger(mark.cue)||mark.cue<index||mark.cue>=list.length||
+          !Number.isInteger(mark.word)||mark.word<0||mark.word>=list[mark.cue].words.length)return;
+        if(mark.cue===index&&mark.word<=word)return;
+        index=mark.cue;word=mark.word;waitUntil=offset;
+      },
       get speechComplete(){return index===list.length&&!current},
       // A headphone check must exercise the same local narrator as the first cue.
       get firstVoice(){return list[0].voice},

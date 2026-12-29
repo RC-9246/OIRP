@@ -41,6 +41,7 @@ def web_shell():
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="pwa.css">
 </head>""")
+    source = swap(source, '<title>OIRP ·', '<title>OIRP Web Alpha ·')
     before_ui = ('web-dialogue.js', 'speech-tracks.js', 'host.js', 'ui.js')
     source = swap(source, '<script src="ui.js"></script>',
                   '\n'.join(f'<script src="{name}"></script>' for name in before_ui))
@@ -49,10 +50,29 @@ def web_shell():
     # without changing the desktop loader or running the modules out of order.
     source = source.replace('<script src="', '<script defer src="')
     return swap(source, '<div class="opening">OIRP · Opening your local test…</div>',
-                """<div class="opening"><div role="status">OIRP · Opening your local test…
-    <p>Still waiting? Check your connection and <a href="index.html">try again</a>.</p>
-    <p lang="zh-CN">若一直未打开，请检查网络后<a href="index.html">重试</a>。</p>
+                """<div class="opening"><div class="launch-card">
+    <strong>OIRP · Web Alpha</strong>
+    <p id="startup-pending" role="status">Opening your local test… <span lang="zh-CN">正在打开本机试卷…</span></p>
+    <div id="startup-failed" role="alert" hidden>
+      <h1>Some test files did not load.</h1>
+      <p lang="zh-CN">考试文件未完整加载。</p>
+      <p>A timed test already in progress will keep its original deadline.</p>
+      <p lang="zh-CN">进行中的考试仍按原定时间结束。</p>
+    </div>
+    <p>Check your connection and <a href="index.html">try again</a>.</p>
+    <p lang="zh-CN">请检查网络连接后<a href="index.html">重试</a>。</p>
+    <small>Independent, unofficial practice simulator · <span lang="zh-CN">独立非官方练习工具</span></small>
     </div></div>""")
+
+
+def pin_entry(html, assets):
+    # Pin initial script and stylesheet responses too. Otherwise a stale
+    # HTTP 200 could mix two deployments before the worker takes control.
+    def pin(match):
+        tag, name = match.group(0), match.group(1)
+        digest = base64.b64encode(hashlib.sha256(assets[name]).digest()).decode('ascii')
+        return tag[:-1] + f' integrity="sha256-{digest}">'
+    return re.sub(r'<(?:script defer src|link rel="stylesheet" href)="([^"]+)">', pin, html)
 
 
 def application(repo):
@@ -64,7 +84,13 @@ def application(repo):
         assets[name] = read_file('browser/' + name)
     for name in ('pwa.js', 'pwa.css', 'icon.png'):
         assets[name] = read_file('site/' + name)
-    assets['index.html'] = web_shell().encode('utf-8')
+    # Keep the native entry points untouched. Only the last deferred Web
+    # script starts the coordinator, once all of its dependencies are ready.
+    assets['app.js'] = b"globalThis.oirpStartWeb = () => {\n" + assets['app.js'] + b"\n};\n"
+    shell = web_shell()
+    styles = re.findall(r'<link rel="stylesheet" href="([^"]+)">', shell)
+    startup = swap(read_text('browser/startup.js'), '/*OIRP_STYLES*/ []', json.dumps(styles))
+    assets['pwa.js'] = startup.encode('utf-8') + b"\n" + assets['pwa.js']
     source = json.loads(read_text('tools/listening.json'))
     if not isinstance(source, list) or len(source) != 4:
         raise ValueError("Expected four listening scripts")
@@ -84,6 +110,7 @@ def application(repo):
     licences.extend(read_text(name) for name in sorted(UPSTREAM))
     assets['licences.txt'] = '\n\n'.join(licences).encode('utf-8')
 
+    assets['index.html'] = pin_entry(shell, assets).encode('utf-8')
     # Ensure the cached application can load without any non-local resources.
     for href in re.findall(r'(?:src|href)="([^"]+)"', assets['index.html'].decode('utf-8')):
         if href not in assets:

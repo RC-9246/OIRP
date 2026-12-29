@@ -25,7 +25,7 @@
   <main class="wrap" id="top">
     <section class="hero">
       <div>
-        <p class="overline">Open IELTS Replica Project</p>
+        <p class="overline">Open IELTS Replica Project · Web Alpha</p>
         <h1>Practise a full test<br>on your own computer.</h1>
         <p class="lead">Start with Academic or choose the General Training pilot. Practise a single skill, or take Listening, Reading and Writing against the clock.</p>
         <div class="start">
@@ -80,7 +80,7 @@
       <h2>Before your first session</h2>
       <dl class="guide">
         <div><dt>Practise in a browser</dt><dd>Open the <a href="./app/">web app</a> on a wide screen. Wait for “App cached” before going offline. The app uses browser storage. Deleting site data can remove saved results. Voice support depends on local English voices. The microphone needs a secure connection and permission. Keep your test tab open and in the foreground.</dd></div>
-        <div><dt>Host the web app locally</dt><dd>Extract <a href="https://github.com/RC-9246/OIRP/releases"><code>OIRP-web.zip</code></a>. In the extracted OIRP directory run <code>python3 -m http.server 8765 --bind 127.0.0.1</code> and visit <code>http://127.0.0.1:8765/app/</code>. Windows users can substitute <code>py</code> for <code>python3</code>. Serve this kit from its own directory with no personal files. See the <a href="https://github.com/RC-9246/OIRP/blob/main/docs/web.md">browser guide</a> for storage and update details.</dd></div>
+        <div><dt>Host the web app locally</dt><dd>Extract <a href="https://github.com/RC-9246/OIRP/releases"><code>OIRP-web.zip</code></a>. In the extracted OIRP directory run <code>python3 -I serve.py</code> (for older kits follow <code>START.txt</code>) and visit <code>http://127.0.0.1:8765/app/</code>. Windows users can substitute <code>py -3</code> for <code>python3</code>. Serve this kit from its own directory with no personal files. See the <a href="https://github.com/RC-9246/OIRP/blob/main/docs/web.md">browser guide</a> for storage and update details.</dd></div>
         <div><dt>Run a sound check</dt><dd>Use headphones and check the volume in practice mode. Strict listening plays once. Reading and writing each have a shared clock. The separate speaking session uses a scripted examiner and asks for microphone access.</dd></div>
         <div><dt>Keep your work local</dt><dd>AI feedback is optional. Review what will be sent and where before each request. A provider may charge for use. Browser reviews require the service to accept cross-origin requests. Keep browser keys temporary. Text alone cannot support a pronunciation estimate.</dd></div>
         <div><dt>Understand your results</dt><dd>Listening and reading use answer keys. Band conversions and AI feedback are estimates for study. Read the <a href="https://github.com/RC-9246/OIRP/tree/main/calibration">scoring checks and limits</a>.</dd></div>
@@ -92,7 +92,7 @@
       <h2>离线练习四个科目</h2>
       <p><a class="cta" href="./app/">打开网页版 →</a></p>
       <p>建议使用电脑浏览器，等待页脚显示“应用已缓存”后再离线。清除站点数据可能移除练习记录。听力和口试朗读需要本机英文语音，录音需要安全连接和麦克风权限。考试期间请保持当前标签页在前台。</p>
-      <p>OIRP 是独立的非官方雅思机考模拟器，与雅思主办方无隶属关系。内置原创学术类试卷。可从<a href="https://github.com/RC-9246/OIRP/releases">版本页</a>获取对应平台的压缩包和 SHA-256 校验值。在同一标签下选 Source code 获取源码与构建脚本。Alpha.5 及更早版本保留原 MIT 许可。</p>
+      <p>OIRP 网页版（Alpha）是独立的非官方雅思机考模拟器，与雅思主办方无隶属关系。内置原创学术类试卷。可从<a href="https://github.com/RC-9246/OIRP/releases">版本页</a>获取对应平台的压缩包和 SHA-256 校验值。在同一标签下选 Source code 获取源码与构建脚本。Alpha.5 及更早版本保留原 MIT 许可。</p>
       <p>先用练习模式试听。严格模式下听力只播放一次，结束后有两分钟检查。口语单独进行，使用本地合成考官语音。AI 评分默认关闭，启用后请先核对接收服务和发送内容。分数仅供练习参考。</p>
       <p><a href="https://github.com/RC-9246/OIRP/blob/main/docs/official-matrix.md">官方流程核对表</a> · <a href="https://github.com/RC-9246/OIRP/blob/main/docs/papers.md">导入自备试卷</a></p>
     </section>

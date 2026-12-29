@@ -15,6 +15,8 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ../oirp-web
 
 On Windows, use `py -3` in place of `python3`. Open [the local application](http://127.0.0.1:8765/app/) in a recent desktop browser. Opening the source HTML directly skips Web packaging. Keep the same browser profile, address and port on later visits.
 
+For a downloaded Web ZIP use `python3 -I serve.py` in the extracted `OIRP` folder (older packages have their own `START.txt`). The launcher verifies the packaged files, binds only to this computer and serves the public site from memory. It ignores file dates because all deterministic ZIPs use the same timestamp. Before upgrading, finish the test, export important results, close every OIRP tab and stop the previous server. Extract to a new folder and run its launcher. Keep the same address and browser profile. If the old cached version appears first, wait for the update and close all OIRP tabs before reopening. Avoid clearing site data.
+
 For a quick visit on a phone, rotate to landscape and try an individual section. For a full sitting, use a computer. If a messaging app limits storage or audio, open the link in your regular browser. Use the same browser for each visit.
 
 1. Wait for **App cached** in the footer. Only static application files enter the offline cache. Bookmark the app. If you see **Retry caching**, stay online, check free space and site permissions, then retry. A failed update keeps the previous offline copy.
@@ -42,7 +44,7 @@ Set **Test volume** and use **Check headphones** before starting. Listen for a s
 
 Install a local English voice before going offline. Built-in listening and examiner prompts use only voices the browser identifies as [local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). The original dialogue targets four 7½-minute parts. Voices, pause lengths, resumed word position and playback reliability vary by engine. Use an [authorized paper with embedded recordings](papers.md) for fixed listening audio. A strict attempt saves the last completed speech cue and its following silence. The word position within a phrase is approximate on reload.
 
-If playback is blocked, choose **Enable audio**. If recordings or voices are unavailable on reopening, check your device and choose **Retry audio**. Playback joins the current part at the current test time. The deadline stays fixed while you work, even if you cannot restore audio. The answer check needs no voice. Its two minutes are part of the original deadline. A final recording that finishes slightly late can use up to 1.5 seconds of that time. Follow the on-screen clock. Results flag interrupted attempts.
+If a recording falls behind, the player tries to catch up once. If it stays stuck, a local voice stops responding or the browser blocks playback, check your output device and choose **Enable audio**. If a local voice fails during the test, make sure a local English voice is available and select **Retry audio**. This checks the device again and uses the saved cue and elapsed time. In a strict test the player also uses the last word boundary the browser reported. On a same-tab reload it carries six numbers in temporary tab storage to identify the timing, part, speech plan, phrase and word. The app consumes this position on the next Listening start. No speech or answers go into this temporary entry. If storage or word events are unavailable, or the browser closes unexpectedly, the position within a sentence may be approximate. Use the same button if recordings or voices are unavailable on reopening. Playback joins the current part at the current test time. The deadline stays fixed while you work, even if you cannot restore audio. The answer check needs no voice. Its two minutes are part of the original deadline. A final recording that finishes slightly late can use up to 1.5 seconds of that time. Follow the on-screen clock. Results flag interrupted attempts.
 
 Recording requires HTTPS or a trustworthy loopback origin, [microphone permission](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and Web Audio with AudioWorklet. Allow the prompt, read the test sentence and check playback. Recordings are 16 kHz, mono, 16-bit PCM WAV. No samples or digital silence will fail the check. If the device is unavailable, practice offers an unrecorded option. Strict interviews require working audio. Browser sleep, device changes and revoked permissions can interrupt an interview.
 
@@ -67,6 +69,8 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 ## 本机启动与离线使用
 
 在源码根目录运行上方两条命令，输出到一个新目录。Windows 可将 `python3` 改为 `py -3`。本地服务只提供生成的网站文件，仅在本机监听。通过近期的桌面浏览器打开[本机应用](http://127.0.0.1:8765/app/)，直接双击源码 HTML 会缺少网页端组件。
+
+使用下载的 Web 压缩包时，在解压出的 `OIRP` 文件夹执行 `python3 -I serve.py`，旧包按其中的 `START.txt` 操作。启动脚本会校验包内文件，仅向本机提供内存中的公开网页资源。各版压缩包使用相同时间戳，启动脚本不以文件日期判断版本。升级前先完成考试、导出重要成绩，关闭所有 OIRP 标签页并停止旧服务。把新包解压到新文件夹并运行其中的启动脚本。沿用同一浏览器配置和地址。若首次显示旧版，等待更新就绪后关闭全部 OIRP 标签页再打开。请勿清除网站数据。
 
 手机上建议横屏试做单科，全程模拟建议用电脑。若聊天应用内置的浏览器限制声音或存储，请在常用浏览器中打开链接。续考时使用同一浏览器。
 
@@ -93,7 +97,7 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 
 离线前请安装英语语音。内置听力和口语考官只使用浏览器标记为[本地](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)的英语声音。原创听力四段各以 7 分 30 秒为目标，音色、停顿、恢复时的单词位置和播放稳定性会随语音引擎变化。需要固定音轨时，请[导入有授权录音的试卷](papers.md)。严格考试会记录最近播完的语句和其后的停顿。刷新后，句内的恢复位置只能估算。
 
-浏览器阻止播放时，点 **Enable audio**。重开后无法加载录音或语音时，请检查设备，再点 **Retry audio**。音频从当前考试进度接入。恢复期间仍可继续答题，截止时间不变，核对答案无需语音。两分钟核对时间已计入原定时限。若最后一段录音稍有延迟，最多会占用其中 1.5 秒，请以屏幕倒计时为准。成绩页会标记中断。
+录音落后时，播放器会尝试向前校正一次。如果仍然卡住、本机语音无响应或浏览器阻止播放，请检查声音输出设备，再点 **Enable audio**。若考试中途本机朗读报错，请确认设备上有可用的本地英语语音，再点 **Retry audio**。系统会重新检测本机语音，按已保存的朗读进度和当前时间接入。严格模式还会参考浏览器上报的最后一个词位。在同一标签页刷新时，应用用标签页临时存储中的 6 个数字记录起止时间、段号、分句方案、句子序号和词位。下次进入听力时读取并移除这条记录。记录不包含语音或答案。浏览器禁用存储、未上报词位或意外退出时，句内位置可能只能估算。重开后无法加载录音或语音时也可使用这个按钮。音频从当前考试进度接入。恢复期间仍可继续答题，截止时间不变，核对答案无需语音。两分钟核对时间已计入原定时限。若最后一段录音稍有延迟，最多会占用其中 1.5 秒，请以屏幕倒计时为准。成绩页会标记中断。
 
 录音需要 HTTPS 或可信的本机回环地址、[麦克风权限](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)，以及支持 AudioWorklet 的 Web Audio。允许访问后朗读试音句并回放。导出格式为 16 kHz 单声道 16 位 PCM WAV。未收到样本或样本全部为数字静音时试录失败。练习模式可在设备不可用时选择不录音，严格口试必须具备可用的音频设备。休眠、设备切换或撤销权限可能中断面试。
 

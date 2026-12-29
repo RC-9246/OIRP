@@ -44,6 +44,7 @@ async function start(t,restore){
       data=JSON.stringify({prefs:{mode:'strict'},active,history:[]});
       w.oirpWeb=true;
       w.browserTracks=restore.load;
+      restore.setup?.(w,active);
     }
     w.eval(fs.readFileSync(path.join(web,script.getAttribute('src')),'utf8'));
   }
@@ -983,4 +984,105 @@ test('an unconfirmed test mode is retryable and startup latency does not cost wr
   release();await wait('#essay');
   assert.equal(state().active.deadline-w.Date.now(),3600000);
   assert.equal(calls,2);
+});
+
+test('a lost local voice can be replaced without replaying saved cues or resetting the exam',{skip:!JSDOM},async t=>{
+  for(const mode of ['strict','practice']){
+    const plays=[],restores=[],plans=[];let lost;
+    const {w,$,state,jump,click}=await start(t,{mode,elapsed:12500,plan:2,load:async plan=>{
+      plans.push(plan);
+      if(plans.length===2)throw Error('No English voice yet');
+      return Array.from({length:4},(_,i)=>({
+        duration:450,currentTime:0,speechPlan:plan,
+        pause(){this.paused=true},
+        restoreProgress(mark){restores.push(mark.completed)},
+        play(){this.paused=false;plays.push([i,this.currentTime]);lost=this}
+      }));
+    }});
+    const focus=()=>w.dispatchEvent(new w.Event('focus'));
+    const settle=async()=>{await new Promise(resolve=>setImmediate(resolve));focus()};
+    await settle();
+    const {deadline,interruptions}=state().active;
+    lost.oncue({completed:1,silentUntil:12.5});
+    lost.onerror(Error('Voice removed'));await settle();
+    const retry=$('#retry-audio');
+    assert.ok(retry,mode);retry.focus();jump(3000);focus();
+    assert.equal(w.document.activeElement,retry);
+    assert.equal(plans.length,1);
+    click('#retry-audio');await settle();
+    assert.ok($('#retry-audio'));
+    assert.equal(plays.length,1);
+    assert.deepEqual(state().active.interruptions,[...interruptions,'Audio interrupted. Recording timeline continued.']);
+    jump(1500);click('#retry-audio');await settle();retry.click();
+    assert.deepEqual(plans,[2,2,2]);assert.deepEqual(restores,[1]);
+    assert.equal(plays.length,2);assert.equal(plays[1][0],0);
+    assert.ok(Math.abs(plays[1][1]-17)<.25);
+    assert.equal($('#retry-audio,#enable-audio'),null);
+    lost.oncue({completed:2,silentUntil:17});await settle();
+    const result=state().active;
+    assert.equal(result.deadline,deadline);assert.equal(result.speechProgress.completed,2);
+    assert.equal(result.answers[1],'Kelton');assert.deepEqual(result.flags,[1]);
+    assert.equal(result.brokenPart,undefined);
+  }
+});
+
+test('a stale local voice retry cannot replace the next part or interrupt the answer check',{skip:!JSDOM},async t=>{
+  for(const part of [0,3]){
+    let loads=0,active;
+    const played=[];
+    const {w,$,jump}=await start(t,{elapsed:(part+1)*450000-1000,load:async()=>{
+      loads++;
+      return Array.from({length:4},(_,i)=>({
+        duration:450,restoreProgress(){},currentTime:0,
+        pause(){this.paused=true},play(){this.paused=false;active=this;played.push(i)}
+      }));
+    }});
+    await new Promise(r=>setImmediate(r));
+    active.onerror(Error('Engine stopped'));w.dispatchEvent(new w.Event('focus'));
+    const retry=$('#retry-audio');assert.ok(retry);
+    jump(1200);retry.click();w.dispatchEvent(new w.Event('focus'));
+    assert.equal(loads,1);assert.equal($('#retry-audio'),null);
+    assert.deepEqual(played,part===0?[0,1]:[3]);
+    if(part===3)assert.equal($('#soundstatus').textContent,'Check your answers');
+  }
+});
+
+
+test('word hints are scoped to one strict attempt, speech plan and part', {skip:!JSDOM},async t=>{
+  const key='oirp:speech-position';
+  for(const kind of ['same','otherStart','otherPart','otherPlan','differentDeadline','practice','corrupt','blocked','deniedWrite']){
+    const marks=[];let audio;
+    const {w,state,jump}=await start(t,{mode:kind==='practice'?'practice':'strict',elapsed:2000,plan:2,setup(w,a){
+      if(kind==='deniedWrite'){
+        Object.defineProperty(w,'sessionStorage',{value:{getItem(){return null},setItem(){throw Error('quota exceeded')}}});
+        return;
+      }
+      if(kind==='blocked'){
+        Object.defineProperty(w,'sessionStorage',{get(){throw Error('storage disabled')}});
+        return;
+      }
+      const entry=[a.sectionStartedAt+(kind==='otherStart'?1:0),a.deadline+(kind==='differentDeadline'?1:0),
+        kind==='otherPart'?1:0,kind==='otherPlan'?1:2,0,8];
+      w.sessionStorage.setItem(key,kind==='corrupt'?'{broken':JSON.stringify(entry));
+    },load:async()=>Array.from({length:4},()=>({
+      speechPlan:2,restoreProgress(){},duration:450,currentTime:0,paused:true,
+      advanceToWord(m){marks.push([m.part,m.plan,m.cue,m.word])},
+      play(){audio=this;this.paused=false},pause(){this.paused=true}
+    }))});
+    await new Promise(r=>setImmediate(r));
+    assert.ok(audio&&!audio.paused,kind);
+    assert.deepEqual(marks,kind==='same'?[[0,2,0,8]]:[],kind);
+    const a=state().active;
+    if(kind!=='blocked')assert.equal(w.sessionStorage.getItem(key),null,kind);
+    if(kind==='otherPart'){
+      jump(450000);w.dispatchEvent(new w.Event('focus'));
+      assert.deepEqual(marks,[],'a marker for a future part must not affect the handoff');
+    }
+    audio.wordMark={plan:2,cue:0,word:9};
+    w.dispatchEvent(new w.Event('pagehide'));
+    assert.equal(audio.paused,true,kind);
+    if(kind==='blocked'||kind==='deniedWrite')continue;
+    const written=w.sessionStorage.getItem(key);
+    assert.deepEqual(JSON.parse(written),kind==='practice'?null:[a.sectionStartedAt,a.deadline,kind==='otherPart'?1:0,2,0,9],kind);
+  }
 });

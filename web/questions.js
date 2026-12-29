@@ -206,13 +206,21 @@
         root.scrollTop = Math.max(0, root.scrollTop + first - top);
       } else if (box.bottom > bottom) root.scrollTop += box.bottom - bottom;
     }
-    const table = control.closest('.q-table-wrap');
-    if (table && table.scrollWidth > table.clientWidth) {
-      const bounds = table.getBoundingClientRect(), field = control.getBoundingClientRect();
-      if (field.left < bounds.left) table.scrollLeft += field.left - bounds.left - 4;
-      else if (field.right > bounds.right) table.scrollLeft += field.right - bounds.right + 4;
-    }
+    revealColumn(control);
     return true;
+  }
+
+  // A table can be wider than the answers pane. Align its own scroller
+  // without focusing the control or moving the passage or question strip.
+  function revealColumn(control) {
+    const table = control.closest('.q-table-wrap');
+    if (!table || table.scrollWidth <= table.clientWidth) return false;
+    const previous = table.scrollLeft;
+    const left = table.getBoundingClientRect().left + table.clientLeft;
+    const right = left + table.clientWidth, field = control.getBoundingClientRect();
+    if (field.left < left) table.scrollLeft -= Math.ceil(left - field.left + 4);
+    else if (field.right > right) table.scrollLeft += Math.ceil(field.right - right + 4);
+    return table.scrollLeft !== previous;
   }
 
   function render(root, part, responses, onChange, onActive, changeBatch, {original=false,legacy=false}={}) {
@@ -772,5 +780,5 @@
     }
   }
 
-  globalThis.Questions = Object.freeze({render, mark, focus, code, annotationTarget});
+  globalThis.Questions = Object.freeze({render, mark, focus, revealColumn, code, annotationTarget});
 })();

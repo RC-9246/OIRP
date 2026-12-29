@@ -64,13 +64,16 @@ async function test() {
     args:['--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding',
       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   try {
+    await require('./web-startup.cjs')(browser,scope);
     await require('./web-library.cjs')(browser,scope);
     await require('./web-writing.cjs')(browser,scope);
     await require('./web-exam-review.cjs')(browser,scope);
+    await require('./web-reflow.cjs')(browser,scope);
     await require('./web-reading-edges.cjs')(browser,scope);
     await require('./web-banks.cjs')(browser,scope);
     await require('./web-word-bank.cjs')(browser,scope);
     await require('./web-recovery.cjs')(browser,scope,corsOrigin,preflight);
+    await require('./web-listening.cjs')(browser,scope);
     await require('./web-speaking.cjs')(browser,scope);
     const context = await browser.newContext({viewport:{width:1280,height:800}});
     const page = await context.newPage();
