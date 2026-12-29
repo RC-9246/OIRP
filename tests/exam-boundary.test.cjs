@@ -1537,3 +1537,52 @@ check('old matching answers reopen in view without overriding an explicit left e
     assert.deepEqual(wide.state.saved.scroll[1],[105,460,[offset]]);
   }
 });
+
+check('an immediate Web reload can carry pending reflow coordinates only to the same saved view',t=>{
+  const key='oirp:pending-view',items=new Map(),resized=new Map();
+  const setup=(_,w)=>{
+    w.oirpWeb=true;
+    Object.defineProperty(w,'sessionStorage',{value:{
+      getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)
+    }});
+    w.ResizeObserver=class {
+      constructor(callback){this.callback=callback}
+      observe(pane){resized.set(pane,this.callback)}
+      disconnect(){}
+    };
+  };
+  const {doc,find,state,at,send}=start(t,'reading',{original:true,setup});
+  find('[data-part="1"]').click();
+  const pane=find('#right'),table=find('.q-match-frame'),field=find('[data-q="21"] input[value="C"]');
+  let width=500;
+  Object.defineProperty(pane,'clientWidth',{get:()=>width});
+  pane.getBoundingClientRect=()=>({top:0,bottom:300});
+  field.getBoundingClientRect=()=>({left:10,right:23,top:420-pane.scrollTop,bottom:433-pane.scrollTop});
+  field.click();field.focus();resized.get(pane)();
+  const saved=structuredClone(state.saved);
+  at(50);width=320;pane.scrollTop=0;table.scrollLeft=63;resized.get(pane)();
+  send(doc.defaultView,'pagehide');
+  const pending=items.get(key);
+  assert.ok(pending);
+  assert.ok(JSON.parse(pending).every(Number.isFinite),'no paper, note or answer text');
+  assert.deepEqual(state.saved,saved);
+  const restore=(entry,change=()=>{})=>{
+    items.set(key,entry);
+    const ui=start(t,'reading',{original:true,elapsed:120,saved:structuredClone(saved),
+      setup:(a,w)=>{setup(a,w);change(w)}});
+    assert.equal(items.has(key),false);
+    assert.equal(ui.state.saved.answers[21],'C');assert.equal(ui.state.saved.deadline,saved.deadline);
+    return [ui.find('#right').scrollTop,ui.find('.q-match-frame').scrollLeft];
+  };
+  assert.deepEqual(restore(pending),[138,63]);
+  assert.deepEqual(restore(pending,w=>{w.innerWidth+=1}),[0,0]);
+  assert.deepEqual(restore('invalid'),[0,0]);
+  assert.deepEqual(restore(pending.slice(0,-1)+',"other"]'),[0,0]);
+  const attempt=saved.viewTicket;
+  delete saved.viewTicket;
+  assert.deepEqual(restore(pending),[0,0],'new sitting with matching clock values');
+  saved.viewTicket=attempt;saved.mode='practice';
+  assert.deepEqual(restore(pending),[0,0],'mode changed');
+  saved.mode='strict';saved.lastSeen++;
+  assert.deepEqual(restore(pending),[0,0]);
+});

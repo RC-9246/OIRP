@@ -93,7 +93,37 @@
         }
       }catch{/* The durable cue and running clock still work without tab storage. */}
     }
+    // IndexedDB can still hold the previous layout when a tab reloads
+    // before a coalesced save. Keep only numeric display coordinates, once,
+    // for the matching saved revision and viewport. Never carry exam content.
+    const viewKey='oirp:pending-view';
+    const viewStamp=()=>[s.viewTicket,s.sectionStartedAt,s.deadline,s.lastSeen,
+      strict?1:0,listening()?1:0,s.part,s.focus,innerWidth,innerHeight];
+    if(window.oirpWeb){
+      try{
+        // An opaque per-sitting number distinguishes even identical clocks.
+        // The paper ID and answers never go into this tab-local handoff.
+        if(!Number.isSafeInteger(s.viewTicket))s.viewTicket=crypto.getRandomValues(new Uint32Array(1))[0];
+        const raw=sessionStorage.getItem(viewKey);
+        if(raw!==null){
+          sessionStorage.removeItem(viewKey);
+          const row=raw.length<=1024&&JSON.parse(raw),stamp=viewStamp();
+          if(Array.isArray(row)&&row.length>=stamp.length+2&&row.length<=stamp.length+42&&
+            !writing()&&stamp.every((v,i)=>Number.isFinite(v)&&row[i]===v)){
+            const [left,top,...xs]=row.slice(stamp.length);
+            if([left,top,...xs].every(n=>Number.isFinite(n)&&n>=0&&n<=33554432))
+              s.scroll[s.part]=xs.length?[left,top,xs]:[left,top];
+          }
+        }
+      }catch{/* The existing persistent snapshot remains usable. */}
+    }
     function leavePage(){
+      if(window.oirpWeb&&Number.isFinite(layoutSaveAt)&&active()){
+        try{
+          const [left,top,xs=[]]=s.scroll[s.part];
+          sessionStorage.setItem(viewKey,JSON.stringify([...viewStamp(),left,top,...xs]));
+        }catch{/* Tab storage may be unavailable. Continue shutting down. */}
+      }
       if(window.oirpWeb&&strict&&listening()&&active()){
         const mark=tracks[index]?.wordMark;
         const pos=mark?{...mark,part:index}:lastWord;
