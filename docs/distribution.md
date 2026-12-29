@@ -21,7 +21,7 @@ If the alpha.4 Mac installer stops during synthesis, quit that installer and ext
 
 **Windows x64.** Use a supported 64-bit Windows desktop with an English SAPI voice and [WebView2 Evergreen Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Extract the entire folder and open `OIRP\OIRP.exe`. Keep all files together. The unsigned application includes .NET 10 and generates four WAVs on first launch. If speech preparation fails, check the installed English desktop voice and reopen OIRP. [Windows details](../windows/README.md)
 
-**Web.** Open the [Web app](https://rc-9246.github.io/OIRP/app/) online in a current desktop browser or extract the Web kit. For a local copy, run `python3 -m http.server 8765 --bind 127.0.0.1` in the extracted `OIRP` folder only. On Windows use `py -3` in place of `python3`. Open [the local client](http://127.0.0.1:8765/app/). Keep private files outside the served folder. Wait for **App cached**, then try an offline reload before starting. Stop the local server with Ctrl+C. A browser-recognised local English voice is needed for built-in listening. Recording needs HTTPS or loopback, permission and AudioWorklet. [Browser limits](web.md)
+**Web.** Open the [Web app](https://rc-9246.github.io/OIRP/app/) online in a current desktop browser or extract the Web kit. In a freshly extracted `OIRP` folder run `python3 -I serve.py`. For an older kit, follow its `START.txt`. On Windows use `py -3` in place of `python3`. Open [the local client](http://127.0.0.1:8765/app/). Keep private files outside the served folder. Wait for **App cached**, then try an offline reload before starting. Stop the local server with Ctrl+C. A browser-recognised local English voice is needed for built-in listening. Recording needs HTTPS or loopback, permission and AudioWorklet. [Browser limits](web.md)
 
 ## Before a timed test
 
@@ -61,7 +61,7 @@ OIRP 是独立开发的非官方练习软件，与 IELTS 主办方无隶属关�
 - **macOS 13+，Apple 芯片**　解压到新的本机可写文件夹。按需执行 `xcode-select --install` 安装命令行工具。用 `say -v '?'` 确认已安装 Daniel、Karen、Moira、Samantha 四种英语语音。打开 `Install-macOS.command`，等待几分钟。本机会生成四段 WAV，在脚本旁构建并启动 `OIRP.app`。退出后可以移到个人“应用程序”文件夹。仅使用本地临时签名，未经 Apple 公证。Intel x86-64 尚未验证。
 - **Mac 语音生成**　如果 Alpha.4 在合成听力时卡住，请停止该次安装，把新版解压到新目录再运行。Alpha.5 起逐句生成，每句限时 25 秒，超时或临时故障只重试一次。仍失败请核对四种系统语音、可用空间与终端提示。无需删除试卷或答卷。
 - **Windows x64**　使用受支持的 64 位 Windows 桌面系统，准备英语 SAPI 桌面语音及 [WebView2 Evergreen Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)。完整解压后打开 `OIRP\OIRP.exe`，保留同目录的文件。程序未签名，自带 .NET 10。首次启动生成四段 WAV，若失败请检查英语语音并重新打开。
-- **Web**　在桌面浏览器中联网打开[网页版](https://rc-9246.github.io/OIRP/app/)，或只在解压出的 `OIRP` 目录运行 `python3 -m http.server 8765 --bind 127.0.0.1`。Windows 可用 `py -3` 替换 `python3`。打开[本机入口](http://127.0.0.1:8765/app/)，等页脚出现 **App cached** 后先试一次离线刷新。用 Ctrl+C 关闭本机服务。私人文件应另存。内置听力需浏览器认定的本地英语语音。录音需要 HTTPS 或回环地址、麦克风授权及 AudioWorklet。[浏览器限制](web.md)
+- **Web**　在桌面浏览器中联网打开[网页版](https://rc-9246.github.io/OIRP/app/)，或在新解压的 `OIRP` 目录运行 `python3 -I serve.py`，旧包请按其中的 `START.txt` 操作。Windows 可用 `py -3` 替换 `python3`。打开[本机入口](http://127.0.0.1:8765/app/)，等页脚出现 **App cached** 后先试一次离线刷新。用 Ctrl+C 关闭本机服务。私人文件应另存。内置听力需浏览器认定的本地英语语音。录音需要 HTTPS 或回环地址、麦克风授权及 AudioWorklet。[浏览器限制](web.md)
 - **成绩保存**　如果仍在等待确认，请保持窗口开启。写入失败时，成绩记录会保留提示，点重试只重新写入本机。如仍未确认，请在关闭前导出当前答案和要保留的录音。重新打开只能恢复最后一次成功写入的内容。删除成绩后请确认记录已消失，若提示未删除，可再次操作。
 
 请仅打开一个实例。选 **练习模式 → 听力 → 耳机试音**，再单独进入**口语**试录、回放。可用内置原创卷 *Harbour* 或在[题库](library.md)中导入自备的授权试卷（JSON 最高 160 MiB）。预览并保存后，逐项核对四科、答案和音轨，再确认用于严格考试。请另存原卷。

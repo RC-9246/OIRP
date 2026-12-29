@@ -44,7 +44,7 @@ function start(t, skill, {elapsed = 0, play, setup, reduced = false, saved, mode
     pause() { this.paused = true; },
     play() { this.paused = false; return play?.(i) ?? Promise.resolve(); }
   }));
-  setup?.(tracks);
+  setup?.(tracks,w);
   const state = {discarded:false, results:[], onSave:null};
   const session = saved || w.Session.create(skill, mode, tracks.map(a => a.duration), epoch);
   w.Exam.start({
@@ -1492,4 +1492,48 @@ check('coalesced layout corrections never defer expiry or commit a retired answe
   const completed=state.results[0].results[0];
   assert.equal(completed.answers[21],'C');
   assert.equal(completed.completedAt,state.saved.deadline);
+});
+
+check('old matching answers reopen in view without overriding an explicit left edge',t=>{
+  const original=start(t,'reading',{original:true});
+  original.find('[data-part="1"]').click();
+  original.find('[data-nav="21"]').click();
+  original.find('[data-q="21"] input[value="C"]').click();
+  const initial=original.state.saved;
+  const reopen=(offset,top=240)=>{
+    const saved=structuredClone(initial);
+    saved.scroll[1]=[83,460,...offset];
+    const ui=start(t,'reading',{original:true,elapsed:3500,saved,setup:(_,w)=>{
+      const proto=w.HTMLElement.prototype;
+      Object.defineProperty(proto,'clientWidth',{get(){return this.matches('.q-match-frame')?140:160}});
+      Object.defineProperty(proto,'scrollWidth',{get(){return this.matches('.q-match-frame')?240:160}});
+      proto.getBoundingClientRect=function(){
+        if(this.matches('.q-match-frame'))return {left:0,right:140};
+        if(this.matches('input:checked'))return {left:195,right:208,top,bottom:top+13};
+        return {top:180,bottom:600};
+      };
+    }});
+    assert.equal(ui.find('#left').scrollTop,83);assert.equal(ui.find('#right').scrollTop,460);
+    assert.equal(ui.doc.activeElement,ui.doc.body);
+    assert.equal(ui.state.saved.deadline,initial.deadline);assert.equal(ui.state.saved.answers[21],'C');
+    return ui;
+  };
+  const legacy=reopen([]);
+  assert.equal(legacy.find('.q-match-frame').scrollLeft,72);
+  assert.equal(reopen([],720).find('.q-match-frame').scrollLeft,0,'preserve a location away from the question');
+  assert.equal(reopen([[0]]).find('.q-match-frame').scrollLeft,0);
+  assert.equal(reopen([[45]]).find('.q-match-frame').scrollLeft,45);
+  const frame=legacy.find('.q-match-frame');
+  frame.scrollLeft=0;legacy.send(frame,'scroll');legacy.refresh(9800);
+  assert.deepEqual(legacy.state.saved.scroll[1],[83,460,[0]]);
+  // A wide layout clamps scrollLeft to zero. A passage-only scroll in
+  // that layout must keep the last deliberate narrow-screen offset.
+  for(const offset of [0,45]){
+    const wide=reopen([[offset]]),table=wide.find('.q-match-frame');
+    Object.defineProperty(table,'clientWidth',{value:240});
+    table.scrollLeft=0;
+    wide.find('#left').scrollTop=105;
+    wide.send(wide.find('#left'),'scroll');wide.refresh(9800);
+    assert.deepEqual(wide.state.saved.scroll[1],[105,460,[offset]]);
+  }
 });

@@ -290,12 +290,21 @@
       // A hidden pane reports zero. Listening can switch parts while the
       // overview is open, even if the user never touches navigation.
       if($('#review-page'))return;
+      const previous=s.scroll[s.part]?.[2];
       const position=s.scroll[s.part]=[$('#left')?.scrollTop||0,$('#right').scrollTop];
       // Older sessions have just the two pane offsets. Keep table offsets
       // optional and in render order within this immutable paper revision.
       if(answerTables.length){
-        const columns=answerTables.map(table=>Math.max(0,table.scrollLeft));
-        if(columns.some(Boolean))position.push(columns);
+        // When every column fits, scrollLeft is clamped to zero. Keep
+        // the previous narrow position, including a deliberate left edge.
+        let tracked=false;
+        const columns=answerTables.map((table,i)=>{
+          const x=Math.max(0,table.scrollLeft);
+          if(x||table.scrollWidth>table.clientWidth){tracked=true;return x}
+          if(Number.isFinite(previous?.[i])){tracked=true;return previous[i]}
+          return 0;
+        });
+        if(tracked)position.push(columns);
       }
       if(s.section==='reading'&&s.scroll[s.part][0]>0&&s.passageBookmarks)delete s.passageBookmarks[s.part];
     }
@@ -303,10 +312,20 @@
       const saved=s.scroll[s.part];
       if(!saved||$('#review-page'))return;
       if($('#left'))$('#left').scrollTop=saved[0];
-      $('#right').scrollTop=saved[1];
-      if(Array.isArray(saved[2]))answerTables.forEach((table,i)=>{
-        if(Number.isFinite(saved[2][i]))table.scrollLeft=saved[2][i];
-      });
+      const pane=$('#right');
+      pane.scrollTop=saved[1];
+      if(Array.isArray(saved[2])){
+        answerTables.forEach((table,i)=>{
+          if(Number.isFinite(saved[2][i]))table.scrollLeft=saved[2][i];
+        });
+      }else if(answerTables.length){
+        // A pre-upgrade snapshot has no horizontal offsets. Uncover only
+        // the checked cell in the current, already visible matching row.
+        const cell=$('.q-match-grid tr.current input:checked',pane);
+        if(!cell)return;
+        const box=cell.getBoundingClientRect(),view=pane.getBoundingClientRect();
+        if(box.top>=view.top&&box.bottom<=view.bottom&&Questions.revealColumn(cell))rememberScroll();
+      }
     }
     // Let the existing checkpoints persist the open part too. Scrolling
     // never issues its own save or moves focus back to the active question.

@@ -15,6 +15,8 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ../oirp-web
 
 On Windows, use `py -3` in place of `python3`. Open [the local application](http://127.0.0.1:8765/app/) in a recent desktop browser. Opening the source HTML directly skips Web packaging. Keep the same browser profile, address and port on later visits.
 
+For a downloaded Web ZIP use `python3 -I serve.py` in the extracted `OIRP` folder (older packages have their own `START.txt`). The launcher verifies the packaged files, binds only to this computer and serves the public site from memory. It ignores file dates because all deterministic ZIPs use the same timestamp. Before upgrading, finish the test, export important results, close every OIRP tab and stop the previous server. Extract to a new folder and run its launcher. Keep the same address and browser profile. If the old cached version appears first, wait for the update and close all OIRP tabs before reopening. Avoid clearing site data.
+
 For a quick visit on a phone, rotate to landscape and try an individual section. For a full sitting, use a computer. If a messaging app limits storage or audio, open the link in your regular browser. Use the same browser for each visit.
 
 1. Wait for **App cached** in the footer. Only static application files enter the offline cache. Bookmark the app. If you see **Retry caching**, stay online, check free space and site permissions, then retry. A failed update keeps the previous offline copy.
@@ -67,6 +69,8 @@ OIRP 是独立、非官方的雅思练习模拟器，与雅思考试主办方无
 ## 本机启动与离线使用
 
 在源码根目录运行上方两条命令，输出到一个新目录。Windows 可将 `python3` 改为 `py -3`。本地服务只提供生成的网站文件，仅在本机监听。通过近期的桌面浏览器打开[本机应用](http://127.0.0.1:8765/app/)，直接双击源码 HTML 会缺少网页端组件。
+
+使用下载的 Web 压缩包时，在解压出的 `OIRP` 文件夹执行 `python3 -I serve.py`，旧包按其中的 `START.txt` 操作。启动脚本会校验包内文件，仅向本机提供内存中的公开网页资源。各版压缩包使用相同时间戳，启动脚本不以文件日期判断版本。升级前先完成考试、导出重要成绩，关闭所有 OIRP 标签页并停止旧服务。把新包解压到新文件夹并运行其中的启动脚本。沿用同一浏览器配置和地址。若首次显示旧版，等待更新就绪后关闭全部 OIRP 标签页再打开。请勿清除网站数据。
 
 手机上建议横屏试做单科，全程模拟建议用电脑。若聊天应用内置的浏览器限制声音或存储，请在常用浏览器中打开链接。续考时使用同一浏览器。
 

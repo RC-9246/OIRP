@@ -37,16 +37,13 @@ No account or AI service is required. Choose the desktop app for a full sitting.
 <details>
 <summary>Run the Web app locally</summary>
 
+For a downloaded Web kit, extract to a fresh directory. In its `OIRP` folder run `python3 -I serve.py` (Windows `py -3 -I serve.py`) and open [the local app](http://127.0.0.1:8765/app/). Older kits have their own instructions in `START.txt`. Finish your exam, close all OIRP tabs and stop the previous server before upgrading. Keep the same browser profile and address.
+
 From the source root, use Python 3 and a fresh output directory. On Windows, replace `python3` with `py -3`.
 
 ```sh
 python3 .github/scripts/pages.py RC-9246/OIRP dist/site
 cd dist/site
-```
-
-If you extracted the Web archive, start in its `OIRP` folder instead. Run the server and open [the local app](http://127.0.0.1:8765/app/).
-
-```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 

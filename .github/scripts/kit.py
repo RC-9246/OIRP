@@ -144,15 +144,28 @@ def pack(platform, folder):
     with TemporaryDirectory(prefix="oirp-web-kit-") as temp:
         root = Path(temp).resolve() / "site"
         build(os.environ.get("GITHUB_REPOSITORY", "RC-9246/OIRP"), root)
-        (root / "START.txt").write_text(
-            "Open a terminal in this OIRP folder and run\n\n"
-            "  python3 -m http.server 8765 --bind 127.0.0.1\n\n"
-            "On Windows, replace python3 with py. Then visit http://127.0.0.1:8765/app/\n"
-            "Stop the server with Ctrl+C. Serve only this folder. Keep personal files elsewhere.\n"
-            "Or serve the site directory over HTTPS. Direct file URLs do not support all features.\n\n"
-            "在解压后的 OIRP 目录运行以上命令，用电脑浏览器打开上述网址。Windows 可将 python3 换成 py。\n"
-            "请勿在此目录保存私人试卷、录音或密钥。使用 Ctrl+C 停止服务。\n",
+        hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                  for p in sorted(root.rglob("*")) if p.is_file()}
+        launcher = Path(__file__).with_name("serve_kit.py").read_text(encoding="utf-8")
+        marker = "FILES = {}  # replaces at build time"
+        if launcher.count(marker) != 1:
+            raise ValueError("Missing kit file manifest")
+        (root / "serve.py").write_text(
+            launcher.replace(marker, "FILES = " + json.dumps(hashes, indent=4, sort_keys=True)),
             encoding="utf-8", newline="\n")
+        (root / "START.txt").write_text(
+            "Open a terminal in this OIRP folder. 在解压后的 OIRP 文件夹打开终端。\n\n"
+            "  macOS / Linux     python3 -I serve.py\n"
+            "  Windows           py -3 -I serve.py\n\n"
+            "Open http://127.0.0.1:8765/app/ and wait for App cached. Ctrl+C stops the server.\n"
+            "To upgrade, finish your exam and close all OIRP tabs. Stop the old server, extract the new\n"
+            "kit to a fresh folder and run its launcher. Use the same browser profile and address.\n"
+            "If the old version opens first, wait for the update, close all OIRP tabs and reopen.\n"
+            "Keep personal files elsewhere. Do not clear site data.\n\n"
+            "在浏览器打开上述网址，等待缓存完成。按 Ctrl+C 停止服务。\n"
+            "升级前先完成考试并关闭全部 OIRP 标签页，停止旧服务。将新包解压到新目录并运行其中的启动脚本。\n"
+            "沿用同一浏览器配置和网址。若首次打开仍显示旧版，等更新就绪后关闭全部 OIRP 标签页再打开。\n"
+            "私人文件请另存。请勿清除网站数据。\n", encoding="utf-8", newline="\n")
         sources = [(p, p.relative_to(root).as_posix()) for p in sorted(root.rglob('*')) if p.is_file()]
         return archive_files(platform, folder, sources, root)
 
@@ -167,7 +180,7 @@ def archive_files(platform, folder, sources, root):
     required = {"web/index.html", "tools/listening.json", "LICENSE", "NOTICE.md", *UPSTREAM}
     if platform == "web":
         required = {"app/index.html", "app/manifest.webmanifest", "app/sw.js", "app/host.js",
-                    "app/licences.txt", "index.html", "app/web-dialogue.js", "app/pcm-worker.js"}
+                    "START.txt", "serve.py", "app/licences.txt", "index.html", "app/web-dialogue.js", "app/pcm-worker.js"}
     if platform == "windows-x64":
         required.update({"OIRP.exe", "OIRP.dll", "OIRP.runtimeconfig.json", "OIRP.deps.json"})
     for source, name in sources:

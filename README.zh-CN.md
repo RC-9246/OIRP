@@ -37,16 +37,13 @@
 <details>
 <summary>在本机运行网页版</summary>
 
+使用 Web 压缩包时，解压到新目录。在其中的 `OIRP` 文件夹运行 `python3 -I serve.py`（Windows 用 `py -3 -I serve.py`），打开[本机网页版](http://127.0.0.1:8765/app/)。旧包请按随附的 `START.txt` 启动。升级前先完成考试，关闭所有 OIRP 标签页并停止旧服务。升级后沿用同一浏览器配置和地址。
+
 请先安装 Python 3。Windows 用户可将 `python3` 换成 `py -3`。从源码运行时，在源码根目录执行以下命令，使用一个尚未创建的输出目录。
 
 ```sh
 python3 .github/scripts/pages.py RC-9246/OIRP dist/site
 cd dist/site
-```
-
-如果已解压 Web 压缩包，直接进入其中的 `OIRP` 文件夹即可。执行以下命令启动服务器，再打开[本机网页版](http://127.0.0.1:8765/app/)。
-
-```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 

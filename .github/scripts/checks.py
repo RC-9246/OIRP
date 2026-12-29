@@ -460,7 +460,7 @@ class PackagingTests(unittest.TestCase):
             self.assertIsNone(pack.testzip())
             expected_files = {"OIRP/" + p.relative_to(site).as_posix(): p.read_bytes()
                               for p in site.rglob("*") if p.is_file()}
-            self.assertEqual(set(pack.namelist()), set(expected_files) | {"OIRP/START.txt"})
+            self.assertEqual(set(pack.namelist()), set(expected_files) | {"OIRP/START.txt", "OIRP/serve.py"})
             for path, data in expected_files.items():
                 self.assertTrue(pack.read(path) == data, path)
             for name, data in expected_files.items():
@@ -471,6 +471,55 @@ class PackagingTests(unittest.TestCase):
             notices = pack.read("OIRP/app/licences.txt").decode("utf-8")
             for name in ("LICENSE", "NOTICE.md", *UPSTREAM):
                 self.assertIn((SCRIPTS.parents[1]/name).read_text(encoding="utf-8"), notices)
+
+    def test_offline_launcher_uses_packed_files_without_archive_dates(self):
+        import http.client
+        import runpy
+        from threading import Thread
+
+        out = self.root / "kit"
+        subprocess.run([sys.executable, str(SCRIPTS / "kit.py"), "web", str(out)],
+                       cwd=SCRIPTS.parents[1], check=True, capture_output=True)
+        with zipfile.ZipFile(out / "OIRP-web.zip") as pack:
+            self.assertIn(b"python3 -I serve.py", pack.read("OIRP/START.txt"))
+            pack.extractall(self.root)
+        folder = self.root / "OIRP"
+        (folder / "app/private.txt").write_text("unlisted")
+        worker = folder / "app/sw.js"
+        os.utime(worker, (315532800, 315532800))  # 1980-01-01
+        launch = runpy.run_path(str(folder / "serve.py"))["make_server"]
+        with launch(port=0) as server:
+            host, port = server.server_address
+            self.assertEqual(host, "127.0.0.1")
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                def request(path, method="GET", **headers):
+                    client = http.client.HTTPConnection(host, port, timeout=5)
+                    try:
+                        client.request(method, path, headers=headers)
+                        reply = client.getresponse()
+                        return reply.status, reply.read(), reply.headers
+                    finally:
+                        client.close()
+                status, body, headers = request("/app/sw.js", **{
+                    "If-Modified-Since": "Wed, 01 Jan 2025 12:00:00 GMT"})
+                self.assertEqual(status, 200)
+                self.assertEqual(body, worker.read_bytes())
+                self.assertIsNone(headers.get("Last-Modified"))
+                self.assertEqual(headers.get("Cache-Control"), "no-store")
+                self.assertEqual(headers.get_content_type(), "text/javascript")
+                self.assertEqual(request("/app/?source=home")[1], (folder / "app/index.html").read_bytes())
+                self.assertEqual(request("/", method="HEAD")[:2], (200, b""))
+                for extra in ["/app/private.txt", "/serve.py", "/START.txt"]:
+                    self.assertEqual(request(extra)[0], 404)
+                self.assertEqual(request("/app/", Host="example.invalid")[0], 403)
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+        worker.write_bytes(b"mismatched archive")
+        with self.assertRaisesRegex(ValueError, "app/sw.js"):
+            launch(port=0)
 
     def test_corresponding_source_and_licence_survive_packaging(self):
         self.mac_files()
